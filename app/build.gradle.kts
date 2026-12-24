@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "io.github.abdelrahmanmahmoud237.nourman"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "io.github.abdelrahmanmahmoud237.nourman"
@@ -14,6 +14,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // Other libraries ship more ABIs than libmpv is built for.
+        ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
     }
     buildTypes {
         release {

@@ -6,7 +6,7 @@
 - Application ID: `io.github.abdelrahmanmahmoud237.nourman` (cannot change after release).
 
 ## Decisions
-- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37. No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
+- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37, compileSdk 37.2 (required by Compose). No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
 - Playback: libmpv behind a Media3 `SimpleBasePlayer` in a `MediaSessionService`. A second mpv instance runs only for crossfade.
 - Room 3 with bundled SQLite and FTS5. Tracks have permanent IDs separate from file locations.
 - TagLib for tags. Manual dependency wiring, no DI library.

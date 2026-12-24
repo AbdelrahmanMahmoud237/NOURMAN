@@ -5,7 +5,7 @@ val abis = providers.gradleProperty("nourman.abis").get().split(',')
 
 android {
     namespace = "io.github.abdelrahmanmahmoud237.nourman.player"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     ndkVersion = "30.0.16248370"
     defaultConfig {
         minSdk = 26
