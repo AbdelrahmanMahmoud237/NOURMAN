@@ -1,0 +1,18 @@
+.cache/
+.gradle/
+.kotlin/
+.idea/
+.cxx/
+build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+# Native build work area and output; both are rebuilt from pinned source
+native/work/
+native/prebuilt/
+# Generated audio fixtures
+testdata/generated/
