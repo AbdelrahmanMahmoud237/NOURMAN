@@ -28,7 +28,8 @@ internal class PlaybackEngine(
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
 
     interface Listener {
-        fun onStarted(id: Long)
+        /** [entry] identifies this one playing of the source, for [setNext]. */
+        fun onStarted(id: Long, entry: Long)
         fun onLoaded(id: Long, durationMs: Long?)
         fun onReady()
         fun onAnchor(anchor: Anchor)
@@ -48,6 +49,10 @@ internal class PlaybackEngine(
     private var handle = 0L
     private val entries = HashMap<Long, Entry>()
     private var playing: Entry? = null
+    private var successor: Successor? = null
+
+    /** The source that was queued to follow a playlist entry. */
+    private data class Successor(val after: Long, val sourceId: Long?)
 
     // Main thread only. Events from before the latest load are dropped.
     private var generation = 0
@@ -77,15 +82,21 @@ internal class PlaybackEngine(
         onControl {
             Mpv.setProperty(handle, "pause", if (paused) "yes" else "no")
             forgetPending()
-            append(current, gen, "replace", startMs)
+            successor = Successor(append(current, gen, "replace", startMs), next?.id)
             next?.let { append(it, gen, "append+play", 0) }
         }
     }
 
-    /** Starts [next] at once if the current track has already ended by the time this runs. */
-    fun setNext(next: Source?) {
+    /**
+     * Queues [next] to follow the playlist entry [after], or starts it at once if that has ended.
+     * Does nothing if it was queued there before: mpv may have played it already, and would repeat it.
+     */
+    fun setNext(after: Long, next: Source?) {
         val gen = generation
         onControl {
+            val wanted = Successor(after, next?.id)
+            if (wanted == successor) return@onControl
+            successor = wanted
             Mpv.command(handle, arrayOf("playlist-clear"))
             // mpv may have moved on already, so ask which entry it kept.
             forgetPending(keep = Mpv.getProperty(handle, "playlist/0/id")?.toLongOrNull())
@@ -133,13 +144,14 @@ internal class PlaybackEngine(
         sources.keys.retainAll(used)
     }
 
-    private fun append(source: Source, gen: Int, flag: String, startMs: Long) {
+    private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
         sources[source.id] = source.uri
         val url = "nourman://${source.id}/${Uri.encode(displayName(source.uri))}"
         val start = "start=${startMs / 1000.0}"
         val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
         if (id > 0) entries[id] = Entry(source, gen)
         else publish(gen) { listener.onError(source.id, Mpv.errorString(id.toInt())) }
+        return id
     }
 
     private fun eventLoop(h: Long) {
@@ -163,7 +175,7 @@ internal class PlaybackEngine(
             Mpv.EVENT_START_FILE -> {
                 val entry = entries[entryId] ?: return
                 playing = entry
-                publish(entry.generation) { listener.onStarted(entry.source.id) }
+                publish(entry.generation) { listener.onStarted(entry.source.id, entryId) }
             }
             Mpv.EVENT_FILE_LOADED -> {
                 val entry = playing ?: return

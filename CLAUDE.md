@@ -36,11 +36,14 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 
 ## Playback engine
 - `PlaybackEngine` owns one mpv handle. Commands run on `nourman-control`, events on `nourman-events`, listeners on main. Never call mpv from the main thread.
-- mpv holds only the current and next track. After changing the queue, call `setNext`. The next track is added with `append+play`, because a bad file can end before its successor is queued.
+- mpv holds only the current and next track. After changing the queue, call `setNext` with the entry it follows; mpv can be a track ahead of the main thread, and the engine uses that entry to avoid queueing a track twice. The next track is added with `append+play`, because a bad file can end before its successor is queued.
 - Files open lazily through the `nourman://<id>/<name>` stream protocol; the name matters because some formats are detected by extension.
 - Every load bumps a generation, and events from older generations are dropped.
 - Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
 - Other apps may control playback through the session but cannot add files.
+
+## Library scanning (Phase 2)
+- Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
 
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.

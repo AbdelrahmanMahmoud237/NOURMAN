@@ -41,6 +41,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     private var volume = 1f
     private var anchor = PlaybackEngine.Anchor(0, 0, 0f)
     private var autoAdvanced = false
+    private var engineEntry = 0L
 
     private val wakeLock = context.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nourman:playback").apply { setReferenceCounted(false) }
@@ -53,7 +54,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     })
 
     private val engine = PlaybackEngine(context, object : PlaybackEngine.Listener {
-        override fun onStarted(id: Long) {
+        override fun onStarted(id: Long, entry: Long) {
             val index = queue.items.indexOfFirst { it.id == id }
             if (index < 0) return
             if (loadedInEngine) {
@@ -63,6 +64,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
                 status = Player.STATE_BUFFERING
             }
             loadedInEngine = true
+            engineEntry = entry
             queue.moveTo(index)
             pushNext()
             invalidateState()
@@ -161,7 +163,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     }
 
     private fun nextItem(): Item? = queue.nextIndex(auto = true)?.let(queue.items::get)
-    private fun pushNext() { if (loadedInEngine) engine.setNext(nextItem()?.source()) }
+    private fun pushNext() { if (loadedInEngine) engine.setNext(engineEntry, nextItem()?.source()) }
 
     override fun getState(): State {
         val items = queue.items.map { item ->
