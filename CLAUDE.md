@@ -6,7 +6,7 @@
 - Application ID: `io.github.abdelrahmanmahmoud237.nourman` (cannot change after release).
 
 ## Decisions
-- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37. No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
+- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37, compileSdk 37.2 (required by Compose). No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
 - Playback: libmpv behind a Media3 `SimpleBasePlayer` in a `MediaSessionService`. A second mpv instance runs only for crossfade.
 - Room 3 with bundled SQLite and FTS5. Tracks have permanent IDs separate from file locations.
 - TagLib for tags. Manual dependency wiring, no DI library.
@@ -21,6 +21,29 @@
 - Grain and fog are pre-rendered and tiled, never computed per frame.
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
 - Mockups of Now Playing, Library and Lyrics in three directions must be shown to the user before UI is built.
+
+## Build
+```
+./gradlew assembleDebug                         # needs native/prebuilt, see native/README.md
+./gradlew testDebugUnitTest lintDebug
+./gradlew :player:connectedDebugAndroidTest -Pnourman.abis=x86_64
+native/build.sh arm64-v8a                       # Linux only
+tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
+```
+- On Windows, get `native-<abi>` and `fixtures` from a CI run: `gh run download <run> -n native-x86_64 -D native/prebuilt/x86_64`.
+- On this PC Java cannot open sockets under the shortened temp path (`ABDELR~1`). Run `. .cache/env.sh` first; it sets `-Djdk.net.unixdomain.tmpdir`.
+- Test device: AVD `nourman26` (Android 8, 2 GB RAM). Emulator numbers catch regressions; they do not prove real phone speed.
+
+## Playback engine
+- `PlaybackEngine` owns one mpv handle. Commands run on `nourman-control`, events on `nourman-events`, listeners on main. Never call mpv from the main thread.
+- mpv holds only the current and next track. After changing the queue, call `setNext` with the entry it follows; mpv can be a track ahead of the main thread, and the engine uses that entry to avoid queueing a track twice. The next track is added with `append+play`, because a bad file can end before its successor is queued.
+- Files open lazily through the `nourman://<id>/<name>` stream protocol; the name matters because some formats are detected by extension.
+- Every load bumps a generation, and events from older generations are dropped.
+- Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
+- Other apps may control playback through the session but cannot add files.
+
+## Library scanning (Phase 2)
+- Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
 
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.

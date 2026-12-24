@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">NOURMAN</string>
+    <string name="brand_gray" translatable="false">NOUR</string>
+    <string name="brand_white" translatable="false">MAN-MOON</string>
+    <string name="add_files">Add audio files</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="seek_back">Back 10 s</string>
+    <string name="seek_forward">Forward 10 s</string>
+    <string name="queue_empty">Nothing in the queue. Add audio files from this device to play them.</string>
+    <string name="unknown_file">Unnamed file</string>
+    <string name="playback_failed">Could not play this file: %1$s</string>
+</resources>

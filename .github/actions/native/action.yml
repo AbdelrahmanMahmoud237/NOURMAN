@@ -1,0 +1,11 @@
+name: Native libraries
+description: Puts the libraries built by the native job where Gradle expects them
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8.0.2
+      with: { name: native-arm64-v8a, path: native/prebuilt/arm64-v8a }
+    - uses: actions/download-artifact@v8.0.2
+      with: { name: native-armeabi-v7a, path: native/prebuilt/armeabi-v7a }
+    - uses: actions/download-artifact@v8.0.2
+      with: { name: native-x86_64, path: native/prebuilt/x86_64 }
