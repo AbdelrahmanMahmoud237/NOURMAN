@@ -22,6 +22,25 @@
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
 - Mockups of Now Playing, Library and Lyrics in three directions must be shown to the user before UI is built.
 
+## Build
+```
+./gradlew assembleDebug                         # needs native/prebuilt, see native/README.md
+./gradlew testDebugUnitTest lintDebug
+./gradlew :player:connectedDebugAndroidTest -Pnourman.abis=x86_64
+native/build.sh arm64-v8a                       # Linux only
+tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
+```
+- On Windows, get `native-<abi>` and `fixtures` from a CI run: `gh run download <run> -n native-x86_64 -D native/prebuilt/x86_64`.
+- On this PC Java cannot open sockets under the shortened temp path (`ABDELR~1`). Run `. .cache/env.sh` first; it sets `-Djdk.net.unixdomain.tmpdir`.
+- Test device: AVD `nourman26` (Android 8, 2 GB RAM). Emulator numbers catch regressions; they do not prove real phone speed.
+
+## Playback engine
+- `PlaybackEngine` owns one mpv handle. Commands run on `nourman-control`, events on `nourman-events`, listeners on main. Never call mpv from the main thread.
+- mpv holds only the current and next track. After changing the queue, call `setNext`.
+- Files open lazily through the `nourman://<id>/<name>` stream protocol; the name matters because some formats are detected by extension.
+- Every load bumps a generation, and events from older generations are dropped.
+- Other apps may control playback through the session but cannot add files.
+
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.
 - After each phase report what works, what was tested, what was not, and measured performance.
