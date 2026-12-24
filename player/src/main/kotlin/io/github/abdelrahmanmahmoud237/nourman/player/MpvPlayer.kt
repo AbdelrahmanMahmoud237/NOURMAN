@@ -101,6 +101,9 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
 
     private var lastFailure = ""
 
+    /** Asks mpv for the exact position again. */
+    internal fun resync() = engine.requestAnchor()
+
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
     private fun Item.source() = PlaybackEngine.Source(id, requireNotNull(media.localConfiguration).uri)
 

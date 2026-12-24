@@ -75,6 +75,20 @@ class PlaybackTest {
         main { assertNull(player.playerError) }
     }
 
+    /** Synced lyrics depend on this: after a gapless change the calculated position must match mpv's. */
+    @Test fun positionIsExactAfterAnAutomaticTrackChange() {
+        start("flac.flac", "mp3.mp3")
+        main { player.seekTo(1500) }
+        waitFor("second track") { player.currentMediaItemIndex == 1 }
+        Thread.sleep(1000)
+        val (before, at) = main { player.currentPosition to System.nanoTime() }
+        main { player.resync() }
+        Thread.sleep(200)
+        val (after, then) = main { player.currentPosition to System.nanoTime() }
+        val elapsed = (then - at) / 1e6
+        assertEquals("calculated position is off", 0.0, after - before - elapsed, 40.0)
+    }
+
     @Test fun pausesSeeksAndReportsPosition() {
         start("flac.flac", play = false)
         waitFor("ready") { player.playbackState == Player.STATE_READY }
