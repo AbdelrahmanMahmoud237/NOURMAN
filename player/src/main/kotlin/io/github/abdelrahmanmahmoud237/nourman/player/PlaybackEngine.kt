@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Drives one mpv instance. mpv holds only the current track and the next one, which is enough
+ * for gapless playback without giving it the whole queue.
+ *
+ * Methods return at once and run on a control thread. Listener calls arrive on the main thread.
+ */
+internal class PlaybackEngine(
+    private val context: Context,
+    private val listener: Listener,
+    private val extraOptions: Map<String, String> = emptyMap(),
+) {
+    data class Source(val id: Long, val uri: Uri)
+
+    /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
+    data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
+
+    interface Listener {
+        fun onStarted(id: Long)
+        fun onLoaded(id: Long, durationMs: Long?)
+        fun onReady()
+        fun onAnchor(anchor: Anchor)
+        fun onError(id: Long, message: String)
+        fun onQueueFinished()
+        fun onFatal(message: String)
+    }
+
+    private class Entry(val source: Source, val generation: Int)
+
+    private val main = Handler(Looper.getMainLooper())
+    private val controlThread = HandlerThread("nourman-control").apply { start() }
+    private val control = Handler(controlThread.looper)
+    private val sources = ConcurrentHashMap<Long, Uri>()
+
+    // Control thread only.
+    private var handle = 0L
+    private val entries = HashMap<Long, Entry>()
+    private var playing: Entry? = null
+
+    // Main thread only. Events from before the latest load are dropped.
+    private var generation = 0
+
+    init { control.post(::start) }
+
+    private fun start() {
+        val h = Mpv.create(::openDescriptor)
+        if (h == 0L) return main { listener.onFatal("mpv could not be created") }
+        (DEFAULT_OPTIONS + extraOptions).forEach { (name, value) ->
+            val error = Mpv.setOption(h, name, value)
+            if (error < 0) Log.e(TAG, "Option $name=$value: ${Mpv.errorString(error)}")
+        }
+        val error = Mpv.initialize(h)
+        if (error < 0) {
+            Mpv.destroy(h)
+            return main { listener.onFatal(Mpv.errorString(error)) }
+        }
+        handle = h
+        Mpv.observe(h, "core-idle")
+        Mpv.observe(h, "speed")
+        Thread({ eventLoop(h) }, "nourman-events").start()
+    }
+
+    fun load(current: Source, next: Source?, startMs: Long, paused: Boolean) {
+        val gen = ++generation
+        onControl {
+            Mpv.setProperty(handle, "pause", if (paused) "yes" else "no")
+            forgetPending()
+            append(current, gen, "replace", startMs)
+            next?.let { append(it, gen, "append", 0) }
+        }
+    }
+
+    fun setNext(next: Source?) {
+        val gen = generation
+        onControl {
+            Mpv.command(handle, arrayOf("playlist-clear"))
+            // mpv may have moved on already, so ask which entry it kept.
+            forgetPending(keep = Mpv.getProperty(handle, "playlist/0/id")?.toLongOrNull())
+            next?.let { append(it, gen, "append", 0) }
+        }
+    }
+
+    fun stop() {
+        generation++
+        onControl {
+            Mpv.command(handle, arrayOf("stop"))
+            forgetPending()
+        }
+    }
+
+    fun setPaused(paused: Boolean) = property("pause", if (paused) "yes" else "no")
+    fun setSpeed(speed: Float) = property("speed", speed.toString())
+    fun setPitch(pitch: Float) = property("pitch", pitch.toString())
+    fun setVolume(volume: Float) = property("volume", (volume * 100).toString())
+
+    fun seek(positionMs: Long) = onControl {
+        Mpv.command(handle, arrayOf("seek", (positionMs / 1000.0).toString(), "absolute+exact"))
+    }
+
+    fun requestAnchor() = onControl(::publishAnchor)
+
+    fun release() {
+        generation++
+        // The event loop sees the shutdown and frees the handle.
+        onControl {
+            Mpv.command(handle, arrayOf("quit"))
+            handle = 0
+        }
+        controlThread.quitSafely()
+    }
+
+    /** Entries dropped before they start never get an end event, so they must be forgotten explicitly. */
+    private fun forgetPending(keep: Long? = null) {
+        entries.entries.removeAll { (id, entry) -> id != keep && entry !== playing }
+        forgetSources()
+    }
+
+    private fun forgetSources() {
+        val used = entries.values.mapTo(HashSet()) { it.source.id }
+        sources.keys.retainAll(used)
+    }
+
+    private fun append(source: Source, gen: Int, flag: String, startMs: Long) {
+        sources[source.id] = source.uri
+        val url = "nourman://${source.id}/${Uri.encode(displayName(source.uri))}"
+        val start = "start=${startMs / 1000.0}"
+        val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
+        if (id > 0) entries[id] = Entry(source, gen)
+        else publish(gen) { listener.onError(source.id, Mpv.errorString(id.toInt())) }
+    }
+
+    private fun eventLoop(h: Long) {
+        var running = true
+        val sink = object : Mpv.Sink {
+            override fun onEvent(event: Int, entryId: Long, reason: Int, error: Int) {
+                if (event == Mpv.EVENT_SHUTDOWN) running = false
+                // Handled on the control thread, after the loadfile call that registered the entry.
+                else control.post { if (handle != 0L) handle(event, entryId, reason, error) }
+            }
+            override fun onProperty(name: String, value: String?) {
+                control.post { if (handle != 0L) publishAnchor() }
+            }
+        }
+        while (running) Mpv.poll(h, -1.0, sink)
+        Mpv.destroy(h)
+    }
+
+    private fun handle(event: Int, entryId: Long, reason: Int, error: Int) {
+        when (event) {
+            Mpv.EVENT_START_FILE -> {
+                val entry = entries[entryId] ?: return
+                playing = entry
+                publish(entry.generation) { listener.onStarted(entry.source.id) }
+            }
+            Mpv.EVENT_FILE_LOADED -> {
+                val entry = playing ?: return
+                val duration = Mpv.getProperty(handle, "duration")?.toDoubleOrNull()?.let { (it * 1000).toLong() }
+                publish(entry.generation) { listener.onLoaded(entry.source.id, duration) }
+            }
+            Mpv.EVENT_PLAYBACK_RESTART -> {
+                publishAnchor()
+                playing?.let { publish(it.generation, listener::onReady) }
+            }
+            Mpv.EVENT_END_FILE -> {
+                val entry = entries.remove(entryId) ?: return
+                if (playing === entry) playing = null
+                forgetSources()
+                if (reason == Mpv.END_ERROR)
+                    publish(entry.generation) { listener.onError(entry.source.id, Mpv.errorString(error)) }
+                if (entries.isEmpty()) publish(entry.generation, listener::onQueueFinished)
+            }
+        }
+    }
+
+    private fun publishAnchor() {
+        val entry = playing ?: return
+        val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
+        val moving = Mpv.getProperty(handle, "core-idle") == "no"
+        val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
+        val anchor = Anchor((position * 1000).toLong().coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
+        publish(entry.generation) { listener.onAnchor(anchor) }
+    }
+
+    private fun openDescriptor(id: Long): Int = try {
+        sources[id]?.let { context.contentResolver.openFileDescriptor(it, "r")?.detachFd() } ?: -1
+    } catch (e: Exception) { // missing file, revoked permission or a misbehaving provider
+        Log.w(TAG, "Cannot open source $id: ${e.javaClass.simpleName}")
+        -1
+    }
+
+    /** Some formats are recognized by extension, which content URIs do not carry. */
+    private fun displayName(uri: Uri): String {
+        if (uri.scheme == "content") try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0)?.let { name -> return name }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No display name: ${e.javaClass.simpleName}")
+        }
+        return uri.lastPathSegment ?: "audio"
+    }
+
+    private fun property(name: String, value: String) = onControl { Mpv.setProperty(handle, name, value) }
+    private fun onControl(block: () -> Unit) { control.post { if (handle != 0L) block() } }
+    private fun publish(gen: Int, block: () -> Unit) = main { if (gen == generation) block() }
+    private fun main(block: () -> Unit) { main.post(block) }
+
+    companion object {
+        private const val TAG = "nourman"
+        val DEFAULT_OPTIONS = mapOf(
+            "config" to "no",
+            "terminal" to "no",
+            "idle" to "yes",
+            "vid" to "no",
+            "sid" to "no",
+            "audio-display" to "no",
+            "audio-file-auto" to "no",
+            "sub-auto" to "no",
+            "cover-art-auto" to "no",
+            "ao" to "audiotrack,aaudio,opensles",
+            "gapless-audio" to "weak",
+            "prefetch-playlist" to "yes",
+            // Small demuxer buffers: files are local and memory is tight on 2 GB phones.
+            "cache" to "no",
+            "demuxer-max-bytes" to "4MiB",
+            "demuxer-max-back-bytes" to "1MiB",
+        )
+    }
+}

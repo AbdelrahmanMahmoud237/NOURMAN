@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.22.1)
+project(nourman_player CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(PREBUILT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/prebuilt/${ANDROID_ABI})
+if(NOT EXISTS ${PREBUILT}/lib/libmpv.so)
+  message(FATAL_ERROR "Missing native libraries for ${ANDROID_ABI}. See native/README.md.")
+endif()
+add_library(nourman_player SHARED bridge.cpp)
+target_compile_options(nourman_player PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
+target_include_directories(nourman_player PRIVATE ${PREBUILT}/include)
+# All libraries are listed so the Android plugin packages the indirect ones too.
+foreach(lib mpv avfilter avformat avcodec swscale swresample avutil)
+  add_library(${lib} SHARED IMPORTED)
+  set_target_properties(${lib} PROPERTIES IMPORTED_LOCATION ${PREBUILT}/lib/lib${lib}.so)
+  target_link_libraries(nourman_player PRIVATE ${lib})
+endforeach()
+target_link_libraries(nourman_player PRIVATE log)
