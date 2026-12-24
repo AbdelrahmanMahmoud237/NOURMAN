@@ -289,7 +289,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
         return done()
     }
 
-    override fun handleSetVolume(volume: Float, @C.VolumeOperationType volumeOperationType: Int): ListenableFuture<*> {
+    override fun handleSetVolume(volume: Float, volumeOperationType: @C.VolumeOperationType Int): ListenableFuture<*> {
         this.volume = volume.coerceIn(0f, 1f)
         engine.setVolume(this.volume)
         return done()

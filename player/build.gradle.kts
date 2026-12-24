@@ -26,6 +26,7 @@ android {
 
 dependencies {
     api(libs.media3.session)
+    implementation(libs.androidx.core)
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
