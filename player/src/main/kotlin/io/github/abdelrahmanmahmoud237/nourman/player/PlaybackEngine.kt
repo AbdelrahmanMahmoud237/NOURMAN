@@ -78,17 +78,18 @@ internal class PlaybackEngine(
             Mpv.setProperty(handle, "pause", if (paused) "yes" else "no")
             forgetPending()
             append(current, gen, "replace", startMs)
-            next?.let { append(it, gen, "append", 0) }
+            next?.let { append(it, gen, "append+play", 0) }
         }
     }
 
+    /** Starts [next] at once if the current track has already ended by the time this runs. */
     fun setNext(next: Source?) {
         val gen = generation
         onControl {
             Mpv.command(handle, arrayOf("playlist-clear"))
             // mpv may have moved on already, so ask which entry it kept.
             forgetPending(keep = Mpv.getProperty(handle, "playlist/0/id")?.toLongOrNull())
-            next?.let { append(it, gen, "append", 0) }
+            next?.let { append(it, gen, "append+play", 0) }
         }
     }
 

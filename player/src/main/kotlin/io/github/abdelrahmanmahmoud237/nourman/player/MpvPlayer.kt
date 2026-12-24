@@ -88,6 +88,8 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
         }
         override fun onQueueFinished() {
             if (status == Player.STATE_IDLE) return
+            // The track ended before its successor was queued. The engine starts that one by itself.
+            if (nextItem() != null) return
             loadedInEngine = false
             if (failures > 0) return fail(lastFailure)
             status = Player.STATE_ENDED

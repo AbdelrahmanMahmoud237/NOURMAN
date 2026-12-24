@@ -75,18 +75,25 @@ class PlaybackTest {
         main { assertNull(player.playerError) }
     }
 
-    /** Synced lyrics depend on this: after a gapless change the calculated position must match mpv's. */
-    @Test fun positionIsExactAfterAnAutomaticTrackChange() {
+    /**
+     * Catches a position that is off by a buffer's length (350 to 500 ms) after a gapless change.
+     * It cannot show finer accuracy: single readings vary by up to about 110 ms here, even within
+     * one track, because the simulated output advances in bursts. Hence the median and the limit.
+     */
+    @Test fun positionStaysCloseAfterAnAutomaticTrackChange() {
         start("flac.flac", "mp3.mp3")
         main { player.seekTo(1500) }
         waitFor("second track") { player.currentMediaItemIndex == 1 }
-        Thread.sleep(1000)
-        val (before, at) = main { player.currentPosition to System.nanoTime() }
-        main { player.resync() }
-        Thread.sleep(200)
-        val (after, then) = main { player.currentPosition to System.nanoTime() }
-        val elapsed = (then - at) / 1e6
-        assertEquals("calculated position is off", 0.0, after - before - elapsed, 40.0)
+        Thread.sleep(500)
+        // Position minus time passed: constant while the calculation is right.
+        fun offset() = main { player.currentPosition - System.nanoTime() / 1e6 }
+        val calculated = offset()
+        val measured = List(15) {
+            main { player.resync() }
+            Thread.sleep(70)
+            offset()
+        }.sorted()[7]
+        assertEquals("calculated position is off", measured, calculated, 150.0)
     }
 
     @Test fun pausesSeeksAndReportsPosition() {
@@ -118,6 +125,14 @@ class PlaybackTest {
     @Test fun skipsFilesThatCannotBePlayed() {
         start("corrupt.mp3", "empty.flac", "flac.flac")
         waitFor("good file plays") { player.currentMediaItemIndex == 2 && player.isPlaying }
+        main { assertNull(player.playerError) }
+    }
+
+    /** Bad files fail faster than the next one can be queued, which must not strand the player. */
+    @Test fun survivesManyBadFilesInARow() = repeat(5) {
+        val bad = Array(12) { if (it % 2 == 0) "corrupt.mp3" else "empty.flac" }
+        start(*bad, "flac.flac")
+        waitFor("good file plays") { player.currentMediaItemIndex == bad.size && player.isPlaying }
         main { assertNull(player.playerError) }
     }
 

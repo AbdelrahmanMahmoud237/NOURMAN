@@ -36,7 +36,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 
 ## Playback engine
 - `PlaybackEngine` owns one mpv handle. Commands run on `nourman-control`, events on `nourman-events`, listeners on main. Never call mpv from the main thread.
-- mpv holds only the current and next track. After changing the queue, call `setNext`.
+- mpv holds only the current and next track. After changing the queue, call `setNext`. The next track is added with `append+play`, because a bad file can end before its successor is queued.
 - Files open lazily through the `nourman://<id>/<name>` stream protocol; the name matters because some formats are detected by extension.
 - Every load bumps a generation, and events from older generations are dropped.
 - Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
