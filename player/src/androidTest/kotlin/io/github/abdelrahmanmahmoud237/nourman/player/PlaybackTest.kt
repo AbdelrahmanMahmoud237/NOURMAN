@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman.player
+
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Collections
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PlaybackTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private lateinit var player: MpvPlayer
+    private val transitions = Collections.synchronizedList(mutableListOf<Int>())
+
+    @Before fun create() = main {
+        player = MpvPlayer(instrumentation.targetContext, mapOf("ao" to "null"))
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                transitions += player.currentMediaItemIndex
+            }
+        })
+    }
+
+    @After fun release() = main { player.release() }
+
+    private fun <T> main(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 15_000_000_000
+        while (!main(condition)) {
+            check(System.nanoTime() < deadline) {
+                main { "Timed out: $what (state ${player.playbackState}, item ${player.currentMediaItemIndex}, " +
+                    "at ${player.currentPosition}, error ${player.playerError?.message})" }
+            }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun start(vararg names: String, play: Boolean = true) {
+        val items = names.map { MediaItem.fromUri(Uri.fromFile(Fixtures.file(it))) }
+        main { player.setMediaItems(items); player.prepare(); if (play) player.play() }
+    }
+
+    @Test fun flacPlaysWithoutAGap() = assertGapless("gapless_a.flac", "gapless_b.flac")
+    @Test fun mp3PlaysWithoutAGap() = assertGapless("gapless_a.mp3", "gapless_b.mp3")
+
+    private fun assertGapless(a: String, b: String) {
+        val joined = record(Fixtures.file(a), Fixtures.file(b))
+        assertNull(joined.error)
+        assertEquals("total length", 3.0, joined.seconds, 0.002)
+        assertTrue("silent samples in a row: ${joined.longestSilence()}", joined.longestSilence() < 24)
+        assertTrue("tone at the join", joined.toneShare(1000.0) > 0.98)
+    }
+
+    @Test fun playsTheQueueInOrderAndEnds() {
+        start("flac.flac", "mp3.mp3", "opus.opus")
+        main { player.playbackParameters = PlaybackParameters(4f) }
+        waitFor("end of queue") { player.playbackState == Player.STATE_ENDED }
+        assertEquals(listOf(0, 1, 2), transitions.toList())
+        main { assertNull(player.playerError) }
+    }
+
+    @Test fun pausesSeeksAndReportsPosition() {
+        start("flac.flac", play = false)
+        waitFor("ready") { player.playbackState == Player.STATE_READY }
+        main { assertEquals(3000L, player.duration); player.seekTo(2000) }
+        Thread.sleep(400)
+        main { assertEquals("paused position", 2000.0, player.currentPosition.toDouble(), 60.0); player.play() }
+        waitFor("position moves") { player.currentPosition > 2200 }
+        waitFor("end") { player.playbackState == Player.STATE_ENDED }
+    }
+
+    @Test fun skipsForwardAndBack() {
+        start("flac.flac", "mp3.mp3", "opus.opus")
+        waitFor("ready") { player.playbackState == Player.STATE_READY }
+        main { player.seekToNext(); player.seekToNext() }
+        waitFor("third item plays") { player.currentMediaItemIndex == 2 && player.isPlaying }
+        main { player.seekToPreviousMediaItem() }
+        waitFor("second item plays") { player.currentMediaItemIndex == 1 && player.isPlaying }
+    }
+
+    @Test fun repeatOneRestartsTheTrack() {
+        start("flac.flac")
+        main { player.repeatMode = Player.REPEAT_MODE_ONE; player.seekTo(2500) }
+        waitFor("past 2.5 s") { player.currentPosition > 2500 }
+        waitFor("restarted") { player.isPlaying && player.currentPosition in 1..1500 }
+    }
+
+    @Test fun skipsFilesThatCannotBePlayed() {
+        start("corrupt.mp3", "empty.flac", "flac.flac")
+        waitFor("good file plays") { player.currentMediaItemIndex == 2 && player.isPlaying }
+        main { assertNull(player.playerError) }
+    }
+
+    @Test fun reportsAnErrorWhenNothingPlays() {
+        start("corrupt.mp3", "empty.flac")
+        waitFor("error") { player.playerError != null }
+        main { assertNotNull(player.playerError); assertEquals(Player.STATE_IDLE, player.playbackState) }
+    }
+
+    @Test fun removingTheCurrentItemPlaysTheNext() {
+        start("flac.flac", "mp3.mp3")
+        waitFor("playing") { player.isPlaying }
+        main { player.removeMediaItem(0) }
+        waitFor("remaining item plays") { player.mediaItemCount == 1 && player.isPlaying }
+        main { assertTrue(player.currentMediaItem!!.localConfiguration!!.uri.path!!.endsWith("mp3.mp3")) }
+    }
+}
