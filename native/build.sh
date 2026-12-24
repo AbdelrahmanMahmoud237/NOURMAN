@@ -117,7 +117,7 @@ mkdir "$work/build-libopenmpt"
 
 log ffmpeg
 # Android's C++ runtime is libc++, while configure assumes GNU libstdc++.
-sed -i 's/-lstdc++/-lc++_shared -lm/g' "$src/ffmpeg/configure"
+sed -i '/^enabled libopenmpt /s/-lstdc++/-lc++_shared -lm/g' "$src/ffmpeg/configure"
 decoders=aac,aac_latm,aac_fixed,ac3,eac3,alac,amrnb,amrwb,ape,atrac1,atrac3,atrac3al,atrac3p,atrac3pal,cook,dca,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,dst,flac,gsm,gsm_ms,mlp,truehd,mp1,mp1float,mp2,mp2float,mp3,mp3float,mp3adu,mp3on4,mpc7,mpc8,nellymoser,opus,qcelp,qdm2,ra_144,ra_288,shorten,sipr,speex,tak,tta,vorbis,wavpack,wmalossless,wmapro,wmav1,wmav2,wmavoice,'pcm_*','adpcm_*'
 demuxers=aa,aac,ac3,aiff,amr,amrnb,amrwb,ape,asf,au,avi,caf,dsf,dts,dtshd,eac3,flac,gsm,iff,libopenmpt,matroska,mlp,mov,mp3,mpc,mpc8,mpegts,ogg,oma,rm,shorten,sox,tak,truehd,tta,voc,w64,wav,wsd,wv,xwma,'pcm_*'
 parsers=aac,aac_latm,ac3,adx,amr,cook,dca,flac,gsm,mlp,mpegaudio,opus,sipr,tak,vorbis
