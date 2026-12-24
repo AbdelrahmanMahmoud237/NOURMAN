@@ -15,14 +15,22 @@ from pathlib import Path
 
 RATE, SECONDS, TONE = 44100, 3.0, 1000.0
 manifest = []
+problems = []
 
 
 def add(name, seconds=SECONDS, tone=TONE):
     manifest.append({"file": name, "seconds": seconds, "tone": tone})
 
 
+def run(*command):
+    """Collects failures so that one run reports all of them."""
+    result = subprocess.run(list(map(str, command)), capture_output=True, text=True)
+    if result.returncode:
+        problems.append(f"{command[-1]}: {(result.stderr or result.stdout).strip()[-600:]}")
+
+
 def ffmpeg(*args):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-bitexact", *map(str, args)], check=True)
+    run("ffmpeg", "-v", "error", "-y", *args)
 
 
 def sine(path, seconds=SECONDS, start=0.0, rate=RATE):
@@ -177,11 +185,11 @@ def main():
     sine(wav)
     add("wav_16.wav")
     for name, args in ENCODED.items():
-        ffmpeg("-i", wav, *args, out / name)
+        ffmpeg("-i", wav, *args, "-bitexact", out / name)
         add(name)
     for name, command in {"ape.ape": ["mac", wav, out / "ape.ape", "-c2000"],
                           "musepack.mpc": ["mpcenc", "--overwrite", wav, out / "musepack.mpc"]}.items():
-        subprocess.run(list(map(str, command)), check=True, stdout=subprocess.DEVNULL)
+        run(*command)
         add(name)
     dsd(out)
     for name, data, tone in (("mod.mod", mod(), 7093789.2 / (2 * 214) / 16), ("s3m.s3m", s3m(), 1000),
@@ -204,7 +212,9 @@ def main():
                                 str(out / entry["file"])], capture_output=True, text=True)
         print(f"{entry['file']:16} {probe.stdout.split()[0] if probe.stdout.split() else 'NOT RECOGNIZED: ' + probe.stderr.strip()}")
         if not probe.stdout.strip():
-            sys.exit(1)
+            problems.append(f"{entry['file']} is not recognized")
+    if problems:
+        sys.exit("\n\n".join(problems))
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
 
 

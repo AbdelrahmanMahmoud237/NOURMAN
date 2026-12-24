@@ -56,7 +56,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy ffmpeg musepack-tools
+          sudo apt-get install -qy ffmpeg libavcodec-extra musepack-tools
           mkdir -p "$RUNNER_TEMP/bin"
           tools/fixtures/build-mac.sh "$RUNNER_TEMP/bin"
           PATH="$RUNNER_TEMP/bin:$PATH" python3 tools/fixtures/generate.py testdata/generated
