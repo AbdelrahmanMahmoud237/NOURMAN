@@ -91,7 +91,7 @@ private fun LazyListScope.equalizer(settings: PlayerSettings, equalizer: Equaliz
         var band by rememberSaveable { mutableIntStateOf(5) }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp), Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (equalizer.on) R.string.equalizer_on else R.string.equalizer_off), Modifier.weight(1f), color = if (equalizer.on) Nour.colors.text else Nour.colors.muted)
+                Text(stringResource(if (equalizer.on) R.string.equalizer_on else R.string.equalizer_off), Modifier.weight(1f), lines = 2, color = if (equalizer.on) Nour.colors.text else Nour.colors.muted)
                 TextButton(stringResource(if (equalizer.on) R.string.on else R.string.off), active = equalizer.on) {
                     settings.update { it.copy(equalizer = equalizer.copy(on = !equalizer.on)) }
                 }

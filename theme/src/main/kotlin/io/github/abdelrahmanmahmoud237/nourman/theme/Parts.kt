@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** One line of text, cut off with dots. Set [lines] for more. */
@@ -62,7 +64,7 @@ fun Wordmark(gray: String, white: String, modifier: Modifier = Modifier) = Basic
         withStyle(SpanStyle(color = Nour.colors.brandGray)) { append(gray) }
         withStyle(SpanStyle(color = Nour.colors.text)) { append(white) }
     },
-    modifier, style = Nour.type.brand,
+    modifier, style = Nour.type.brand, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, Nour.type.brand.fontSize, 0.5.sp),
 )
 
 @Composable

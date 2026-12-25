@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -436,10 +437,10 @@ internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) 
                     drawRect(colors.accent, Offset((x - 1.dp.toPx()).coerceIn(0f, size.width - 2.dp.toPx()), y - knob / 2), Size(2.dp.toPx(), knob))
                 },
             )
-            Box(Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(time(position * 1000), style = Nour.type.mono)
-                if (details != null) Text(format(details), Modifier.align(Alignment.Center), Nour.type.mono, colors.muted)
-                Text(length?.let(::time) ?: "--:--", Modifier.align(Alignment.CenterEnd), Nour.type.mono, colors.muted)
+                Text(details?.let { format(it) }.orEmpty(), Modifier.weight(1f), Nour.type.mono.copy(textAlign = TextAlign.Center), colors.muted)
+                Text(length?.let(::time) ?: "--:--", style = Nour.type.mono, color = colors.muted)
             }
         }
     }
