@@ -167,7 +167,11 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_REVISION" >/dev/null
           mv native/prebuilt/x86_64 first-x86_64
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_REVISION" native/build.sh x86_64
-          diff -r first-x86_64/lib native/prebuilt/x86_64/lib
+          for lib in first-x86_64/lib/*.so; do
+            cmp "$lib" "native/prebuilt/x86_64/lib/${lib##*/}" || {
+              diff <(strings "$lib") <(strings "native/prebuilt/x86_64/lib/${lib##*/}") | head -20; failed=1; }
+          done
+          [ -z "${failed:-}" ]
           touch native-checked
 
   # Makes the Baseline Profile and measures start and scrolling. An emulator's numbers are only good for comparing.
