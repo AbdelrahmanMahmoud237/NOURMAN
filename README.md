@@ -6,6 +6,16 @@ A fully offline music player for Android: local files only, no network permissio
 
 **Status: all eight phases are built, version 0.9.0. There is no signed release yet, and nobody has tested the app on a real phone so far, only on emulators.**
 
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_player.jpg" width="19%" alt="Player with the eclipse over the cover">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_lyrics.jpg" width="19%" alt="Lyrics that fill word by word">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_albums.jpg" width="19%" alt="Album grid">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_search.jpg" width="19%" alt="Search in titles and lyrics">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_equalizer.jpg" width="19%" alt="Equalizer">
+</p>
+
+Made with generated test music and covers.
+
 ## Goals
 - Wide format support through libmpv and FFmpeg
 - Fast on low-end phones (target: 2 GB RAM, Android 8)
