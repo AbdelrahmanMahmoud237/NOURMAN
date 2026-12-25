@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 to 7 are built. There is no usable release yet.**
+**Status: all eight phases are built, version 0.9.0. There is no signed release yet, and nobody has tested the app on a real phone so far, only on emulators.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -22,7 +22,7 @@ A fully offline music player for Android: local files only, no network permissio
 | 5 | Playlists, folders, mixing, EQ | Built |
 | 6 | Customization engine | Built |
 | 7 | Vibe analysis, smart mix by tempo and energy | Built |
-| 8 | Performance, accessibility, edge cases, release build | Not started |
+| 8 | Performance, accessibility, edge cases, release build | Built |
 
 ## Format support
 "Tested" means CI generates a file, decodes it on Android emulators through the app's own playback engine, and checks that the right tone comes out at the right length.
@@ -42,7 +42,7 @@ A fully offline music player for Android: local files only, no network permissio
 | MOD, XM, S3M, IT | Tested |
 | WMA Pro, WMA Lossless, WMA Voice, Musepack SV7, TAK, Shorten, TrueHD | Decoder included, not tested: no free encoder for a test file yet |
 | CUE sheets next to the audio file | Tested. Each track is a song of its own |
-| MIDI | Planned separately, needs a soundfont you supply |
+| MIDI | Not supported yet. Planned separately, needs a soundfont you supply |
 | DRM-protected M4A files | Not playable. The app says so instead of failing silently |
 
 ## Library
@@ -95,6 +95,23 @@ Under More, Customize. Everything applies at once, with a preview and undo.
 - **Gestures:** choose what swipes, double taps and holding the cover do.
 - **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Vibes and your choices for songs are in it, too. Music, playlists, lyrics and estimates are not; export playlists and lyrics as M3U and LRC. Access to folders has to be given again on a new phone.
 
+## Low-power mode
+Under Customize, Look. It leaves out grain, fog and background pictures and all movement that is only for show. By default it switches on together with Android's battery saver; you can also turn it on or off for good.
+
+## Accessibility
+- Every button and gesture works with a screen reader, and tests check that each control has a name and is at least 44 dp large (most are 48). The bands of the equalizer are narrower, because ten of them share the screen; buttons below the graph do the same.
+- Texts follow Android's font size up to 200 %. Names of tabs and the equalizer's frequencies grow less, because they have no more room.
+- Contrast warnings for your own colors, low-power mode for less movement, and everything mirrored for languages from right to left.
+- Not done yet: a test by people who use TalkBack every day.
+
+## When something goes wrong
+- **Memory card removed:** playback pauses and keeps its place. When the card is back, songs, playlists and the queue are as before.
+- **Files that cannot be played** are skipped with a message. After 20 in a row the player stops and waits at the first one.
+- **Phone full:** the app keeps running and says that a change was not saved. The lyrics editor keeps your text.
+- **Android ends the app in the background:** the open list, the search, a playlist you are editing and lyrics you did not save come back.
+- **Damaged library:** the app sets the file aside as `library.db.damaged`, starts a new one, scans again and tells you. Playlists, lyrics and plays in it are then gone, so export what matters.
+- **Permission taken back:** the app asks again. Once you allow it, everything is back.
+
 ## Playlists
 - Make playlists by hand and drag songs into order. A song can be in a playlist more than once.
 - Folders hold playlists, songs and other folders, as deep as you like. They exist only in the app. Playing a folder plays everything inside of it.
@@ -134,6 +151,12 @@ One field searches titles, artists, albums and every line of lyrics. A line you 
 
 ## Build
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).
+
+`./gradlew assembleRelease` makes the release app. It is unsigned until you add a key; [docs/RELEASE.md](docs/RELEASE.md) explains that, the reproducible builds, the draft for F-Droid and the benchmarks.
+
+## Not built
+- **Editing tags and covers inside music files.** The app only reads your files. Own pictures and lyrics stay in the app.
+- MIDI playback.
 
 ## License
 GPL-3.0-or-later. See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
