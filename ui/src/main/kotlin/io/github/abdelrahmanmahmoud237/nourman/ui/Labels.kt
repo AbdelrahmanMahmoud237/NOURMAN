@@ -25,6 +25,8 @@ internal val Tab.label get() = when (this) {
     Tab.MOST_PLAYED -> R.string.tab_most_played
     Tab.FAVORITES -> R.string.tab_favorites
     Tab.PLAYLISTS -> R.string.tab_playlists
+    Tab.RECENTLY_PLAYED -> R.string.tab_recently_played
+    Tab.LISTENING -> R.string.tab_listening
 }
 
 internal val Tab.icon get() = when (this) {
@@ -34,9 +36,11 @@ internal val Tab.icon get() = when (this) {
     Tab.VIBES -> Icons.Vibe
     Tab.GENRES -> Icons.Radio
     Tab.FOLDERS -> Icons.Folder
-    Tab.YEARS -> Icons.Clock
+    Tab.YEARS -> Icons.Orbit
     Tab.RECENT -> Icons.Add
-    Tab.MOST_PLAYED -> Icons.Statistics
+    Tab.MOST_PLAYED -> Icons.Repeat
+    Tab.RECENTLY_PLAYED -> Icons.Clock
+    Tab.LISTENING -> Icons.Statistics
     Tab.FAVORITES -> Icons.Heart
     Tab.PLAYLISTS -> Icons.Playlist
 }
@@ -68,6 +72,7 @@ internal val SongSort.label get() = when (this) {
     SongSort.FILE_NAME -> R.string.sort_file_name
     SongSort.ADDED -> R.string.sort_added
     SongSort.PLAYS -> R.string.sort_plays
+    SongSort.LAST_PLAYED -> R.string.field_last_played
     SongSort.TEMPO -> R.string.tempo
     SongSort.ENERGY -> R.string.energy
 }

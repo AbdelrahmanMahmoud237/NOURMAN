@@ -131,4 +131,4 @@ data class Custom(
     }
 }
 
-internal val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS)
+internal val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES, Tab.LISTENING)

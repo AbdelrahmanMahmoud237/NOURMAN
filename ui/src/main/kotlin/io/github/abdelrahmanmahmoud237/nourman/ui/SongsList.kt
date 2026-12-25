@@ -276,7 +276,7 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.place != null -> R.string.playlist_empty
         ui.shown == Tab.PLAYLISTS -> R.string.no_playlists
         scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
-        ui.shown == Tab.MOST_PLAYED -> R.string.nothing_played
+        ui.shown == Tab.MOST_PLAYED || ui.shown == Tab.RECENTLY_PLAYED -> R.string.nothing_played
         ui.kind == GroupKind.VIBE || ui.shown == Tab.VIBES -> R.string.vibe_empty
         else -> R.string.nothing_found
     }

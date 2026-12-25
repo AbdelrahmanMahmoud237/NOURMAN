@@ -10,6 +10,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
 import io.github.abdelrahmanmahmoud237.nourman.library.AlbumFacts
 import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisCount
 import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisState
@@ -22,6 +24,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.ImportState
 import io.github.abdelrahmanmahmoud237.nourman.library.ImportedLyrics
 import io.github.abdelrahmanmahmoud237.nourman.library.ImportedPlaylist
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
+import io.github.abdelrahmanmahmoud237.nourman.library.Listen
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
@@ -67,7 +70,7 @@ enum class Tab(val kind: GroupKind?, val scope: Scope?) {
     SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null), VIBES(GroupKind.VIBE, null),
     ALBUM_ARTISTS(GroupKind.ALBUM_ARTIST, null), GENRES(GroupKind.GENRE, null), FOLDERS(GroupKind.FOLDER, null),
     YEARS(GroupKind.YEAR, null), RECENT(null, Scope.RecentlyAdded), MOST_PLAYED(null, Scope.MostPlayed),
-    FAVORITES(null, Scope.Favorites), PLAYLISTS(null, null),
+    FAVORITES(null, Scope.Favorites), PLAYLISTS(null, null), RECENTLY_PLAYED(null, Scope.RecentlyPlayed), LISTENING(null, null),
 }
 
 /** Something that happened, told at the bottom of the library for a while. */
@@ -91,7 +94,7 @@ data class Draft(
 )
 
 /** Pages that are not lists of music. */
-enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING }
+enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING, HISTORY }
 
 /** A page that lies on top of a list of the bar. */
 sealed interface Place {
@@ -117,7 +120,7 @@ data class LibraryUi(
     val selected: Set<Long> = emptySet(),
     val panel: Panel? = null,
     /** The lists at the bottom of the screen. The others are opened from the More page. */
-    val bar: List<Tab> = MainTabs,
+    val bar: List<Tab> = MainTabs.take(Custom.BAR),
     val folders: List<Uri> = emptyList(),
     val hasPermission: Boolean = false,
     /** What is typed into the search over everything. */
@@ -216,6 +219,8 @@ sealed interface LibraryAction {
     data class MoveEntry(val entry: Long, val after: Long?) : LibraryAction
     data object UndoRemove : LibraryAction
     data object ForgetNotice : LibraryAction
+    data class RememberListening(val on: Boolean) : LibraryAction
+    data object ForgetListening : LibraryAction
     data class SetFilter(val filter: Filter) : LibraryAction
     data object ToggleFilter : LibraryAction
     data class SetFavorite(val songs: Set<Long>, val favorite: Boolean) : LibraryAction
@@ -298,6 +303,19 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
     fun groups(list: String, kind: GroupKind, start: Int = 0): Flow<PagingData<Group>> = keep(list to kind) {
         combine(library.groupOrders(kind), filterOf(list), ::Pair).flatMapLatest { (orders, filter) -> library.groups(kind, orders, filter, start) }
     }
+
+    internal val statistics by lazy { Statistics(library.listening) }
+    fun history(): Flow<PagingData<Past>> = keep("history") {
+        library.listening.history().map { all ->
+            all.map<Listen, Past> { Past.Heard(it) }.insertSeparators { before, after ->
+                val day = (after as? Past.Heard)?.listen?.day
+                if (day != null && day != (before as? Past.Heard)?.listen?.day) Past.OfDay(day) else null
+            }
+        }
+    }
+
+    /** The user plays from this list. */
+    fun played(from: Scope) = library.notePlayed(from)
 
     private val covers = LruCache<Scope, List<String>>(300)
     /** Pictures of different albums in [scope], and what is known of them already, so that rows do not flicker when they come back. */
@@ -487,6 +505,8 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 mutableState.update { it.copy(notice = null) }
             }
             LibraryAction.ForgetNotice -> mutableState.update { it.copy(notice = null) }
+            is LibraryAction.RememberListening -> launch { library.listening.setOn(action.on) }
+            LibraryAction.ForgetListening -> launch { library.listening.clear() }
             is LibraryAction.SetFilter -> mutableState.update { it.copy(filters = it.filters + (it.list to action.filter), selected = emptySet()) }
             LibraryAction.ToggleFilter -> mutableState.update {
                 it.copy(filters = if (it.filtering) it.filters - it.list else it.filters + (it.list to Filter()), selected = emptySet())

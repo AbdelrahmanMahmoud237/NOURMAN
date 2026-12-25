@@ -101,10 +101,18 @@ internal class Desk(
         }
     }
 
+    /** Remembers the list on screen as one the user plays from. */
+    private fun note() { model.state.value.songs?.let(model::played) }
+
+    /** Plays [songs] from number [index] on. */
+    fun playThese(songs: List<Song>, index: Int = 0) { if (songs.isNotEmpty()) connection.send(PlayerAction.PlaySongs(songs, index.coerceAtLeast(0))) }
+
     /** Plays the list on screen from this song on. */
-    fun play(song: Song) = withSongs { list -> PlayerAction.PlaySongs(list, list.indexOfFirst { it.key == song.key }.coerceAtLeast(0)) }
+    fun play(song: Song) = note().also { playFrom(song) }
+    private fun playFrom(song: Song) = withSongs { list -> PlayerAction.PlaySongs(list, list.indexOfFirst { it.key == song.key }.coerceAtLeast(0)) }
 
     fun playAll(shuffle: Boolean) {
+        note()
         fun play(songs: List<Song>) = if (shuffle) PlayerAction.ShuffleSongs(songs) else PlayerAction.PlaySongs(songs)
         // A folder plays with everything in the folders and playlists inside of it.
         val folder = model.state.value.place?.takeIf { it.kind == PlaylistKind.FOLDER } ?: return withSongs(action = ::play)
@@ -205,6 +213,7 @@ private fun MainList(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Bo
     when {
         kind != null -> Groups(desk, ui, kind, visible, list)
         tab == Tab.PLAYLISTS -> Playlists(desk, ui, visible, list)
+        tab == Tab.LISTENING -> ListeningPage(desk, ui, player, visible, list)
         else -> Songs(desk, ui, player, visible, list) { count, entrance -> SongsTitle(desk, ui, stringResource(tab.label), count, entrance) }
     }
 }
@@ -232,6 +241,7 @@ private fun Opened(desk: Desk, ui: LibraryUi, player: PlayerState) {
             Screen.SOURCES -> SourcesPage(desk, ui)
             Screen.LYRICS -> ImportPage(desk, ui)
             Screen.MISSING -> MissingPage(desk, ui)
+            Screen.HISTORY -> HistoryPage(desk, ui, player)
         }
         is Place.OfTab -> {
             var gone by remember { mutableStateOf<() -> Float>({ 0f }) }

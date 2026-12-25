@@ -33,11 +33,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -78,6 +80,21 @@ internal fun rememberTone(art: String?): Int? {
 @Composable
 internal fun MoonDisc(art: String?, size: Covers.Size, modifier: Modifier = Modifier, phase: Float? = null) {
     val colors = Nour.colors
+    // Without a picture it is a moon like those that stand for days.
+    if (art == null && phase != null) return Spacer(modifier.drawWithCache {
+        val path = Path()
+        val r = this.size.minDimension / 2
+        val middle = Offset(this.size.width / 2, this.size.height / 2)
+        // A ball in the light, not a flat disc.
+        val light = Brush.radialGradient(listOf(lerp(colors.raised, colors.text, 0.86f), lerp(colors.raised, colors.text, 0.4f)), middle + Offset(0.3f * r, -0.34f * r), 1.6f * r)
+        path.rewind()
+        Moon.outline(path, middle, r, phase)
+        onDrawBehind {
+            drawCircle(colors.raised, r)
+            drawPath(path, light)
+            drawCircle(colors.line, r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        }
+    })
     Box(modifier.drawWithCache {
         val middle = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2
@@ -167,7 +184,7 @@ internal fun Modifier.leans(row: LazyListState, index: Int): Modifier {
 }
 
 /** Something with a square picture and up to two lines of text on a [Shelf]. */
-internal class Exhibit(val key: String, val art: String?, val title: String, val detail: String, val round: Boolean = false, val to: String? = null, val onClick: () -> Unit)
+internal class Exhibit(val key: String, val art: String?, val title: String, val detail: String, val round: Boolean = false, val to: String? = null, val phase: Float? = null, val onClick: () -> Unit)
 
 /** Things side by side that can be leafed through. */
 @Composable
@@ -179,7 +196,7 @@ internal fun Shelf(things: List<Exhibit>, entrance: Entrance, place: Int, width:
             val departure = thing.to?.let { rememberDeparture(it) }
             Column(Modifier.width(width).arrives(entrance, place + index, Arrivals.Turn).clickable { departure?.leave(thing.art, thing.round); thing.onClick() }) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).leans(row, index).then(departure?.run { Modifier.starts() } ?: Modifier)) {
-                    if (thing.round) MoonDisc(thing.art, Covers.Size.SMALL, Modifier.fillMaxSize()) else Cover(thing.art, Covers.Size.SMALL)
+                    if (thing.round) MoonDisc(thing.art, Covers.Size.SMALL, Modifier.fillMaxSize(), thing.phase) else Cover(thing.art, Covers.Size.SMALL)
                 }
                 Text(thing.title, Modifier.padding(top = 8.dp), Nour.type.small)
                 Text(thing.detail, Modifier.padding(bottom = 4.dp), Nour.type.small, Nour.colors.muted)
