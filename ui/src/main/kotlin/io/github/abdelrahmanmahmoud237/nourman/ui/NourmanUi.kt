@@ -77,9 +77,7 @@ private fun Player(
     val density = LocalDensity.current
     val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + MiniHeight).roundToPx() }
     // Clearing the queue leaves nothing to show here. Before the player answers, version 0, the queue only looks empty.
-    LaunchedEffect(state.count == 0 && state.queueVersion > 0 && !queue.isOpen) {
-        if (state.count == 0 && state.queueVersion > 0 && !queue.isOpen) { lyrics.close(); player.close() }
-    }
+    WhenEmptied(state, wait = queue.isOpen) { lyrics.close(); player.close() }
     // Built ahead, while nothing moves, so that the first drag is as smooth as every other one.
     var ready by remember { mutableStateOf(player.isOpen) }
     LaunchedEffect(Unit) { delay(800); ready = true }
@@ -125,3 +123,20 @@ internal fun Modifier.shownWhile(visible: () -> Boolean) = layout { measurable, 
     .drawWithContent { if (visible()) drawContent() }
     .focusProperties { onEnter = { if (!visible()) cancelFocusChange() } }
     .focusGroup()
+
+/**
+ * Tells when the queue has run empty, but not while [wait]. A player that opens together with its first queue is ahead of
+ * it, so an empty queue only counts at once if there was a full one before.
+ */
+@Composable
+internal fun WhenEmptied(state: PlayerState, wait: Boolean, onEmptied: () -> Unit) {
+    var full by remember { mutableStateOf(false) }
+    LaunchedEffect(state.count > 0, state.queueVersion > 0, wait) {
+        if (state.count > 0) full = true
+        else if (state.queueVersion > 0 && !wait) {
+            if (!full) delay(3000)
+            full = false
+            onEmptied()
+        }
+    }
+}

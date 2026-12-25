@@ -113,4 +113,28 @@ class PagerTest {
         rule.waitForIdle()
         assertEquals("nothing may react while covered", 0, clicks)
     }
+
+    @Test fun thePlayerClosesWhenItsQueueRunsEmptyButNotBeforeItCame() {
+        var emptied = 0
+        state = PlayerState(queueVersion = 1)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { WhenEmptied(state, wait = false) { emptied++ } }
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals("the first queue is on its way", 0, emptied)
+        state = at(0).copy(queueVersion = 2)
+        rule.mainClock.advanceTimeBy(5000)
+        assertEquals(0, emptied)
+        state = PlayerState(queueVersion = 3)
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("cleared", 1, emptied)
+    }
+
+    @Test fun thePlayerClosesWhenNoQueueEverComes() {
+        var emptied = 0
+        state = PlayerState(queueVersion = 1)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { WhenEmptied(state, wait = false) { emptied++ } }
+        rule.mainClock.advanceTimeBy(4000)
+        assertEquals(1, emptied)
+    }
 }
