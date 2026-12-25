@@ -2,12 +2,8 @@
 package io.github.abdelrahmanmahmoud237.nourman.theme
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.FocusInteraction
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,15 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.DelegatableNode
-import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +36,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 
 /** One line of text, cut off with dots. Set [lines] for more. */
 @Composable
@@ -71,25 +59,35 @@ fun Wordmark(gray: String, white: String, modifier: Modifier = Modifier) = Basic
 fun Icon(icon: Glyph, tint: Color = Nour.colors.text, size: Dp = 22.dp, modifier: Modifier = Modifier) =
     Image(rememberVectorPainter(icon.vector(Nour.look.icons)), null, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 
-/** [state] is spoken after the label, for example "On". */
+/** [state] is spoken after the label, for example "On". A change of [icon] or [tint] is drawn, not just shown. */
 @Composable
 fun IconButton(
     icon: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 48.dp, iconSize: Dp = 22.dp,
     tint: Color = Nour.colors.text, state: String? = null, outlined: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+) = SignButton(label, modifier, size, state, if (outlined) tint else Color.Unspecified, enabled, onClick) {
+    LiveIcon(icon, if (enabled) tint else Nour.colors.line, iconSize)
+}
+
+/** A button around a [sign] of its own. [frame] is the color of its outline, if it has one. */
+@Composable
+fun SignButton(
+    label: String, modifier: Modifier = Modifier, size: Dp = 48.dp, state: String? = null, frame: Color = Color.Unspecified, enabled: Boolean = true,
+    onClick: () -> Unit, sign: @Composable () -> Unit,
 ) = Box(
-    modifier.size(size).then(if (outlined) Modifier.border(1.dp, tint, Nour.shape) else Modifier)
-        .clickable(enabled, role = Role.Button, onClick = onClick)
+    // An outline belongs to what gives way under the finger, so such a button tilts as a whole.
+    modifier.size(size).clickable(null, if (frame.isSpecified) TiltIndication else CoronaIndication, enabled, role = Role.Button, onClick = onClick)
+        .then(if (frame.isSpecified) Modifier.border(1.dp, frame, Nour.shape) else Modifier)
         .semantics { contentDescription = label; if (state != null) stateDescription = state },
     Alignment.Center,
-) { Icon(icon, if (enabled) tint else Nour.colors.line, iconSize) }
+) { sign() }
 
 /** [active] marks a choice that is on; leave it null for a plain action. */
 @Composable
 fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, active: Boolean? = null, onClick: () -> Unit) {
     val colors = Nour.colors
     Row(
-        modifier.border(1.dp, if (active == true) colors.accent else colors.line, Nour.shape)
-            .clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
+        modifier.clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
+            .border(1.dp, if (active == true) colors.accent else colors.line, Nour.shape)
             .semantics { if (active != null) toggleableState = ToggleableState(active) }
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
@@ -109,40 +107,4 @@ fun Modifier.lineAbove(color: Color = Nour.colors.line) = drawBehind { drawRect(
 fun Modifier.lineBelow(color: Color = Nour.colors.line) = drawBehind {
     val h = 1.dp.toPx()
     drawRect(color, Offset(0f, size.height - h), Size(size.width, h))
-}
-
-/** Lightens what is pressed and outlines what has keyboard focus. */
-internal object TouchIndication : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource)
-    override fun hashCode() = 237
-    override fun equals(other: Any?) = other === this
-
-    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
-        private var presses = 0
-        private var focused = false
-
-        override fun onAttach() {
-            coroutineScope.launch {
-                source.interactions.collect {
-                    when (it) {
-                        is PressInteraction.Press -> presses++
-                        is PressInteraction.Release, is PressInteraction.Cancel -> presses--
-                        is FocusInteraction.Focus -> focused = true
-                        is FocusInteraction.Unfocus -> focused = false
-                    }
-                    invalidateDraw()
-                }
-            }
-        }
-
-        override fun ContentDrawScope.draw() {
-            drawContent()
-            val color = if (presses > 0 || focused) currentValueOf(LocalPalette).text else return
-            if (presses > 0) drawRect(color, alpha = 0.08f)
-            if (focused) {
-                val w = 2.dp.toPx()
-                drawRect(color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
-            }
-        }
-    }
 }

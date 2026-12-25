@@ -2,7 +2,11 @@
 package io.github.abdelrahmanmahmoud237.nourman.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,13 +102,16 @@ object Nour {
     var calm by mutableStateOf(false)
 
     /** For anything that settles after a gesture. It slows down and stops; it never bounces. */
-    fun <T> settle(): TweenSpec<T> = tween(if (calm) 0 else 280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+    fun <T> settle(millis: Int = 280): TweenSpec<T> = tween(if (calm) 0 else millis, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+
+    /** For what a finger let go of while it moved: it keeps its speed, slows down and stops. It is damped so strongly that it cannot bounce. */
+    fun <T> glide(): FiniteAnimationSpec<T> = if (calm) snap() else spring(Spring.DampingRatioNoBouncy, 380f)
 }
 
 @Composable
 fun NourTheme(look: Look = Look(), typography: Typography = Typography(), picture: ImageBitmap? = null, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalLook provides look, LocalPicture provides picture, LocalPalette provides remember(look) { Palette(look) },
-        LocalTypography provides typography, LocalIndication provides TouchIndication, content = content,
+        LocalTypography provides typography, LocalIndication provides TiltIndication, content = content,
     )
 }
