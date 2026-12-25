@@ -108,4 +108,33 @@ class PlayQueueTest {
         assertEquals(listOf("a", "d", "b", "c"), q.items)
         assertEquals("a", q.current)
     }
+
+    @Test fun heavySongsTendToComeEarly() {
+        val places = IntArray(20)
+        repeat(400) { round ->
+            val queue = PlayQueue<String>(Random(round))
+            queue.weight = { if (it == "a") 8.0 else 1.0 }
+            queue.set(listOf("first", "a") + List(18) { "s$it" }, 0)
+            queue.setShuffled(true)
+            assertEquals("first", queue.items[0])
+            assertEquals(20, queue.items.toSet().size)
+            places[queue.items.indexOf("a")]++
+        }
+        val early = places.slice(1..5).sum()
+        assertTrue("early in $early of 400", early in 290..380) // 105 with equal weights
+    }
+
+    @Test fun aShuffledQueueComesBackWithItsOldOrder() {
+        val names = List(12) { "s$it" }
+        val queue = PlayQueue<String>(Random(3)).apply { set(names, 4); setShuffled(true) }
+        val order = queue.originalOrder()!!
+        val copy = PlayQueue<String>().apply { restore(queue.items.toList(), order, 2) }
+        assertEquals(queue.items, copy.items)
+        assertEquals(2, copy.currentIndex)
+        assertTrue(copy.shuffled)
+        val current = copy.items[2]
+        copy.setShuffled(false)
+        assertEquals(names, copy.items)
+        assertEquals(current, copy.items[copy.currentIndex])
+    }
 }
