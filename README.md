@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 and 2 are built, with plain screens for now. There is no usable release yet.**
+**Status: in development. Phases 1 to 3 are built. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -17,7 +17,7 @@ A fully offline music player for Android: local files only, no network permissio
 |---|---|---|
 | 1 | Skeleton, playback engine, format tests | Built |
 | 2 | Scanner, database, library browsing | Built |
-| 3 | Now Playing, queue, gestures, design system | Not started |
+| 3 | Now Playing, queue, gestures, design system | Built |
 | 4 | Lyrics and search | Not started |
 | 5 | Playlists, folders, mixing, EQ | Not started |
 | 6 | Customization engine | Not started |
@@ -50,7 +50,28 @@ A fully offline music player for Android: local files only, no network permissio
 - Notices new, changed, moved and deleted files while open, at start, and twice a day in the background. Only new and changed files are read.
 - A moved or renamed file keeps its identity, so everything attached to it stays. If two identical files make the answer unclear, the app does not guess.
 - Browse by song, album, artist, album artist, genre, folder, year, recently added and most played. Each list remembers up to three levels of sorting.
+- Covers come from inside the files, or from `cover`, `folder`, `front` or `album` pictures (JPG, PNG, WebP) next to them. From Android 13 on, apps cannot see pictures next to music. There the app asks Android for the cover instead. In folders you add yourself it sees them on every version.
+- Mark songs as favorites. The mark stays with the song when its file moves.
 - Your files are only read, never changed.
+
+## Player
+While a song plays, a shadow crosses its cover like an eclipse and shows how much has passed.
+
+Every gesture follows the finger and can be caught while it moves. Each one can also be done with a button or with the actions of a screen reader.
+
+| Gesture | What it does | Other way |
+|---|---|---|
+| Swipe the cover or the closed player sideways | Previous or next song | Buttons |
+| Drag the closed player up, the open one down | Open and close the player | Tap it, or the arrow |
+| Pull up the strip below the controls | Open the queue | Tap it, or the queue button |
+| Double-tap the left or right half of the cover | 10 seconds back or forward | Time line, screen reader actions |
+| Swipe a song in the library | Play next, or add to the queue | Hold it to select, then the buttons |
+| Hold a song | Select several | Screen reader action |
+| Drag the handle of a queue entry | Move it | Tap the handle for Up, Down and Remove |
+| Swipe a queue entry | Remove it, with undo | Tap the handle |
+| Pinch the album grid | 2 to 5 covers per row | Buttons under Sort |
+
+Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
 ## Build
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).

@@ -150,7 +150,7 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) {
         if (it.isNotEmpty()) connection.send(PlayerAction.AddFiles(it))
     }
-    Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().navigationBarsPadding().sidesPadding()) {
         Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Down, stringResource(R.string.close_queue), onClick = sheet::close)
             Box(Modifier.weight(1f))

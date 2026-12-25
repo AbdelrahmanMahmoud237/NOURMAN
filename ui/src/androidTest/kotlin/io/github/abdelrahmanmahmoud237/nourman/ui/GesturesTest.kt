@@ -102,6 +102,13 @@ class GesturesTest {
         node.performTouchInput { moveBy(Offset(0f, -400f)) }
         rule.waitForIdle()
         assertEquals(0.4f, sheet.fraction - start, 0.01f)
+        node.performTouchInput { moveBy(Offset(0f, -700f)) }
+        rule.waitForIdle()
+        assertEquals(1f, sheet.fraction, 0f)
+        assertFalse("the finger is still down, so nothing may leave the screen", sheet.restsOpen)
+        node.performTouchInput { moveBy(Offset(0f, 600f)) }
+        rule.waitForIdle()
+        assertEquals(0.4f, sheet.fraction, 0.01f)
         rule.mainClock.autoAdvance = false
         node.performTouchInput { advanceEventTime(500); up() }
         rule.mainClock.advanceTimeBy(100)

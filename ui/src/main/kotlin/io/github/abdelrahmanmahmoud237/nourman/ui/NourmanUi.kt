@@ -4,10 +4,14 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +43,7 @@ fun NourmanUi(model: LibraryViewModel, connection: PlayerConnection, covers: Cov
     CompositionLocalProvider(LocalCovers provides covers) {
         NourTheme {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.shownWhile { player.fraction < 1f }) { LibraryScreen(model, connection, state) }
+                Box(Modifier.shownWhile { !player.restsOpen }) { LibraryScreen(model, connection, state) }
                 if (state.count > 0 || player.isOpen) Player(model, connection, state, progress, player, queue)
             }
             BackHandler(player.isOpen) { player.close() }
@@ -69,20 +73,24 @@ private fun Player(
             layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { translationY = (1 - player.fraction) * player.travel } }
         },
     ) {
-        if (ready || player.fraction > 0f) Box(Modifier.shownWhile { player.fraction > 0f && queue.fraction < 1f }) {
+        if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen }) {
             NowPlaying(connection, model, state, progress, player, queue)
         }
-        if (state.count > 0) Box(Modifier.shownWhile { player.fraction < 0.3f }) {
+        if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
                 connection, state, progress, player,
                 Modifier.fillMaxWidth().height(MiniHeight).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
             )
         }
-        if (queue.fraction > 0f || queue.isOpen) Box(
+        if (!queue.restsClosed) Box(
             Modifier.fillMaxSize().graphicsLayer { translationY = (1 - queue.fraction) * queue.travel },
         ) { QueueScreen(connection, state, queue) }
     }
 }
+
+/** Keeps clear of buttons and camera holes at the sides of a turned phone. */
+@Composable
+internal fun Modifier.sidesPadding() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
 
 /** Leaves the content out of drawing, touch and screen readers while it is covered, but keeps its state. */
 private fun Modifier.shownWhile(visible: () -> Boolean) = layout { measurable, constraints ->

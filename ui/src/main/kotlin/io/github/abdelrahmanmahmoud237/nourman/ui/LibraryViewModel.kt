@@ -119,7 +119,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         when (action) {
             is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, selected = emptySet(), panel = null) }
             is LibraryAction.OpenGroup ->
-                mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), selected = emptySet()) }
+                mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), filtering = it.filter.losslessOnly, selected = emptySet()) }
             is LibraryAction.SetFilter -> mutableState.update { it.copy(filter = action.filter, selected = emptySet()) }
             LibraryAction.ToggleFilter -> mutableState.update {
                 it.copy(filtering = !it.filtering, filter = if (it.filtering) Filter() else it.filter, selected = emptySet())

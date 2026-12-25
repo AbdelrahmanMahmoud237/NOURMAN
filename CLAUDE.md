@@ -14,19 +14,28 @@
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` `:player` `:library` `:lyrics` `:analysis` `:theme` `:ui` `:benchmark`, plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:lyrics` `:analysis` `:benchmark` are planned. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
 - Grain and fog are pre-rendered and tiled, never computed per frame.
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
-- Mockups of Now Playing, Library and Lyrics in three directions must be shown to the user before UI is built.
+- The user chose mockup B, **Eclipse** (Phase 3). Values live in `Palette` and `Typography` in `:theme`; screens never hard-code colors or fonts. Accent is coral `#FF6B57`, only for what plays or changes.
+- The eclipse: a shadow with a curved coral rim crosses the current cover with playback progress. It moves with its cover when swiped, and follows the finger on the time line. Time runs left to right in every language; everything else mirrors.
+- Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
+- Compose Foundation only, no Material. Motion settles with `Nour.settle()`, never a spring.
+- Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (it takes the place of the queue strip in Phase 4).
+
+## Gestures
+- Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
+- `SheetState` drives the player and queue sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
+- A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue.
 
 ## Build
 ```
 ./gradlew assembleDebug                         # needs native/prebuilt, see native/README.md
 ./gradlew testDebugUnitTest lintDebug
-./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest -Pnourman.abis=x86_64
+./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :ui:connectedDebugAndroidTest -Pnourman.abis=x86_64
 native/build.sh arm64-v8a                       # Linux only
 tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
 ```
@@ -40,15 +49,19 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Files open lazily through the `nourman://<id>/<name>` stream protocol; the name matters because some formats are detected by extension.
 - Every load bumps a generation, and events from older generations are dropped.
 - Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
+- `PlayQueue.items` is always in play order. Shuffle rearranges it and remembers the old order, so screens never need a second order. Next and previous are resolved in `PlayerConnection`, because a Media3 controller would guess with its own shuffle order.
+- Every queue entry carries a unique key in its request extras, because a song can be queued twice.
 - Other apps may control playback through the session but cannot add files.
 
 ## Library
 - `Scanner` compares a `FileSource` with the database: unchanged size and date means the file is not opened. Lost files stay as rows with `missing`, so a returning or moved file (same size and content hash) gets its old ID back. Never merge when more than one file fits.
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
 - TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
+- `Song.art` names a cover (`<song id>-<dates>`), so a changed picture gets a new name and old copies are never shown. `Covers` in `:ui` loads and shrinks them, and keeps small ones in the cache folder.
+- Database version 2 added covers and favorites. Each schema change needs a migration and a test that starts from the exported old schema (`ArtworkTest`).
 - `Query` builds all browsing SQL. Every sort column comes from an enum; user text is always bound.
 - WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.
-- `tools/fixtures/library.py` makes a 10,000-song library for performance tests.
+- `tools/fixtures/library.py` makes a 10,000-song library for performance tests, with `--covers` also pictures.
 - Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
 
 ## Workflow

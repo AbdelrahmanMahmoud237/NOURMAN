@@ -74,6 +74,13 @@ class SheetState internal constructor(private val scope: CoroutineScope, open: B
     var isOpen by mutableStateOf(open)
         private set
 
+    /**
+     * True once the sheet has arrived. What it covers, or is covered by it, may leave the screen only then: a drag ends
+     * without a word when the thing under the finger goes away.
+     */
+    val restsOpen get() = isOpen && fraction == 1f
+    val restsClosed get() = !isOpen && fraction == 0f
+
     fun open() = settle(true)
     fun close() = settle(false)
 

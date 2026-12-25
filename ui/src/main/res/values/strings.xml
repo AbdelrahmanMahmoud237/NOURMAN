@@ -95,7 +95,7 @@
     <string name="close_player">Close player</string>
     <string name="open_queue">Open queue</string>
     <string name="close_queue">Close queue</string>
-    <string name="up_next">Up next, %1$d of %2$d is playing</string>
+    <string name="up_next">Up next</string>
     <string name="queue_ends">The queue ends here</string>
     <string name="number_of">%1$d/%2$d</string>
     <string name="now_playing">Playing</string>

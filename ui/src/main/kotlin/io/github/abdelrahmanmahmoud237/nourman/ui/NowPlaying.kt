@@ -273,12 +273,12 @@ private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> U
     Row {
         Column(Modifier.weight(1f)) {
             // Long titles get smaller instead of pushing everything else around.
-            val height = with(LocalDensity.current) { 50.sp.toDp() }
+            val height = with(LocalDensity.current) { 54.sp.toDp() }
             Box(Modifier.height(height), Alignment.CenterStart) {
                 BasicText(
                     state.current?.title ?: stringResource(R.string.unknown_file), Modifier.semantics { heading() },
                     style = Nour.type.display.copy(color = Nour.colors.text, lineHeight = 1.1.em), maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(20.sp, 42.sp, 2.sp),
+                    overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(16.sp, 42.sp, 2.sp),
                 )
             }
             Text(
@@ -406,10 +406,11 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
                 style = Nour.type.large,
             )
             Text(
-                if (next == null) pluralStringResource(R.plurals.songs, state.count, state.count) else stringResource(R.string.up_next, state.currentIndex + 1, state.count),
+                if (next == null) pluralStringResource(R.plurals.songs, state.count, state.count) else stringResource(R.string.up_next),
                 style = Nour.type.small, color = Nour.colors.muted,
             )
         }
+        Text(stringResource(R.string.number_of, state.currentIndex + 1, state.count), style = Nour.type.mono, color = Nour.colors.muted)
         Icon(Icons.Up)
     }
 }
@@ -422,7 +423,7 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
     val previous = RowAction(stringResource(R.string.previous), Icons.Previous) { connection.send(PlayerAction.Previous) }
     val next = RowAction(stringResource(R.string.next), Icons.Next) { connection.send(PlayerAction.Next) }
     Row(
-        modifier.background(colors.raised).lineAbove().drawBehind {
+        modifier.background(colors.raised).lineAbove().sidesPadding().drawBehind {
             drawRect(colors.accent, size = Size(size.width * progress.fraction, 2.dp.toPx()))
         }.dragsSheet(sheet).clickable(onClickLabel = stringResource(R.string.open_player), onClick = sheet::open)
             .rowActions(previous, next).padding(end = 4.dp),
@@ -442,11 +443,15 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
                 )
             }
         }
-        IconButton(
-            if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
-            tint = colors.accent,
-        ) { connection.send(PlayerAction.PlayPause) }
-        IconButton(Icons.Next, stringResource(R.string.next), enabled = state.nextIndex != null) { connection.send(PlayerAction.Next) }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row {
+                IconButton(
+                    if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
+                    tint = colors.accent,
+                ) { connection.send(PlayerAction.PlayPause) }
+                IconButton(Icons.Next, stringResource(R.string.next), enabled = state.nextIndex != null) { connection.send(PlayerAction.Next) }
+            }
+        }
     }
 }
 

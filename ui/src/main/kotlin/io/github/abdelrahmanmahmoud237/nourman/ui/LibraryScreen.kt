@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,7 +93,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
         }
     }
     BackHandler(ui.panel != null || ui.selected.isNotEmpty() || ui.filtering || ui.opened != null) { model.send(LibraryAction.Back) }
-    Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().sidesPadding()) {
         if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f))
         else {
             if (ui.selected.isNotEmpty()) SelectionBar(ui, model::send) { next ->
@@ -192,7 +195,7 @@ private fun Songs(
     val songs = model.songs.collectAsLazyPagingItems()
     val nextLabel = stringResource(R.string.play_next)
     val lastLabel = stringResource(R.string.add_to_queue)
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.ime.asPaddingValues()) {
         item(contentType = "title") { Title(model, ui, songs.itemCount, onPlayAll) }
         if (songs.isEmpty()) item { Empty(model, ui) }
         items(songs.itemCount, songs.itemKey { it.id }, { "song" }) { index ->
@@ -239,7 +242,7 @@ private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) 
     val groups = model.groups.collectAsLazyPagingItems()
     val kind = ui.tab.kind ?: return
     if (kind == GroupKind.ALBUM) return Albums(model, ui, groups, player)
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.ime.asPaddingValues()) {
         item(contentType = "title") { Title(model, ui, groups.itemCount) }
         if (groups.isEmpty()) item { Empty(model, ui) }
         items(groups.itemCount, groups.itemKey { it.key }, { "group" }) { index ->
@@ -269,6 +272,7 @@ private fun Albums(model: LibraryViewModel, ui: LibraryUi, groups: LazyPagingIte
     LazyVerticalGrid(
         GridCells.Fixed(columns),
         Modifier.fillMaxSize().pinchesColumns(columns, Columns) { columns = it; model.send(LibraryAction.SetColumns(it)) },
+        contentPadding = WindowInsets.ime.asPaddingValues(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") { Title(model, ui, groups.itemCount) }
         if (groups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Empty(model, ui) }
