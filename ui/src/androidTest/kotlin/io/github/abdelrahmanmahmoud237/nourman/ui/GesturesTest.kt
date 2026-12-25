@@ -134,22 +134,23 @@ class GesturesTest {
             NourTheme { Box(Modifier.fillMaxSize().testTag("grid").pinchesColumns(columns, 2..5) { columns = it }) }
         }
         val grid = rule.onNodeWithTag("grid")
+        // Distances from the middle, as parts of the width: the test device may have a small screen.
         fun pinch(from: Float, to: Float) {
             grid.performTouchInput {
-                down(0, center - Offset(from, 0f)); down(1, center + Offset(from, 0f))
+                down(0, center - Offset(width * from, 0f)); down(1, center + Offset(width * from, 0f))
                 for (i in 1..10) {
-                    val x = from + (to - from) * i / 10
+                    val x = width * (from + (to - from) * i / 10)
                     updatePointerTo(0, center - Offset(x, 0f)); updatePointerTo(1, center + Offset(x, 0f)); move()
                 }
                 up(0); up(1)
             }
             rule.waitForIdle()
         }
-        pinch(100f, 145f)
+        pinch(0.2f, 0.29f)
         assertEquals("spreading makes covers larger", 2, columns)
-        pinch(200f, 100f)
+        pinch(0.4f, 0.2f)
         assertEquals("cells of half the size", 4, columns)
-        pinch(200f, 60f)
+        pinch(0.4f, 0.12f)
         assertEquals("never past the end", 5, columns)
     }
 }

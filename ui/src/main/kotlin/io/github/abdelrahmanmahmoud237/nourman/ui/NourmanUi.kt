@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -20,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -92,8 +95,14 @@ private fun Player(
 @Composable
 internal fun Modifier.sidesPadding() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
 
-/** Leaves the content out of drawing, touch and screen readers while it is covered, but keeps its state. */
-private fun Modifier.shownWhile(visible: () -> Boolean) = layout { measurable, constraints ->
+/**
+ * Puts the content out of sight and reach while it is covered, but keeps its state. It goes beside the screen and is not left
+ * unplaced, because lists and pagers only let go of old pages when they are placed.
+ */
+internal fun Modifier.shownWhile(visible: () -> Boolean) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) { if (visible()) placeable.place(0, 0) }
+    layout(placeable.width, placeable.height) { placeable.place(if (visible()) 0 else 4 * placeable.width, 0) }
 }
+    .drawWithContent { if (visible()) drawContent() }
+    .focusProperties { onEnter = { if (!visible()) cancelFocusChange() } }
+    .focusGroup()

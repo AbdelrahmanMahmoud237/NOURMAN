@@ -29,6 +29,7 @@
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
 - `SheetState` drives the player and queue sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
+- Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
 - A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue.
 
 ## Build
@@ -58,6 +59,8 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
 - TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
 - `Song.art` names a cover (`<song id>-<dates>`), so a changed picture gets a new name and old copies are never shown. `Covers` in `:ui` loads and shrinks them, and keeps small ones in the cache folder.
+- `files.art` is 0 (none), 1 (perhaps: Android 13+ only tells when asked) or 2 (certain). Albums prefer a certain cover.
+- Device tests run on a 320x640 px screen in CI: use parts of the width, not pixels.
 - Database version 2 added covers and favorites. Each schema change needs a migration and a test that starts from the exported old schema (`ArtworkTest`).
 - `Query` builds all browsing SQL. Every sort column comes from an enum; user text is always bound.
 - WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.

@@ -18,7 +18,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,17 +96,18 @@ class ArtworkTest {
         val opened = folder.opened
 
         // A new picture shows up without reading the music again, and under a new name, so that no old copy is shown.
-        folder.write("one/cover.jpg", picture(0xFFFF00FF.toInt()), modified = 1_700_000_500)
-        folder.delete("one/Cover.jpg".takeIf { File(context.cacheDir, "art/$it").readBytes().contentEquals(cover) } ?: "one/holiday.jpg")
+        val other = picture(0xFFFF00FF.toInt())
+        folder.write("one/Cover.jpg", other, modified = 1_700_000_500)
         scanner.scan()
         assertEquals("music was opened again", opened, folder.opened)
         val after = songs().first { it.uri.contains("/one/") }
         assertEquals(one.single().id, after.id)
         assertNotEquals(one.single().art, after.art)
 
+        // Both files name no album, so they share an entry. It must show the picture of the song that has one.
         val group = (db.browse().groups(Query.groups(GroupKind.ALBUM, listOf(Order(GroupSort.NAME)), Filter()).toRoom())
-            .load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page).data.first { it.art != null }
-        assertNotNull(load(group.art))
+            .load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page).data.single()
+        assertArrayEquals(other, load(group.art))
     }
 
     @Test fun favoritesSurviveChangesAndMoves() = runBlocking {

@@ -156,7 +156,11 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                 old?.id ?: 0, file.location, file.uri.toString(), file.name, file.folder, file.size, file.modified, reading.hash,
                 reading.job.cue?.stamp, reading.problem,
                 // From Android 13 on, apps cannot see pictures next to music, but can ask Android for a song's cover.
-                art = reading.tags?.picture == true || reading.job.cover == null && Build.VERSION.SDK_INT >= 33,
+                art = when {
+                    reading.tags?.picture == true -> HAS_ART
+                    reading.job.cover == null && Build.VERSION.SDK_INT >= 33 -> PERHAPS_ART
+                    else -> NO_ART
+                },
                 cover = reading.job.cover?.uri?.toString(), coverModified = reading.job.cover?.modified ?: 0,
             )
             val id = if (old == null) dao.insert(row) else old.id.also { dao.update(row) }

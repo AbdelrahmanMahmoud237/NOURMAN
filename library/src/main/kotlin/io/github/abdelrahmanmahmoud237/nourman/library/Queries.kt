@@ -48,6 +48,7 @@ data class Filter(val text: String = "", val losslessOnly: Boolean = false)
 internal class Query private constructor(val sql: String, val args: List<Any>) {
     companion object {
         private const val ART = "CASE WHEN f.art OR f.cover IS NOT NULL THEN t.id || '-' || (f.modified + f.coverModified) END"
+        private const val CERTAIN_ART = "CASE WHEN f.art = $HAS_ART OR f.cover IS NOT NULL THEN $ART END"
         private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art"
 
         fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs(SONG, scope, orders, filter)
@@ -93,7 +94,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             // Albums show their artist, unless their songs disagree on it.
             val detail = if (kind != GroupKind.ALBUM) "NULL"
                 else "CASE WHEN COUNT(DISTINCT t.albumArtistId) = 1 THEN (SELECT name FROM artists WHERE id = t.albumArtistId) END"
-            val art = if (kind == GroupKind.ALBUM) "MIN($ART)" else "NULL"
+            val art = if (kind == GroupKind.ALBUM) "COALESCE(MIN($CERTAIN_ART), MIN($ART))" else "NULL"
             val where = mutableListOf("t.available")
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let { where += "$nameKey LIKE ? ESCAPE '\\'"; args += it }
