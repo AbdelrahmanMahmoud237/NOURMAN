@@ -19,7 +19,7 @@ internal data class FileTags(
             val all = LinkedHashMap<String, List<String>>()
             for (source in sources) {
                 val one = LinkedHashMap<String, MutableList<String>>()
-                source?.toList()?.chunked(2) { (key, value) ->
+                for ((key, value) in source?.toList().orEmpty().chunked(2)) {
                     val clean = value.replace('\u0000', ' ').trim()
                     if (clean.isNotEmpty() && clean != "0" || key == "~codec") one.getOrPut(name(key)) { mutableListOf() } += clean
                 }
