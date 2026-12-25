@@ -30,6 +30,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PageStyle
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.Typography
@@ -56,7 +57,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Context.appearance by preferencesDataStore("appearance")
+private val Context.appearance by preferencesDataStore("appearance", Storage.startOver)
 
 /** Implemented by the application, so that everything shares the one [Appearance] of the process. */
 interface AppearanceHost { val appearance: Appearance }
@@ -68,7 +69,7 @@ data class Theme(val look: Look, val type: Typography = Typography(), val pictur
 /** How the app looks and is arranged, and what single pages change about it. One per process. */
 class Appearance(context: Context, private val library: Library) {
     private val app = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Storage.handler)
     internal val fonts = LyricsFonts(app)
     private val mutableCustom = MutableStateFlow<Custom?>(null)
     /** Null until it was read, which takes a moment after the app starts. */
@@ -99,7 +100,7 @@ class Appearance(context: Context, private val library: Library) {
         mutableCustom.filterNotNull().debounce(WAIT_MS).collect { now ->
             if (now == last) return@collect
             last = now
-            app.appearance.edit { settings -> now.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value } }
+            Storage.attempt { app.appearance.edit { settings -> now.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value } } }
         }
     }
 

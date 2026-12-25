@@ -8,6 +8,8 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -53,6 +55,8 @@ internal class PlaybackEngine(
     private val controlThread = HandlerThread("nourman-control").apply { start() }
     private val control = Handler(controlThread.looper)
     private val sources = ConcurrentHashMap<Long, Uri>()
+    /** Where the files that mpv has open lie. */
+    private val paths = ConcurrentHashMap<Long, String>()
 
     // Control thread only.
     @Volatile private var handle = 0L
@@ -132,6 +136,9 @@ internal class PlaybackEngine(
             forgetPending()
         }
     }
+
+    /** True if the source is being read from the storage that Android calls [volume], such as 1A2B-3C4D. */
+    fun reads(id: Long, volume: String) = paths[id]?.contains("/$volume/") == true
 
     fun setPaused(paused: Boolean) = property("pause", if (paused) "yes" else "no")
     fun setSpeed(speed: Float) = property("speed", speed.toString())
@@ -221,6 +228,7 @@ internal class PlaybackEngine(
     private fun forgetSources() {
         val used = entries.values.mapTo(HashSet()) { it.source.id }
         sources.keys.retainAll(used)
+        paths.keys.retainAll(used)
     }
 
     private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
@@ -307,7 +315,9 @@ internal class PlaybackEngine(
     }
 
     private fun openDescriptor(id: Long): Int = try {
-        sources[id]?.let { context.contentResolver.openFileDescriptor(it, "r")?.detachFd() } ?: -1
+        sources[id]?.let { context.contentResolver.openFileDescriptor(it, "r")?.detachFd() }?.also { fd ->
+            try { paths[id] = Os.readlink("/proc/self/fd/$fd") } catch (_: ErrnoException) { }
+        } ?: -1
     } catch (e: Exception) { // missing file, revoked permission or a misbehaving provider
         Log.w(TAG, "Cannot open source $id: ${e.javaClass.simpleName}")
         -1

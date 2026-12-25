@@ -28,7 +28,7 @@ dependencies {
     api(libs.media3.session)
     implementation(libs.androidx.core)
     api(libs.coroutines.android)
-    implementation(libs.datastore.preferences)
+    api(libs.datastore.preferences)
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)

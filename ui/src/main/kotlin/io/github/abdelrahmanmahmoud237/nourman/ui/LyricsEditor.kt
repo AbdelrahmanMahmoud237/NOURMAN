@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -81,7 +82,9 @@ internal fun LyricsEditor(
     ) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Close, stringResource(R.string.close_editor)) { send(LyricsAction.Leave) }
-            NoticeText(notice, Modifier.weight(1f))
+            // Another song may play by now, or the app was closed while this was edited.
+            val other by produceState<String?>(null, editor.songId, state.current?.songId) { value = if (state.current?.songId == editor.songId) null else model.title(editor.songId) }
+            if (notice == null && other != null) Text(other!!, Modifier.weight(1f), Nour.type.small, Nour.colors.muted, lines = 2) else NoticeText(notice, Modifier.weight(1f))
             IconButton(Icons.Undo, stringResource(R.string.undo), enabled = editor.history.canUndo) { send(LyricsAction.Undo) }
             IconButton(Icons.Redo, stringResource(R.string.redo), enabled = editor.history.canRedo) { send(LyricsAction.Redo) }
             TextButton(stringResource(R.string.save), Modifier.padding(horizontal = 8.dp)) { send(LyricsAction.Save) }

@@ -43,6 +43,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** What is being designed: the whole app if [pages] is empty, otherwise one of these. Each takes from those before it what it does not change. */
-data class Target(val pages: List<Page> = emptyList(), val name: String? = null)
+data class Target(val pages: List<Page> = emptyList(), val name: String? = null) {
+    companion object {
+        /** Without this, a sheet that was open for one album would come back changing the whole app. */
+        val Saver = listSaver<Target, String?>({ target -> listOf(target.name) + target.pages.flatMap { listOf(it.kind.name, it.key) } }) { saved ->
+            Target(saved.drop(1).chunked(2).map { (kind, key) -> Page(PageKind.valueOf(kind!!), key!!) }, saved[0])
+        }
+    }
+}
 
 private enum class Part { LOOK, LAYOUT, GESTURES, BACKUP }
 

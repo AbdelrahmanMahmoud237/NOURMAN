@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
@@ -36,18 +37,18 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Rule
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
-import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /** Playlists from the finger down to the database and back. */
 @RunWith(AndroidJUnit4::class)
@@ -85,7 +86,7 @@ class PlaylistScreenTest {
             }
         }
         rule.runOnUiThread {
-            model = LibraryViewModel(Host(context))
+            model = LibraryViewModel(Host(context), SavedStateHandle())
             connection = PlayerConnection(context, scope)
         }
         rule.setContent {

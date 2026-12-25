@@ -2,12 +2,12 @@
 package io.github.abdelrahmanmahmoud237.nourman.player
 
 import android.net.Uri
+import android.system.Os
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -16,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.Collections
 
 @RunWith(AndroidJUnit4::class)
 class PlaybackTest {
@@ -170,6 +172,34 @@ class PlaybackTest {
         start("corrupt.mp3", "empty.flac")
         waitFor("error") { player.playerError != null }
         main { assertNotNull(player.playerError); assertEquals(Player.STATE_IDLE, player.playbackState) }
+    }
+
+    /** As when a memory card with thousands of songs is taken out. */
+    @Test fun doesNotRunThroughAQueueThatIsGone() {
+        val gone = List(500) { MediaItem.fromUri("file:///storage/0000-0000/$it.mp3") }
+        main { player.setMediaItems(listOf(MediaItem.fromUri(Uri.fromFile(Fixtures.file("flac.flac")))) + gone, 0, 0); player.prepare(); player.play() }
+        waitFor("error") { player.playerError != null }
+        main { assertEquals("waits at the first song that is gone", 1, player.currentMediaItemIndex) }
+        // When the songs are back, one tap goes on.
+        main { player.seekToDefaultPosition(0); player.prepare(); player.play() }
+        waitFor("plays again") { player.isPlaying && player.playerError == null }
+    }
+
+    /** Android ends apps that keep files on a card open while it is taken out. */
+    @Test fun letsGoOfACardBeforeItIsGone() {
+        val folder = Fixtures.file("flac.flac").parentFile!!
+        start("wav_16.wav", "flac.flac")
+        waitFor("playing") { player.isPlaying && player.currentPosition > 300 }
+        fun open() = File("/proc/self/fd").listFiles().orEmpty().mapNotNull { runCatching { Os.readlink(it.path) }.getOrNull() }.filter { it.endsWith("wav_16.wav") }
+        assertTrue(open().toString(), open().isNotEmpty())
+        main { player.onEject("some-other-card") }
+        assertTrue(main { player.isPlaying })
+        main { player.onEject(folder.name) }
+        waitFor("the file is closed") { open().isEmpty() }
+        val at = main { player.currentPosition }
+        main { assertEquals(false, player.playWhenReady); assertTrue("$at", at > 300); assertEquals(0, player.currentMediaItemIndex) }
+        main { player.prepare(); player.play() }
+        waitFor("goes on from there") { player.isPlaying && player.currentPosition >= at }
     }
 
     @Test fun removingTheCurrentItemPlaysTheNext() {

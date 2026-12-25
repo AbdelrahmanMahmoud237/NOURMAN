@@ -267,6 +267,8 @@
     <string name="delete_folder">Delete %1$s with all folders and playlists in it? The songs stay in your library.</string>
     <string name="show">Show</string>
     <string name="import_none">None of these songs are in your library, so no playlist was made.</string>
+    <string name="not_saved">The last change could not be saved. The phone may be full.</string>
+    <string name="started_over">The library was damaged and is being built again. Playlists, favorites and your own lyrics are lost.</string>
     <string name="playlist_unreadable">This file could not be read.</string>
     <string name="missing_songs">Songs not found</string>
     <string name="missing_help">These songs are in the playlist file, but not in your library.</string>

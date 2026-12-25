@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -62,7 +63,7 @@ fun NourmanUi(
     val sound = rememberSheetState()
     val design = rememberSheetState()
     // What the design sheet changes: the app, or the last of these pages.
-    var target by remember { mutableStateOf(Target()) }
+    var target by rememberSaveable(stateSaver = Target.Saver) { mutableStateOf(Target()) }
     val listPages by remember(model) { model.state.map { it.pages }.distinctUntilChanged() }.collectAsState(emptyList())
     // Between two songs the pages of the last one stay, so that the look only changes where it has to.
     var songPages by remember { mutableStateOf(emptyList<Page>()) }

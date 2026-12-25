@@ -10,6 +10,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import io.github.abdelrahmanmahmoud237.nourman.ui.Appearance
 import io.github.abdelrahmanmahmoud237.nourman.ui.AppearanceHost
 import io.github.abdelrahmanmahmoud237.nourman.ui.Backup
@@ -28,11 +29,13 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Con
     val covers by lazy { Covers(this, library::artwork) }
     override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
 
-    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default + Storage.handler)
     private var started = false
 
     override fun onCreate() {
         super.onCreate()
+        val system = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e -> library.noteCrash(e); system?.uncaughtException(thread, e) }
         // The first screen needs both. Reading the settings and opening the database at the same time makes it appear sooner.
         appearance
         background.launch { library.pages.first() }
