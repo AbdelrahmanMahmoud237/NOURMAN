@@ -84,6 +84,20 @@ internal class Mixes(private val db: LibraryDatabase, private val listening: Lis
         return Mix(MixKind.SIMILAR, listOf(song.id) + closest(to, rows - to, SIMILAR, chance), song.title)
     }
 
+    /**
+     * What can come after the last of [heard]: songs like it that are not in [heard], or any if nothing is known about it. In a small library
+     * they run out. Then those come again that were heard the longest ago.
+     */
+    suspend fun following(heard: List<Long>, chance: Long): List<Song> {
+        val last = heard.lastOrNull() ?: return emptyList()
+        val rows = db.browse().mixRows(Query.around(last).toRoom())
+        val to = rows.find { it.id == last } ?: return emptyList()
+        val place = heard.withIndex().associate { it.value to it.index }
+        val (known, new) = rows.partition { it.id in place }
+        val found = closest(to, new, MORE, chance)
+        return songs(found + known.filter { it !== to }.sortedBy { place[it.id] }.take(MORE - found.size).map { it.id })
+    }
+
     private suspend fun ids(query: Query) = db.browse().ids(query.toRoom())
     private suspend fun songs(ids: List<Long>): List<Song> {
         if (ids.isEmpty()) return emptyList()
@@ -95,6 +109,7 @@ internal class Mixes(private val db: LibraryDatabase, private val listening: Lis
         /** About two hours of music. */
         const val SIZE = 30
         private const val SIMILAR = 40
+        private const val MORE = 10
         /** With fewer songs it is not worth a list. */
         const val FEW = 5
         /** How many songs of one artist may be in a mix, as long as there are others. */

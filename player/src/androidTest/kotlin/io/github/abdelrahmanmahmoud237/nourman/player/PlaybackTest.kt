@@ -11,6 +11,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -194,6 +197,7 @@ class PlaybackTest {
         override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
         override suspend fun findItems(mediaIds: List<String>) = List<MediaItem?>(mediaIds.size) { null }
         override fun onPlayer(player: Player?) = Unit
+        override suspend fun findMore(mediaIds: List<String>) = emptyList<MediaItem>()
     }
 
     /** The history must say what was heard, not what was opened or jumped over. */
@@ -236,6 +240,48 @@ class PlaybackTest {
         assertEquals("$heard", 3, heard.filter { it.song == "1" }.distinctBy { it.startedAt }.size)
         assertEquals("each play counts once", listOf("1", "1"), played.toList())
         assertEquals(2, heard.filter { it.song == "1" && it.counted }.distinctBy { it.startedAt }.size)
+    }
+
+    @Test fun goesOnWithOtherSongs() {
+        val asked = Collections.synchronizedList(mutableListOf<List<String>>())
+        var answer = CompletableDeferred<List<MediaItem>>()
+        // As the library makes them: without an address of their own.
+        fun found(id: String) = MediaItem.Builder().setMediaId(id)
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.fromFile(Fixtures.file("wav_16.wav"))).build()).build()
+        fun item(id: String) = found(id).addressed()!!
+        val scope = MainScope()
+        val going = main { KeepGoing(player, scope) { asked += it; answer.await() }.also(player::addListener) }
+        main { player.setMediaItems(listOf(item("1"), item("2"), item("3")), 1, 0); player.prepare(); player.play() }
+        waitFor("playing") { player.isPlaying }
+        main { player.seekToDefaultPosition(2) }
+        waitFor("the last song") { player.isPlaying && player.currentMediaItemIndex == 2 }
+        assertTrue("it is off", asked.isEmpty())
+        main { player.repeatMode = Player.REPEAT_MODE_ALL; going.on = true }
+        assertTrue("the queue begins again anyway", asked.isEmpty())
+        main { player.repeatMode = Player.REPEAT_MODE_OFF }
+        waitFor("a question") { asked.isNotEmpty() }
+        assertEquals(listOf(listOf("1", "2", "3")), asked.toList())
+        main { player.pause() }
+        answer.complete(listOf(found("4")))
+        Thread.sleep(200)
+        assertEquals("paused, so nothing is added", 3, main { player.mediaItemCount })
+
+        // The songs are found only after the last one is over, but the music goes on.
+        answer = CompletableDeferred()
+        main { player.play(); player.seekTo(player.duration - 200) }
+        waitFor("the end") { player.playbackState == Player.STATE_ENDED }
+        answer.complete(listOf(found("5"), found("6")))
+        waitFor("goes on") { player.isPlaying && player.currentMediaItemIndex == 3 }
+        assertEquals("5", main { player.currentMediaItem!!.mediaId })
+        val before = asked.size
+        // Nothing is found. That does not lead to asking again and again.
+        answer = CompletableDeferred(emptyList())
+        main { player.seekToDefaultPosition(4) }
+        waitFor("the end again") { player.playbackState == Player.STATE_ENDED }
+        assertEquals(before + 1, asked.size)
+        main { going.on = false; going.on = true }
+        assertEquals("a queue that is over stays over", before + 1, asked.size)
+        scope.cancel()
     }
 
     /** A card that was put back gives its files new addresses, but the queue still has the old ones. */

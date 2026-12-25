@@ -54,7 +54,7 @@ internal class QueueStore(
         try {
             withContext(files) { read(file, placeFile) }?.let { raw ->
                 // A controller sends only the request. The player itself needs the address in the item.
-                complete(raw, find(raw.mediaIds).map { it?.buildUpon()?.setUri(it.requestMetadata.mediaUri)?.build() })
+                complete(raw, find(raw.mediaIds).map { it?.addressed() })
             }
         } catch (e: Exception) { // a damaged file must not keep the player from starting
             Log.w("nourman", "The last queue cannot be read: ${e.javaClass.simpleName}")

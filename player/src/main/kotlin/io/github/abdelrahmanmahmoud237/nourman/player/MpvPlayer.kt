@@ -410,8 +410,9 @@ class MpvPlayer internal constructor(
     /** [order] is as in [PlayQueue.originalOrder]. */
     internal class Snapshot(val mediaIds: List<String>, val order: IntArray?, val index: Int, val positionMs: Long, val repeat: RepeatMode)
 
-    internal fun snapshot() = Snapshot(queue.items.map { it.media.mediaId }, queue.originalOrder(), queue.currentIndex, position(), queue.repeat)
-    internal fun place(): Pair<Int, Long> = queue.currentIndex to position()
+    internal fun snapshot() = Snapshot(queue.items.map { it.media.mediaId }, queue.originalOrder(), queue.currentIndex, place().second, queue.repeat)
+    /** Where to go on another time. A song that was heard to its end begins again: from its very end nothing can be played. */
+    internal fun place(): Pair<Int, Long> = queue.currentIndex to if (status == Player.STATE_ENDED) 0 else position()
 
     /** Shows a saved queue. Nothing is loaded before the user plays it. Does nothing if there is a queue already. */
     internal fun restore(items: List<MediaItem>, order: IntArray?, index: Int, positionMs: Long, repeat: RepeatMode) {

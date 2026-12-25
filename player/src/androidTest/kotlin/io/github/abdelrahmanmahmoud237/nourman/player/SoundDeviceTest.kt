@@ -306,6 +306,19 @@ class SoundDeviceTest {
             player.play()
         }
         waitFor("goes on") { player.isPlaying && player.currentPosition > 5000 }
+
+        // When all was heard, playing begins with the last song again.
+        main { player.repeatMode = Player.REPEAT_MODE_OFF; player.seekToDefaultPosition(2) }
+        waitFor("the last song") { player.isPlaying && player.duration > 0 }
+        main { player.seekTo(player.duration - 300) }
+        waitFor("the end") { player.playbackState == Player.STATE_ENDED }
+        assertTrue(main { player.currentPosition } > 500)
+        Thread.sleep(800)
+        main { store.close(); player.release(); player = MpvPlayer(instrumentation.targetContext, mapOf("ao" to "null")) }
+        store = main { QueueStore(file, player, scope, ::find) }
+        waitFor("the queue is back again") { player.mediaItemCount == 3 }
+        main { assertEquals(2, player.currentMediaItemIndex); assertEquals(0L, player.currentPosition); player.prepare(); player.play() }
+        waitFor("it plays") { player.isPlaying && player.playerError == null }
         main { store.close(); scope.cancel() }
 
         File(folder, "queue").writeBytes(byteArrayOf(0, 0, 0, 1, 9))

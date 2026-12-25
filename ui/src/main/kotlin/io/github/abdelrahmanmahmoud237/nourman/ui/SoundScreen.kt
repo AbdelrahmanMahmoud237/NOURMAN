@@ -205,7 +205,15 @@ private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound) {
         Help(stringResource(if (sound.shuffle == ShuffleStyle.SMOOTH) R.string.shuffle_smooth_help else R.string.shuffle_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
     }
     item { Switch(R.string.continue_long, R.string.continue_long_help, sound.continueLong) { on -> settings.update { it.copy(continueLong = on) } } }
+    item { KeepGoing(settings) }
     item { Text("", Modifier.padding(12.dp)) }
+}
+
+/** Also at the end of the queue, because that is where one asks what comes next. */
+@Composable
+internal fun KeepGoing(settings: PlayerSettings) {
+    val sound by settings.sound.collectAsStateWithLifecycle()
+    Switch(R.string.keep_going, R.string.keep_going_help, sound?.keepGoing == true) { on -> settings.update { it.copy(keepGoing = on) } }
 }
 
 @Composable

@@ -91,7 +91,6 @@ fun NourmanUi(
     val general by rememberTheme(appearance, emptyList())
     val listTheme by rememberTheme(appearance, listPages)
     val songTheme by rememberTheme(appearance, songPages)
-    val sleep by settings.sleep.collectAsStateWithLifecycle()
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
     // The keyboard of the search must not cover the player.
     // The focus moves away instead of being cleared, because old Android versions give a cleared focus back to the field.
@@ -115,7 +114,7 @@ fun NourmanUi(
                 ) }
                 if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
                     Player(
-                        model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front,
+                        model, words, connection, state, settings, progress, player, queue, lyrics, sound, front,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
                         // The songs, or that there are none, are shown by the library.
                         onSimilar = { state.current?.songId?.let { model.send(LibraryAction.OpenSimilar(it)); player.close() } },
@@ -153,10 +152,11 @@ private fun Sheet(sheet: SheetState, title: Int, content: @Composable () -> Unit
 
 @Composable
 private fun Player(
-    model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, own: Theme, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
+    model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, progress: Progress,
+    player: SheetState, queue: SheetState, lyrics: SheetState, sound: SheetState, own: Theme, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
+    val sleep by settings.sleep.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val mini = MiniHeight
     val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + mini).roundToPx() }
@@ -183,7 +183,7 @@ private fun Player(
         }.onGloballyPositioned { flight.sheet = it }.horizon(player, colors.raised),
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, flight, onDesign, onSimilar, onVibes) } }
+            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, onDesign, onSimilar, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
@@ -196,7 +196,7 @@ private fun Player(
             with(flight) { draw(player, art?.let { covers.cached(it, Covers.Size.FULL) ?: covers.cached(it, Covers.Size.SMALL) }, colors, progress.fraction) }
         })
         Themed(theme) {
-            Sheet(queue, R.string.queue) { QueueScreen(connection, state, queue) }
+            Sheet(queue, R.string.queue) { QueueScreen(connection, state, settings, queue) }
             Sheet(lyrics, R.string.lyrics) { LyricsScreen(connection, words, state, progress, lyrics) }
         }
     }

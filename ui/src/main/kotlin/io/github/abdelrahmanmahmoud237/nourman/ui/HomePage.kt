@@ -166,7 +166,7 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
         }
         item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, words) }
         if (!isWhole) return@LazyColumn
-        if (season != null) heard?.year?.let { item("review") { Review(season, it, today, words, Modifier.arrives(below, 0, Arrivals.Rise)) { desk.openOrbit(season) } } }
+        if (season != null) heard.year?.let { item("review") { Review(season, it, today, words, Modifier.arrives(below, 0, Arrivals.Rise)) { desk.openOrbit(season) } } }
         if (!recents.isNullOrEmpty()) item("recents") {
             Heading(R.string.jump_back_in)
             Recents(desk, ui, recents, below)
@@ -179,7 +179,7 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
             Heading(R.string.mixes) { if (Tab.VIBES !in ui.bar) IconButton(Icons.Forward, stringResource(R.string.all_vibes)) { desk.send(LibraryAction.OpenTab(Tab.VIBES)) } }
             Posters(desk, posters, below)
         }
-        heard?.week?.let { item("week") { Week(week, it, today, words) { desk.send(LibraryAction.OpenTab(Tab.LISTENING)) } } }
+        heard.week?.let { item("week") { Week(week, it, today, words) { desk.send(LibraryAction.OpenTab(Tab.LISTENING)) } } }
         if (!albums.isNullOrEmpty()) item("albums") {
             Heading(R.string.tab_recent) { IconButton(Icons.Forward, stringResource(R.string.all_recent)) { desk.send(LibraryAction.OpenTab(Tab.RECENT)) } }
             Shelf(albums.map { album ->

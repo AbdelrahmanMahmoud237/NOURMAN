@@ -10,7 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollToNode
@@ -114,6 +114,7 @@ class WidgetsPageTest {
             }
         }
         leadsTo("tab:LISTENING") { it is Place.OfTab && it.tab == Tab.LISTENING }
+        leadsTo("screen:SEARCH") { it is Place.OfScreen && it.screen == Screen.SEARCH }
         send(LibraryAction.OpenList("tab:HOME"))
         until("home") { model.state.value.run { trail.isEmpty() && tab == Tab.HOME } }
         // A list that was deleted since then does nothing.

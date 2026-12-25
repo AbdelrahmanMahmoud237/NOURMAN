@@ -117,8 +117,11 @@ internal enum class Deed { PLAY_PAUSE, NEXT, PREVIOUS, TONIGHT }
 
 /** The ways from outside into the app. */
 object Entry {
-    /** On the launch intent: which list to open, see [LibraryAction.OpenList]. */
+    /** On the launch intent: which list to open, see [LibraryAction.OpenList]. The shortcuts of the launcher icon use this, too. */
     const val LIST = "io.github.abdelrahmanmahmoud237.nourman.LIST"
+
+    /** On the launch intent: play the mix of this night. */
+    const val TONIGHT = "io.github.abdelrahmanmahmoud237.nourman.TONIGHT"
 
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -138,6 +141,7 @@ object Entry {
     internal fun later(context: Context): PendingIntent = PendingIntent.getBroadcast(context, 0, Intent("LATER", null, context, WidgetReceiver::class.java), FLAGS)
 
     internal const val TAB = "tab:"
+    internal const val SCREEN = "screen:"
 }
 
 /** What a widget needs to know about the player. [placeMs] is where the song was [at] this time of the device's clock. */
@@ -409,6 +413,9 @@ class Widgets(context: Context, private val library: Library, private val covers
 
     private var connection: PlayerConnection? = null
     private var leaving: Job? = null
+
+    /** Plays the mix of this night. */
+    fun playTonight() { launch { perform(Deed.TONIGHT) } }
 
     internal suspend fun perform(deed: Deed) {
         leaving?.cancel()

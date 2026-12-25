@@ -74,6 +74,9 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Wid
         return withContext(Dispatchers.Default) { library.songsById(ids).map { it?.toMediaItem() } }
     }
 
+    override suspend fun findMore(mediaIds: List<String>): List<MediaItem> =
+        withContext(Dispatchers.Default) { library.following(mediaIds.mapNotNull(String::toLongOrNull)).map { it.toMediaItem() } }
+
     override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) {
         val art = Covers.art(uri) ?: return done(null)
         background.launch { done(covers.bitmap(art)) }

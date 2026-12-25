@@ -397,6 +397,8 @@ class Library(context: Context) {
     suspend fun mixes(day: Long): List<Mix> = withContext(Dispatchers.IO) { mixes.of(day) }
     /** Songs that sound like this one, which comes first. Another choice each time. Null if too little is known about it. */
     suspend fun similar(song: Song): Mix? = withContext(Dispatchers.Default) { mixes.similar(song, System.nanoTime() and 0xFFFF) }
+    /** Songs to go on with after [heard], which are the last ones in the order in which they were played. */
+    suspend fun following(heard: List<Long>): List<Song> = withContext(Dispatchers.Default) { mixes.following(heard, System.nanoTime() and 0xFFFF) }
     /** The albums that were added last. */
     fun newAlbums(limit: Int): Flow<List<Group>> = db.browse().newAlbums(limit).distinctUntilChanged().map { ids -> ids.mapNotNull { group(GroupKind.ALBUM, "$it") } }
 

@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
@@ -155,7 +156,7 @@ internal class Reorder(private val list: LazyListState) {
 }
 
 @Composable
-fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetState) {
+fun QueueScreen(connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, sheet: SheetState) {
     // Starts near the current song: a queue can hold thousands.
     val list = rememberLazyListState((state.currentIndex - 1).coerceAtLeast(0))
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) {
@@ -182,15 +183,16 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
         }
         if (state.count == 0) BasicText(
             stringResource(R.string.queue_empty), Modifier.weight(1f).padding(20.dp), Nour.type.body.copy(color = Nour.colors.muted),
-        ) else Entries(connection, state, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
+        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
         UndoBar(connection)
     }
 }
 
 @Composable
-private fun Entries(connection: PlayerConnection, state: PlayerState, list: LazyListState, entrance: Entrance, modifier: Modifier) {
+private fun Entries(connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, list: LazyListState, entrance: Entrance, modifier: Modifier) {
     val top = remember { list.firstVisibleItemIndex }
     val reorder = remember { Reorder(list) }
+    reorder.rows = 0 until state.count
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var opened by remember { mutableStateOf<Long?>(null) }
@@ -234,6 +236,7 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, list: Lazy
                 ) { listOfNotNull(up, down, remove).forEach { TextButton(it.label, icon = it.icon, onClick = it.run) } }
             }
         }
+        item("end") { Box(Modifier.padding(bottom = 24.dp)) { KeepGoing(settings) } }
     }
 }
 

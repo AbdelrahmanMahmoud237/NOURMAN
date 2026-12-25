@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.SettableFuture
 import java.io.FileNotFoundException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -46,9 +47,15 @@ interface PlaybackHost {
     /** Looks up the songs of a saved queue, null for those that are gone. */
     suspend fun findItems(mediaIds: List<String>): List<MediaItem?>
 
+    /** Songs to go on with after those of the queue, of which these are the last. */
+    suspend fun findMore(mediaIds: List<String>): List<MediaItem>
+
     /** Called on the main thread with the player when one starts, and with null before it ends. Its queue is still empty then. */
     fun onPlayer(player: Player?)
 }
+
+/** Items from outside of the player name their file only in the request. The player needs it as the address. */
+internal fun MediaItem.addressed(): MediaItem? = requestMetadata.mediaUri?.let { buildUpon().setUri(it).build() }
 
 /** Lets the application supply artwork, because only it can read pictures inside music files. */
 @OptIn(UnstableApi::class)
@@ -105,6 +112,9 @@ class PlaybackService : MediaSessionService() {
         }
         scope.launch { settings.sound.filterNotNull().collect(player::apply) }
         scope.launch { settings.sleep.collect { player.sleep = it } }
+        val going = KeepGoing(player, scope, host::findMore).also(player::addListener)
+        // Who wants silence after this song does not need more of them.
+        scope.launch { combine(settings.sound.filterNotNull(), settings.sleep) { sound, sleep -> sound.keepGoing && sleep != Sleep.AfterThisSong }.collect { going.on = it } }
         store = QueueStore(QueueStore.file(this), player, scope, host::findItems)
         host.onPlayer(player)
     }
@@ -166,11 +176,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<List<MediaItem>> {
             if (controller.packageName != packageName)
                 return Futures.immediateFailedFuture(SecurityException("Only NOURMAN can open files"))
-            return Futures.immediateFuture(
-                mediaItems.mapNotNull { item ->
-                    item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() }
-                },
-            )
+            return Futures.immediateFuture(mediaItems.mapNotNull(MediaItem::addressed))
         }
     }
 }

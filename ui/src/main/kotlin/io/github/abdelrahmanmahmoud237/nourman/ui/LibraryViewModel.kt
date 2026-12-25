@@ -448,12 +448,15 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 else it.copy(tab = action.tab, trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "")
             }
             is LibraryAction.OpenList -> launch {
-                val recent = if (action.id.startsWith(Entry.TAB)) null else library.recent(action.id) ?: return@launch
-                val tab = if (recent == null) Tab.entries.find { Entry.TAB + it.name == action.id } ?: return@launch else recent.tab
+                val screen = Screen.entries.find { Entry.SCREEN + it.name == action.id }
+                val recent = if (screen != null || action.id.startsWith(Entry.TAB)) null else library.recent(action.id) ?: return@launch
+                val tab = if (recent == null) Tab.entries.find { Entry.TAB + it.name == action.id } else recent.tab
+                if (screen == null && tab == null && recent == null) return@launch
                 // Whatever is open belongs to another errand.
                 mutableState.update { it.copy(trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "") }
                 val kind = (recent?.scope as? Scope.In)?.kind
-                if (tab != null) send(LibraryAction.OpenTab(tab))
+                if (screen != null) send(LibraryAction.OpenScreen(screen))
+                else if (tab != null) send(LibraryAction.OpenTab(tab))
                 else if (kind != null) recent.group?.let { send(LibraryAction.OpenGroup(kind, it)) }
                 else recent?.playlist?.let { send(LibraryAction.OpenPlaylist(it)) }
             }

@@ -157,6 +157,21 @@ class MixTest {
         assertNull(mixes.similar(song(50), 1))
     }
 
+    @Test fun goesOnWithSongsThatWereNotHeard() = runBlocking {
+        fill(60)
+        suspend fun after(heard: List<Long>) = mixes.following(heard, 1).map { it.id }
+        val first = after(listOf(3L, 4, 50))
+        assertEquals(10, first.toSet().size)
+        assertTrue("$first", first.none { it in listOf(3L, 4, 50) })
+        // Eight are left. The two that were heard the longest ago fill up.
+        val heard = (9L..60).toList()
+        val rest = after(heard)
+        assertEquals((1L..8).toSet(), rest.take(8).toSet())
+        assertEquals(listOf(9L, 10), rest.drop(8))
+        assertEquals("all heard, the last one twice", listOf(2L, 3), after((1L..60) + 1L).take(2))
+        assertTrue(after(emptyList()).isEmpty() && after(listOf(999)).isEmpty())
+    }
+
     @Test fun newAlbumsComeFirst() = runBlocking {
         fill(100)
         run("UPDATE tracks SET added = 5000 WHERE id = 1")

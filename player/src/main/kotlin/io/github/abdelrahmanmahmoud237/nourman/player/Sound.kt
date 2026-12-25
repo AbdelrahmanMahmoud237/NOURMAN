@@ -34,12 +34,15 @@ data class Sound(
     val shuffle: ShuffleStyle = ShuffleStyle.EVEN,
     /** Long recordings go on where they were left. */
     val continueLong: Boolean = true,
+    /** When the queue comes to its end, songs like the last one are added. */
+    val keepGoing: Boolean = false,
 ) {
     internal fun encode(): Map<String, String> = mapOf(
         "eq" to "${equalizer.on}", "eq.gains" to gains(equalizer.gains), "eq.bands" to bands(equalizer.bands),
         "eq.preamp" to "${equalizer.preamp}", "eq.headroom" to "${equalizer.headroom}", "crossfade" to "$crossfade",
         "keep_albums" to "$keepAlbums", "leveling" to leveling.name, "leveling.gain" to "$levelingGain", "leveling.untagged" to "$untaggedGain",
         "speed" to "$speed", "pitch" to "$pitch", "shuffle" to shuffle.name, "continue_long" to "$continueLong",
+        "keep_going" to "$keepGoing",
     )
 
     companion object {
@@ -79,6 +82,7 @@ data class Sound(
                 whole("crossfade", CROSSFADES, d.crossfade), flag("keep_albums", d.keepAlbums), one<Leveling>(saved["leveling"]) ?: d.leveling,
                 whole("leveling.gain", LEVELS, d.levelingGain), whole("leveling.untagged", LEVELS, d.untaggedGain), whole("speed", SPEEDS, d.speed),
                 whole("pitch", PITCHES, d.pitch), one<ShuffleStyle>(saved["shuffle"]) ?: d.shuffle, flag("continue_long", d.continueLong),
+                flag("keep_going", d.keepGoing),
             )
         }
 

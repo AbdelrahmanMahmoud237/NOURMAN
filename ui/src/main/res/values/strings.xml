@@ -389,6 +389,8 @@
     <string name="shuffle_help">Every song still plays once. Preferred songs tend to come sooner.</string>
     <string name="continue_long">Continue long recordings</string>
     <string name="continue_long_help">Anything of 15 minutes or more goes on where you left it.</string>
+    <string name="keep_going">Keep the music going</string>
+    <string name="keep_going_help">When the last song of the queue begins, songs like it are added.</string>
 
     <string name="shuffle_smooth">Songs that fit together</string>
     <string name="shuffle_smooth_help">Smart mix: tempo and energy change little from one song to the next. It uses the estimates from Vibes. Songs without an estimate come last.</string>

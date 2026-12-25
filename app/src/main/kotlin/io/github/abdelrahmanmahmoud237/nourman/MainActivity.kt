@@ -55,9 +55,10 @@ class MainActivity : ComponentActivity() {
         arrive(intent)
     }
 
-    /** The notification leads to the player, a widget perhaps to a list, and the launcher icon to wherever the user was. */
+    /** The notification leads to the player, a widget or shortcut perhaps to a list, and the launcher icon to wherever the user was. */
     private fun arrive(intent: Intent) {
         val list = intent.getStringExtra(Entry.LIST)
+        if (intent.getBooleanExtra(Entry.TONIGHT, false)) (application as NourmanApp).widgets.playTonight()
         if (list != null) library.send(LibraryAction.OpenList(list))
         if (list != null || intent.getBooleanExtra(PlaybackService.EXTRA_OPEN_PLAYER, false)) arrival = Arrival(toPlayer = list == null)
     }
