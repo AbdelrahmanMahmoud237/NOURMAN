@@ -30,8 +30,9 @@ import kotlinx.coroutines.flow.Flow
         LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
         PlaylistRow::class, PlaylistEntry::class, LeftAt::class, PageRow::class,
         AnalysisRow::class, VibeRow::class, VibeSong::class, ChoiceRow::class,
+        ListenRow::class, WaitingListen::class, RecentRow::class,
     ],
-    version = 6,
+    version = 7,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
@@ -40,13 +41,14 @@ internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun pages(): PageDao
     abstract fun vibes(): VibeDao
+    abstract fun listening(): ListeningDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages, Vibes).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages, Vibes, History).build()
     }
 }
 
@@ -139,6 +141,22 @@ internal object Vibes : Migration(5, 6) {
             )
             connection.execSQL("CREATE INDEX IF NOT EXISTS `index_${table}_trackId` ON `$table` (`trackId`)")
         }
+    }
+}
+
+/** Adds what was heard and when. Plays from before stay the numbers they are. */
+internal object History : Migration(6, 7) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `listens` (`startedAt` INTEGER NOT NULL, `trackId` INTEGER NOT NULL, `zone` INTEGER NOT NULL, `heardMs` INTEGER NOT NULL, " +
+                "`counted` INTEGER NOT NULL, PRIMARY KEY(`startedAt`, `trackId`), FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_listens_trackId` ON `listens` (`trackId`)")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `listens_waiting` (`place` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `zone` INTEGER NOT NULL, `heardMs` INTEGER NOT NULL, " +
+                "`counted` INTEGER NOT NULL, PRIMARY KEY(`place`, `startedAt`))",
+        )
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `recents` (`scope` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`scope`))")
     }
 }
 

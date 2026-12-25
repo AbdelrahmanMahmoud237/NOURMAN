@@ -38,10 +38,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,6 +82,8 @@ class Library(context: Context) {
     private val lists by lazy { PlaylistStore(db) }
     private val vibeStore by lazy { VibeStore(db) }
     private val styles by lazy { PageStore(db, vibeStore) }
+    /** What was heard, and when. */
+    val listening by lazy { Listening(db, app.listSettings) }
     private val mutableStartedOver = MutableStateFlow(false)
     /** True if the database was broken and everything in it is gone. */
     val startedOver: StateFlow<Boolean> = mutableStartedOver
@@ -364,6 +371,27 @@ class Library(context: Context) {
     fun songCount(): Flow<Int> = db.browse().songCount()
     fun brokenFiles(): Flow<List<BrokenFile>> = db.browse().broken()
 
+    /** Notes how long a song was heard so far. [startedAt] tells the times apart. */
+    fun noteHeard(songId: Long, startedAt: Long, heardMs: Long, counted: Boolean) { scope.launch { listening.note(songId, startedAt, heardMs, counted) } }
+    /** Notes that the user played from a list. */
+    fun notePlayed(from: Scope) { scope.launch { listening.played(from) } }
+
+    /** The lists the user played from, the latest first. Those that are gone or empty are left out. */
+    fun recents(limit: Int): Flow<List<Recent>> = combine(listening.recents, lists.all) { scopes, playlists ->
+        scopes.asFlow().mapNotNull { scope ->
+            when (scope) {
+                is Scope.In -> group(scope.kind, scope.key)?.let { Recent(scope, it, null) }
+                is Scope.Playlist -> playlists.find { it.id == scope.id }?.let { Recent(it.scope, null, it) }
+                else -> Recent(scope, null, null)
+            }
+        }.take(limit).toList()
+    }.distinctUntilChanged()
+
+    /** The whole history, for a backup. */
+    suspend fun exportListens(): List<PortableListens> = withContext(Dispatchers.IO) { listening.export() }
+    /** Adds the history of a backup. Songs that are not in the library yet get theirs when a scan finds them. */
+    suspend fun importListens(all: List<PortableListens>) = withContext(Dispatchers.IO) { listening.import(all) }
+
     /** Notes that a song was listened to. */
     fun countPlay(songId: Long) { scope.launch { db.browse().countPlay(songId, System.currentTimeMillis()) } }
 
@@ -405,6 +433,7 @@ class Library(context: Context) {
             saved[GRID_COLUMNS.name]?.toIntOrNull()?.let { settings[GRID_COLUMNS] = it.coerceIn(2, 5) }
             saved[LYRICS_DELAY.name]?.toIntOrNull()?.let { settings[LYRICS_DELAY] = it.coerceIn(-5000, 5000) }
             saved[ON_CHARGER.name]?.toBooleanStrictOrNull()?.let { settings[ON_CHARGER] = it }
+            saved[Listening.ON.name]?.toBooleanStrictOrNull()?.let { settings[Listening.ON] = it }
             for ((name, value) in saved) {
                 val order = (name.startsWith("songs.") || name.startsWith("groups.")) && !name.startsWith(OF_PLAYLISTS)
                 if (order || name == LYRICS_LOOK.name) settings[stringPreferencesKey(name)] = value
@@ -439,6 +468,7 @@ class Library(context: Context) {
     private fun name(scope: Scope) = when (scope) {
         Scope.All -> "songs.all"
         Scope.RecentlyAdded -> "songs.recent"
+        Scope.RecentlyPlayed -> "songs.recently_played"
         Scope.MostPlayed -> "songs.most_played"
         Scope.Favorites -> "songs.favorites"
         is Scope.In -> "songs.${scope.kind}"
@@ -449,6 +479,7 @@ class Library(context: Context) {
     private fun default(scope: Scope): List<Order<SongSort>> = when (scope) {
         Scope.All, Scope.Favorites -> listOf(Order(SongSort.TITLE))
         Scope.RecentlyAdded -> listOf(Order(SongSort.ADDED, true), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
+        Scope.RecentlyPlayed -> listOf(Order(SongSort.LAST_PLAYED, true))
         Scope.MostPlayed -> listOf(Order(SongSort.PLAYS, true), Order(SongSort.TITLE))
         is Scope.Playlist, is Scope.Smart -> PlaylistStore.order(scope)
         is Scope.In -> when (scope.kind) {

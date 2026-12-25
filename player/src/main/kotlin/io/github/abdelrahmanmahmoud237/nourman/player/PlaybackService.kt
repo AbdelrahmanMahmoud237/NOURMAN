@@ -30,6 +30,12 @@ interface PlaybackHost {
     /** Called once per playing, on the main thread, when half the song or four minutes were heard. */
     fun onPlayed(mediaId: String)
 
+    /**
+     * Called on the main thread with how long a song was heard so far, about once a minute and when it stops. [startedAt] is when that began
+     * and stays the same meanwhile. [counted] is true once it was enough for [onPlayed].
+     */
+    fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean)
+
     /** Loads the picture behind an artwork address for the notification and lock screen. May answer on any thread. */
     fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit)
 
@@ -61,6 +67,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = MainScope()
     private var store: QueueStore? = null
+    private var counter: PlayCounter? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -76,7 +83,7 @@ class PlaybackService : MediaSessionService() {
         })
         val builder = MediaSession.Builder(this, player).setCallback(Callback())
         (application as? PlaybackHost)?.let {
-            player.addListener(PlayCounter(player, it))
+            counter = PlayCounter(player, it).also(player::addListener)
             builder.setBitmapLoader(CacheBitmapLoader(HostBitmapLoader(it)))
             connect(player, it)
         }
@@ -119,6 +126,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         store?.close()
+        counter?.close()
         scope.cancel()
         session?.run { player.release(); release() }
         session = null

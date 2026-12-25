@@ -52,6 +52,10 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Con
     /** Songs from the library have their id as media id. Files opened directly have an address. */
     override fun onPlayed(mediaId: String) { mediaId.toLongOrNull()?.let(library::countPlay) }
 
+    override fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean) {
+        mediaId.toLongOrNull()?.let { library.noteHeard(it, startedAt, heardMs, counted) }
+    }
+
     override val playerSettings by lazy { PlayerSettings(this) }
     override val appearance by lazy { Appearance(this, library) }
     val backup by lazy { Backup(this, library, playerSettings, appearance) }

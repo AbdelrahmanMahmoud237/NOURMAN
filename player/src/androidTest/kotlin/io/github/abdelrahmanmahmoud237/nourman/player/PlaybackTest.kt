@@ -9,6 +9,8 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -17,8 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.Collections
 
 @RunWith(AndroidJUnit4::class)
 class PlaybackTest {
@@ -186,14 +186,61 @@ class PlaybackTest {
         waitFor("plays again") { player.isPlaying && player.playerError == null }
     }
 
+    private open class Host : PlaybackHost {
+        override fun onPlayed(mediaId: String) = Unit
+        override fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean) = Unit
+        override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) = done(null)
+        override val playerSettings get() = error("not used")
+        override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
+        override suspend fun findItems(mediaIds: List<String>) = List<MediaItem?>(mediaIds.size) { null }
+    }
+
+    /** The history must say what was heard, not what was opened or jumped over. */
+    @Test fun measuresWhatIsHeard() {
+        data class Heard(val song: String, val startedAt: Long, val ms: Long, val counted: Boolean)
+        val heard = Collections.synchronizedList(mutableListOf<Heard>())
+        val played = Collections.synchronizedList(mutableListOf<String>())
+        val host = object : Host() {
+            override fun onPlayed(mediaId: String) { played += mediaId }
+            override fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean) { heard += Heard(mediaId, startedAt, heardMs, counted) }
+        }
+        fun item(id: String) = MediaItem.Builder().setMediaId(id).setUri(Uri.fromFile(Fixtures.file("wav_16.wav"))).build()
+        val counter = main { PlayCounter(player, host, least = 200, again = 400, rest = 500).also(player::addListener) }
+        val began = System.currentTimeMillis()
+        main { player.setMediaItems(listOf(item("1"), item("2"), item("1"))); player.prepare(); player.play() }
+        val length = run { waitFor("playing") { player.isPlaying && player.duration > 0 }; main { player.duration } }
+        waitFor("a report while it plays") { heard.isNotEmpty() }
+        assertEquals("1" to false, heard.first().let { it.song to it.counted })
+        assertTrue("$heard", heard.first().startedAt in began..System.currentTimeMillis())
+        waitFor("the second song") { player.currentMediaItemIndex == 1 }
+        val first = heard.last { it.song == "1" }
+        // A change of songs is known up to a second before it can be heard. What the first song loses, the next one gains.
+        assertTrue("$first of $length ms", first.counted && first.ms in length - 1200..length + 300)
+        assertEquals("one time of hearing it", 1, heard.filter { it.song == "1" }.distinctBy { it.startedAt }.size)
+
+        // A jump over most of the song is not hearing it.
+        waitFor("the second plays") { player.isPlaying && player.currentPosition > 250 }
+        main { player.seekTo(player.duration - 300) }
+        waitFor("the third song") { player.currentMediaItemIndex == 2 }
+        val second = heard.last { it.song == "2" }
+        assertTrue("$second", !second.counted && second.ms < length / 2 + 400)
+
+        // The same song again is another time, and so is what follows a long pause.
+        waitFor("some of it") { player.isPlaying && player.currentPosition > 300 }
+        main { player.pause() }
+        Thread.sleep(700)
+        main { player.play() }
+        waitFor("the end") { player.playbackState == Player.STATE_ENDED }
+        main { counter.close() }
+        assertEquals("$heard", 3, heard.filter { it.song == "1" }.distinctBy { it.startedAt }.size)
+        assertEquals("each play counts once", listOf("1", "1"), played.toList())
+        assertEquals(2, heard.filter { it.song == "1" && it.counted }.distinctBy { it.startedAt }.size)
+    }
+
     /** A card that was put back gives its files new addresses, but the queue still has the old ones. */
     @Test fun findsSongsThatMoved() {
         val context = instrumentation.targetContext
-        val host = object : PlaybackHost {
-            override fun onPlayed(mediaId: String) = Unit
-            override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) = done(null)
-            override val playerSettings get() = error("not used")
-            override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
+        val host = object : Host() {
             override suspend fun findItems(mediaIds: List<String>) = mediaIds.map { if (it == "7") MediaItem.fromUri(Uri.fromFile(Fixtures.file("flac.flac"))) else null }
         }
         fun gone(id: String) = MediaItem.Builder().setMediaId(id).setUri("content://media/external/audio/media/99999$id").build()

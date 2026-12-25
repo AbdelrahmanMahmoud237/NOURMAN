@@ -39,6 +39,7 @@ data class BrokenFile(val name: String, val folder: String, val problem: Problem
 sealed interface Scope {
     data object All : Scope
     data object RecentlyAdded : Scope
+    data object RecentlyPlayed : Scope
     data object MostPlayed : Scope
     data object Favorites : Scope
     /** One group of [kind], identified by [Group.key]. */
@@ -48,6 +49,30 @@ sealed interface Scope {
     data class Smart(val id: Long, val rules: Rules) : Scope
 }
 
+/** How a list is called where it has to be saved. */
+internal fun Scope.save(): String = when (this) {
+    Scope.All -> "all"
+    Scope.RecentlyAdded -> "added"
+    Scope.RecentlyPlayed -> "played"
+    Scope.MostPlayed -> "most"
+    Scope.Favorites -> "favorites"
+    is Scope.In -> "in:${kind.name}:$key"
+    is Scope.Playlist -> "playlist:$id"
+    is Scope.Smart -> "playlist:$id"
+}
+
+/** Smart playlists come back as ordinary ones, because only the database has their rules. */
+internal fun scopeOf(saved: String): Scope? = when (saved.substringBefore(':')) {
+    "all" -> Scope.All
+    "added" -> Scope.RecentlyAdded
+    "played" -> Scope.RecentlyPlayed
+    "most" -> Scope.MostPlayed
+    "favorites" -> Scope.Favorites
+    "in" -> saved.split(':', limit = 3).let { parts -> GroupKind.entries.find { it.name == parts.getOrNull(1) }?.let { Scope.In(it, parts.getOrElse(2) { "" }) } }
+    "playlist" -> saved.substringAfter(':').toLongOrNull()?.let(Scope::Playlist)
+    else -> null
+}
+
 enum class GroupKind { ALBUM, ARTIST, ALBUM_ARTIST, GENRE, FOLDER, YEAR, VIBE }
 
 enum class SongSort(internal vararg val sql: String) {
@@ -55,7 +80,7 @@ enum class SongSort(internal vararg val sql: String) {
     /** The order the user gave a playlist. Only there. */
     POSITION("e.position"),
     DURATION("t.durationMs"), FORMAT("t.codec"), FILE_NAME("f.name COLLATE NOCASE"), ADDED("t.added"), PLAYS("t.plays"),
-    TEMPO("y.tempo"), ENERGY("y.energy"),
+    TEMPO("y.tempo"), ENERGY("y.energy"), LAST_PLAYED("t.lastPlayed"),
 }
 
 enum class GroupSort(internal val sql: String) { NAME("nameKey"), SONGS("songs"), DURATION("durationMs"), YEAR("year"), ADDED("added") }
@@ -75,7 +100,8 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         private val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art, " +
             "t.favorite, t.plays, t.lastPlayed, IFNULL((SELECT positionMs FROM left_at WHERE trackId = t.id), 0) AS leftAtMs, y.tempo, y.energy, "
         private const val NO_ENTRY = "0 AS entry"
-        private const val FROM = "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId LEFT JOIN analysis y ON y.trackId = t.id"
+        private const val REST = "JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId LEFT JOIN analysis y ON y.trackId = t.id"
+        private const val FROM = "FROM tracks t $REST"
 
         private fun image(kind: String, key: String) = "(SELECT image FROM pages WHERE page = '$kind:' || $key)"
 
@@ -104,6 +130,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             val where = mutableListOf("t.available")
             when (scope) {
                 Scope.All, Scope.RecentlyAdded -> Unit
+                Scope.RecentlyPlayed -> where += "t.lastPlayed IS NOT NULL"
                 Scope.MostPlayed -> where += "t.plays > 0"
                 Scope.Favorites -> where += "t.favorite"
                 is Scope.In -> where += inGroup(scope, args)
@@ -170,7 +197,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         fun groups(
             kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null, within: Scope.In? = null, key: String? = null,
         ): Query {
-            if (kind == GroupKind.VIBE) return vibes(orders, filter)
+            if (kind == GroupKind.VIBE) return vibes(orders, filter).let { all -> if (key == null) all else Query("SELECT * FROM (${all.sql}) WHERE \"key\" = ?", all.args + key) }
             val args = mutableListOf<Any>()
             // Songs without the property form one group with an empty key, shown last by name.
             val (id, name, nameKey, join) = when (kind) {
@@ -196,7 +223,10 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let { where += "$nameKey LIKE ? ESCAPE '\\'"; args += it }
             if (within != null) where += inGroup(within, args)
-            if (key != null) { where += "CAST($id AS TEXT) = ?"; args += key }
+            if (key != null) {
+                where += inGroup(Scope.In(kind, key), args) // finds the songs by an index
+                if (key.isNotEmpty()) { where += "CAST($id AS TEXT) = ?"; args += key } // a song can have several artists and genres
+            }
             return Query(
                 "SELECT IFNULL(CAST($id AS TEXT), '') AS \"key\", $name AS name, $detail AS detail, COUNT(*) AS songs, " +
                     "SUM(t.durationMs) AS durationMs, $art AS art, $nameKey AS nameKey, MAX(t.year) AS year, MAX(t.added) AS added " +
@@ -214,6 +244,35 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
 
         /** How many songs of [scope] were played at least once. */
         fun heard(scope: Scope): Query = songs("t.plays AS plays", scope, emptyList(), Filter()).let { Query("SELECT COUNT(*) FROM (${it.sql}) WHERE plays > 0", it.args) }
+
+        private fun inside(span: Span): String {
+            val day = "(l.startedAt / 60000 + l.zone) / 1440"
+            // The first two conditions are only there for the index.
+            return "l.startedAt >= ${(span.first - 1) * 86_400_000} AND l.startedAt < ${(span.end + 1) * 86_400_000} AND $day >= ${span.first} AND $day < ${span.end}"
+        }
+
+        /** The songs played most often in [span], also those that are gone. */
+        fun topSongs(span: Span, limit: Int): Query {
+            val top = "SELECT l.trackId, SUM(l.heardMs) AS heardMs, SUM(l.counted) AS times FROM listens l WHERE ${inside(span)} GROUP BY l.trackId " +
+                "ORDER BY times DESC, heardMs DESC, l.trackId LIMIT $limit"
+            return Query("SELECT $SONG$NO_ENTRY, h.heardMs, h.times, t.available AS here FROM ($top) h JOIN tracks t ON t.id = h.trackId $REST ORDER BY h.times DESC, h.heardMs DESC, t.id", emptyList())
+        }
+
+        /** The albums, artists or genres heard longest in [span]. */
+        fun topGroups(kind: GroupKind, span: Span, limit: Int): Query {
+            val (id, table, join) = when (kind) {
+                GroupKind.ALBUM -> listOf("t.albumId", "albums", "")
+                GroupKind.ARTIST -> listOf("x.artistId", "artists", "JOIN track_artists x ON x.trackId = l.trackId")
+                GroupKind.GENRE -> listOf("x.genreId", "genres", "JOIN track_genres x ON x.trackId = l.trackId")
+                else -> throw IllegalArgumentException("$kind")
+            }
+            val top = "SELECT $id AS id, SUM(l.heardMs) AS heardMs, SUM(l.counted) AS times FROM listens l JOIN tracks t ON t.id = l.trackId $join " +
+                "WHERE ${inside(span)} AND $id IS NOT NULL GROUP BY 1 ORDER BY heardMs DESC, times DESC, 1 LIMIT $limit"
+            return Query("SELECT CAST(g.id AS TEXT) AS \"key\", g.name, h.heardMs, h.times FROM ($top) h JOIN $table g ON g.id = h.id ORDER BY h.heardMs DESC, h.times DESC, g.id", emptyList())
+        }
+
+        fun history(): Query =
+            Query("SELECT $SONG$NO_ENTRY, l.startedAt, l.zone, l.heardMs, t.available AS here FROM listens l JOIN tracks t ON t.id = l.trackId $REST ORDER BY l.startedAt DESC, l.trackId", emptyList())
 
         private fun inGroup(scope: Scope.In, args: MutableList<Any>): String {
             val none = scope.key.isEmpty()
