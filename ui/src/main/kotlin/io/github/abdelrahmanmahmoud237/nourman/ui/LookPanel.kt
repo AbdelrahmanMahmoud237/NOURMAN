@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -49,9 +51,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Align
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Backdrop
@@ -247,7 +248,8 @@ internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) 
             val label = stringResource(R.string.color_code, stringResource(title))
             Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(16.dp).background(Color(value)))
-                Row {
+                // A color code reads from left to right in every language.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row {
                     Text("#", style = Nour.type.mono, color = outline.muted)
                     BasicTextField(
                         text, {
@@ -257,7 +259,7 @@ internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) 
                         Modifier.width(64.dp).semantics { contentDescription = label }, textStyle = Nour.type.mono.copy(color = outline.text), singleLine = true,
                         cursorBrush = SolidColor(outline.accent),
                     )
-                }
+                } }
             }
             TextButton(stringResource(R.string.mix_color), active = mixing) { mixing = !mixing }
         }

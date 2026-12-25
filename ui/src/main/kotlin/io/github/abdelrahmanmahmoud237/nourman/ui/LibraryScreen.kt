@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -385,7 +386,9 @@ private fun SelectionBar(ui: LibraryUi, send: (LibraryAction) -> Unit, queue: (n
 
 @Composable
 private fun Navigation(ui: LibraryUi, send: (LibraryAction) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().navigationBarsPadding().height(NavHeight)) {
+    val raised = Nour.colors.raised
+    // On a turned phone the bar goes on under the keys at the side.
+    Row(Modifier.fillMaxWidth().drawBehind { drawRect(raised, Offset(-size.width, 0f), Size(3 * size.width, size.height)) }.lineAbove().navigationBarsPadding().height(NavHeight)) {
         ui.bar.forEach { tab ->
             NavTab(stringResource(tab.label), ui.tab == tab && ui.panel != Panel.MORE && ui.panel != Panel.LYRICS, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
         }

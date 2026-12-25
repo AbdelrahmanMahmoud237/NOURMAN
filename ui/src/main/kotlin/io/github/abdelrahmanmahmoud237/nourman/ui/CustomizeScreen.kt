@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -151,7 +153,8 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
                     )
                     if (part == Part.LOOK) IconButton(Icons.Undo, stringResource(R.string.undo), enabled = steps.isNotEmpty()) { put(steps.removeAt(steps.lastIndex)); lastChange = 0 }
                 }
-                FlowRow(
+                // A page that takes from no other has nothing to choose here.
+                if (target.pages.size != 1) FlowRow(
                     Modifier.fillMaxWidth().dragsSheet(sheet).lineBelow().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
                 ) {
                     if (target.pages.isEmpty()) for (each in Part.entries) Choice(stringResource(each.label), part == each) { part = each }
@@ -161,13 +164,22 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
                         Choice(name, level == i) { level = i }
                     }
                 }
-                if (part == Part.LOOK) {
-                    Preview(shown, connection)
-                    Warning(problems) { set(Contrast.fix(look, behind, ofPage = page != null)) }
+                // The preview stays in place, unless that leaves too little room: on a turned phone, or above a keyboard.
+                val density = LocalDensity.current
+                val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+                val ime = WindowInsets.ime
+                val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+                val top: @Composable () -> Unit = {
+                    Column {
+                        Preview(shown, connection)
+                        Warning(problems) { set(Contrast.fix(look, behind, ofPage = page != null)) }
+                    }
                 }
+                if (part == Part.LOOK && height >= 480.dp && !(typing && height < 720.dp)) top()
                 key(part, page) {
                     val list = rememberLazyListState()
                     LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), list, WindowInsets.ime.asPaddingValues()) {
+                        if (part == Part.LOOK && height < 480.dp) item { top() }
                         when (part) {
                             Part.LOOK -> look(
                                 appearance, page, look, ::set, custom, styles[page]?.image, unreadable, ::pick,
