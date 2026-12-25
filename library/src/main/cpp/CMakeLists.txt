@@ -20,6 +20,8 @@ set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(VISIBILITY_HIDDEN ON CACHE BOOL "" FORCE)
 # Reproducibility: no build paths in the binary.
 add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/nourman -ffile-prefix-map=${FETCHCONTENT_BASE_DIR}=/deps)
+# An ID is made from the debug information, which has paths.
+add_link_options(-Wl,--build-id=none)
 FetchContent_MakeAvailable(taglib)
 
 add_library(nourman_tags SHARED tags.cpp)

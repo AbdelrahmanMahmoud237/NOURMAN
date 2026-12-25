@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.baselineprofile)
+}
+
+// Only the person who makes releases has this file. Without it, release builds are unsigned. See docs/RELEASE.md.
+val keystore = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties")).asText.orNull?.let { load(it.reader()) }
 }
 
 android {
@@ -13,12 +21,19 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.9.0"
         // Other libraries ship more ABIs than libmpv is built for.
         ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
     }
+    if (!keystore.isEmpty) signingConfigs.create("release") {
+        storeFile = rootProject.file(keystore.getProperty("storeFile"))
+        storePassword = keystore.getProperty("storePassword")
+        keyAlias = keystore.getProperty("keyAlias")
+        keyPassword = keystore.getProperty("keyPassword")
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -41,6 +56,14 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.androidx.activity.compose)
     implementation(libs.work.runtime)
+    baselineProfile(project(":benchmark"))
+}
+
+baselineProfile {
+    // The profile is part of the source, so that every build, also at F-Droid, is the same without a phone.
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    mergeIntoMain = true
 }
 
 // Fails the build if any dependency brings a network permission back in.

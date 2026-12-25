@@ -6,6 +6,9 @@ set(PREBUILT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/prebuilt/${ANDROID_A
 if(NOT EXISTS ${PREBUILT}/lib/libmpv.so)
   message(FATAL_ERROR "Missing native libraries for ${ANDROID_ABI}. See native/README.md.")
 endif()
+# Reproducibility: no build paths in the binary, and no ID made from the debug information, which has them.
+add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/nourman)
+add_link_options(-Wl,--build-id=none)
 add_library(nourman_player SHARED bridge.cpp probe.cpp analyze.cpp)
 target_compile_options(nourman_player PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 target_include_directories(nourman_player PRIVATE ${PREBUILT}/include)
