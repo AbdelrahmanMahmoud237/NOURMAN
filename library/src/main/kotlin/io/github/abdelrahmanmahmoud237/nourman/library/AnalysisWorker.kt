@@ -42,7 +42,7 @@ internal class AnalysisWorker(context: Context, parameters: WorkerParameters) : 
                         delay(3.seconds)
                     }
                 }
-                library.analyze(byUser = true)
+                library.analyze(byUser = true, first = inputData.getLong(FIRST, 0))
                 shown.cancel()
             }
         } else if (withTimeoutOrNull(9.minutes) { library.analyze(byUser = false) } == null) {
@@ -71,6 +71,7 @@ internal class AnalysisWorker(context: Context, parameters: WorkerParameters) : 
     companion object {
         private const val NAME = "analysis"
         private const val BY_USER = "by_user"
+        private const val FIRST = "first"
         private const val CHANNEL = "listening"
         private const val NOTIFICATION = 2001
 
@@ -81,10 +82,10 @@ internal class AnalysisWorker(context: Context, parameters: WorkerParameters) : 
             )
         }
 
-        fun startNow(context: Context) {
+        fun startNow(context: Context, first: Long?) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 NAME, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<AnalysisWorker>().setInputData(workDataOf(BY_USER to true)).setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build(),
+                OneTimeWorkRequestBuilder<AnalysisWorker>().setInputData(workDataOf(BY_USER to true, FIRST to first)).setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build(),
             )
         }
 

@@ -55,12 +55,12 @@ import kotlinx.coroutines.launch
 
 /** How far the estimates are, and the buttons to start and stop them. */
 @Composable
-private fun Hearing(model: LibraryViewModel) {
+private fun Hearing(model: LibraryViewModel, first: Long? = null) {
     val state by model.analysis.collectAsStateWithLifecycle()
     val count by model.analysisCount.collectAsState(null)
     val running = state as? AnalysisState.Running
     // Android shows the progress in a notification only if it may. The work goes on either way.
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { model.send(LibraryAction.Analyze(true)) }
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { model.send(LibraryAction.Analyze(true, first)) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         count?.let { count ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,7 +76,7 @@ private fun Hearing(model: LibraryViewModel) {
         }
         if (running != null) TextButton(stringResource(R.string.stop_hearing), icon = Icons.Close) { model.send(LibraryAction.Analyze(false)) }
         else if ((count?.left ?: 0) > 0) TextButton(stringResource(R.string.hear_now), icon = Icons.Vibe) {
-            if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else model.send(LibraryAction.Analyze(true))
+            if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else model.send(LibraryAction.Analyze(true, first))
         }
     }
 }
@@ -139,7 +139,7 @@ internal fun LazyListScope.vibesOf(model: LibraryViewModel, songs: List<Long>, v
             if (single == null) Help(pluralStringResource(R.plurals.vibes_of_songs, songs.size, songs.size)) else {
                 val details by remember(single) { model.details(single) }.collectAsState(null)
                 details?.let { Estimates(it) }
-                if (details != null && details?.energy == null) Hearing(model)
+                if (details != null && details?.energy == null) Hearing(model, single)
             }
         }
     }

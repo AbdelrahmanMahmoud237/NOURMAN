@@ -280,10 +280,10 @@ class Library(context: Context) {
         if (on) planAnalysis() else if (analysisState.value != AnalysisState.Running(true)) stopAnalysis()
     }
 
-    /** Hears all songs that are left, whether the phone charges or not. */
-    fun startAnalysis() {
+    /** Hears all songs that are left, beginning with [first], whether the phone charges or not. */
+    fun startAnalysis(first: Long? = null) {
         mutableAnalysisState.value = AnalysisState.Running(true) // shown at once: the work begins a moment later
-        scope.launch(Dispatchers.IO) { AnalysisWorker.startNow(app) }
+        scope.launch(Dispatchers.IO) { AnalysisWorker.startNow(app, first) }
     }
     /** What was found so far stays. */
     fun stopAnalysis() {
@@ -295,12 +295,12 @@ class Library(context: Context) {
         if (analysisState.value == AnalysisState.Idle && analyzesOnCharger.first() && analysisCountNow().left > 0) withContext(Dispatchers.IO) { AnalysisWorker.schedule(app) }
     }
 
-    internal suspend fun analyze(byUser: Boolean) = analyzing.withLock {
+    internal suspend fun analyze(byUser: Boolean, first: Long? = null) = analyzing.withLock {
         mutableAnalysisState.value = AnalysisState.Running(byUser)
         try {
             // On the charger it takes what nobody else needs. Whoever waits for it gets more, but the screen and the music still come first.
             val two = byUser && Runtime.getRuntime().availableProcessors() >= 4
-            analyzer.run(if (two) 2 else 1, if (byUser) Process.THREAD_PRIORITY_LESS_FAVORABLE * 5 else Process.THREAD_PRIORITY_BACKGROUND)
+            analyzer.run(if (two) 2 else 1, if (byUser) Process.THREAD_PRIORITY_LESS_FAVORABLE * 5 else Process.THREAD_PRIORITY_BACKGROUND, first)
         } finally {
             mutableAnalysisState.value = AnalysisState.Idle
         }

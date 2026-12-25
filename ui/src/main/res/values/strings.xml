@@ -393,8 +393,8 @@
     <string name="hear_now">Estimate now</string>
     <string name="stop_hearing">Stop</string>
     <string name="on_charger">Estimate while charging</string>
-    <string name="on_charger_help">New songs are heard when the phone charges, so the battery stays full.</string>
-    <string name="vibe_help">A vibe holds the songs that fit its rules. You can also add or keep out single songs yourself, with Vibes in the options of a song.</string>
+    <string name="on_charger_help">New songs are heard when the phone charges, so it does not use up the battery.</string>
+    <string name="vibe_help">A vibe holds the songs that fit its rules. You can also add or keep out single songs yourself: hold a song, tap the playlist button, then Vibes. The player has a button for it, too.</string>
     <string name="vibe_by_hand">Without rules, a vibe holds only the songs you add yourself.</string>
     <string name="vibe_empty">No songs here yet. Songs appear when their sound was estimated and fits, or when you add them yourself.</string>
     <string name="delete_vibe">Delete %1$s? Its songs stay in your library.</string>
@@ -410,7 +410,7 @@
     <string name="tempo">Tempo</string>
     <string name="energy">Energy</string>
     <string name="brightness_of_sound">Brightness of the sound</string>
-    <string name="dynamics">Loud and quiet apart</string>
+    <string name="dynamics">Loud to quiet range</string>
     <string name="loudness">Loudness</string>
     <string name="no_beat">No steady beat</string>
     <string name="not_heard">This song was not estimated yet.</string>

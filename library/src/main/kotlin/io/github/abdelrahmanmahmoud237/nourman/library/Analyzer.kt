@@ -34,19 +34,19 @@ internal class Analyzer(
     private val dao = db.vibes()
     private val attempts = Attempts(notes)
 
-    /** Hears everything that is left, [readers] songs at a time. The threads do not take time from anything that runs with a better [priority]. */
-    suspend fun run(readers: Int, priority: Int) = coroutineScope {
+    /** Hears everything that is left, [readers] songs at a time, beginning with the song [first], which is saved at once. The threads do not take time from anything that runs with a better [priority]. */
+    suspend fun run(readers: Int, priority: Int, first: Long? = null) = coroutineScope {
         val writer = Writer()
         // Files that cannot be opened now come again next time.
         val done = HashSet<Long>()
         try {
             while (true) {
                 // Scans may find more in the meantime.
-                val songs = dao.toHear(Estimates.VERSION).filter { done.add(it.id) }.ifEmpty { break }
+                val songs = dao.toHear(Estimates.VERSION).filter { done.add(it.id) }.sortedBy { it.id != first }.ifEmpty { break }
                 val next = AtomicInteger()
                 coroutineScope {
                     repeat(readers) {
-                        launch(Dispatchers.IO) { while (true) hear(songs.getOrNull(next.getAndIncrement()) ?: break, priority)?.let { writer.add(it) } }
+                        launch(Dispatchers.IO) { while (true) hear(songs.getOrNull(next.getAndIncrement()) ?: break, priority)?.let { writer.add(it, it.trackId == first) } }
                     }
                 }
                 writer.save()
@@ -87,9 +87,9 @@ internal class Analyzer(
         private val rows = ArrayList<AnalysisRow>()
         private var last = TimeSource.Monotonic.markNow()
 
-        suspend fun add(row: AnalysisRow) = lock.withLock {
+        suspend fun add(row: AnalysisRow, now: Boolean) = lock.withLock {
             rows += row
-            if (rows.size >= BATCH || last.elapsedNow() > SAVE_AFTER) write()
+            if (now || rows.size >= BATCH || last.elapsedNow() > SAVE_AFTER) write()
         }
         suspend fun save() = lock.withLock { write() }
 

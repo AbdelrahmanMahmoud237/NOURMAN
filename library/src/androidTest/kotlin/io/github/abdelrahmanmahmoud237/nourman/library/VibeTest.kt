@@ -145,6 +145,18 @@ class VibeTest {
         assertEquals(listOf("s7"), order.toList())
     }
 
+    @Test fun theSongTheUserWaitsForComesFirst() = runBlocking {
+        for (i in 0 until 5) add("s$i", plays = 100 - i)
+        val wanted = add("wanted")
+        var saved = false
+        analyzer { song, _ ->
+            if (song.name == "s0.mp3") saved = runBlocking { db.browse().details(wanted).first()?.energy != null }
+            something
+        }.run(1, 0, wanted)
+        assertEquals("wanted s0 s1 s2 s3 s4", order.joinToString(" "))
+        assertTrue("saved before the next one", saved)
+    }
+
     @Test fun copesWithFilesThatCannotBeHeard() = runBlocking {
         add("silent"); add("locked"); val crash = add("crash"); val fine = add("fine")
         // The app ended twice while it heard this one.

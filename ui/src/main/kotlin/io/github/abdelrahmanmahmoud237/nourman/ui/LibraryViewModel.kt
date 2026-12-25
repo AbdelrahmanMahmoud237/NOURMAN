@@ -158,7 +158,7 @@ sealed interface LibraryAction {
     data class ChooseVibe(val vibe: Long, val songs: List<Long>, val choice: VibeChoice?) : LibraryAction
     data class DeleteVibe(val id: Long) : LibraryAction
     data object RestoreVibes : LibraryAction
-    data class Analyze(val on: Boolean) : LibraryAction
+    data class Analyze(val on: Boolean, val first: Long? = null) : LibraryAction
     data class AnalyzeOnCharger(val on: Boolean) : LibraryAction
     data class RemoveEntries(val entries: Set<Long>) : LibraryAction
     /** Puts an entry behind another one, or first. */
@@ -344,7 +344,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 viewModelScope.launch { library.deleteVibe(action.id) }
             }
             LibraryAction.RestoreVibes -> viewModelScope.launch { library.addDefaultVibes() }
-            is LibraryAction.Analyze -> if (action.on) library.startAnalysis() else library.stopAnalysis()
+            is LibraryAction.Analyze -> if (action.on) library.startAnalysis(action.first) else library.stopAnalysis()
             is LibraryAction.AnalyzeOnCharger -> viewModelScope.launch { library.setAnalyzesOnCharger(action.on) }
             is LibraryAction.RemoveEntries -> viewModelScope.launch {
                 val removed = library.removeFromPlaylist(action.entries)
