@@ -231,6 +231,12 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
         library.search(text)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /**
+     * The first search is slow, because the index is not in memory yet and the code not compiled.
+     * So the app searches for something once when the search opens, before anybody has typed.
+     */
+    private var searched = false
+
     suspend fun findSongs(text: String): List<Song> = if (text.isBlank()) emptyList() else library.search(text).songs.take(6)
 
     val importState: StateFlow<ImportState> = library.importState
@@ -386,8 +392,11 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             }
             is LibraryAction.SetFavorite -> launch { library.setFavorite(action.songs, action.favorite) }
             is LibraryAction.SetColumns -> launch { library.setGridColumns(action.columns) }
-            is LibraryAction.Show -> mutableState.update {
-                it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+            is LibraryAction.Show -> {
+                if (action.panel == Panel.SEARCH && !searched) { searched = true; launch { library.search("the") } }
+                mutableState.update {
+                    it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+                }
             }
             is LibraryAction.ToggleSelected -> mutableState.update {
                 it.copy(selected = if (action.row in it.selected) it.selected - action.row else it.selected + action.row)
