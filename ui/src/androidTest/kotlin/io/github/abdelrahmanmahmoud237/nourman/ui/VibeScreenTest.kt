@@ -139,8 +139,8 @@ class VibeScreenTest {
         until("it was made") { vibe("Calm") != null }
         assertEquals("49", vibe("Calm")!!.rules.rules.single().value)
         assertEquals("AB", songs("Calm"))
-        until("listed") { shown(text(R.string.no_vibe)) }
-        scrollTo("Calm")
+        // The list may still be empty, or the vibe below the edge of a small screen.
+        until("listed") { model.state.value.panel == null && runCatching { scrollTo("Calm") }.isSuccess }
         tap("Calm")
         until("opened") { shown("Song A") && !shown("Song C") }
 
