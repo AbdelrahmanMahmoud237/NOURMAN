@@ -92,10 +92,10 @@ fun NourmanUi(
                     model, connection, state, sound::open, onDesign = { target = it; design.open() },
                 ) { player.open(); lyrics.open() } }
                 if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen }) {
-                    Player(model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front) {
-                        target = Target(songPages, state.current?.title)
-                        design.open()
-                    }
+                    Player(
+                        model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front,
+                        onDesign = { target = Target(songPages, state.current?.title); design.open() },
+                    ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))); player.close() } }
                 }
                 if (!sound.restsClosed) Box(
                     Modifier.fillMaxSize().onSizeChanged { sound.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sound.fraction) * sound.travel },
@@ -118,7 +118,7 @@ fun NourmanUi(
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, theme: Theme, onDesign: () -> Unit,
+    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, theme: Theme, onDesign: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -138,7 +138,7 @@ private fun Player(
         },
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            Themed(theme) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign) }
+            Themed(theme) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign, onVibes) }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(

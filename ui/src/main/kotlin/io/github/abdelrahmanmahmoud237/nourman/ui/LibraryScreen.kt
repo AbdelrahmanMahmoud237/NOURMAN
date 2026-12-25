@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -82,6 +83,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
 import kotlinx.coroutines.launch
 
 internal val Columns = 2..5
+private val Numbers = setOf(Column.TIME, Column.FORMAT, Column.PLAYS, Column.TEMPO, Column.ENERGY)
 
 
 /** The library. Leaves room at the bottom for the closed player. */
@@ -102,6 +104,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
         GestureAction.ADD_TO_QUEUE -> connection.send(PlayerAction.QueueSongs(listOf(song), false))
         GestureAction.FAVORITE -> model.send(LibraryAction.SetFavorite(setOf(song.id), !song.favorite))
         GestureAction.ADD_TO_PLAYLIST -> model.send(LibraryAction.AddSong(song.id))
+        GestureAction.VIBES -> model.send(LibraryAction.ShowVibes(listOf(song.id)))
         else -> Unit
     }
     BackHandler(ui.back() != null) { model.send(LibraryAction.Back) }
@@ -220,9 +223,11 @@ internal fun Title(model: LibraryViewModel, ui: LibraryUi, count: Int, onPlayAll
         if (inside && onPlayAll != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(stringResource(R.string.play), icon = Icons.Play) { onPlayAll(false) }
             TextButton(stringResource(R.string.shuffle), icon = Icons.Shuffle) { onPlayAll(true) }
+            if (ui.tab == Tab.VIBES && group?.key?.isNotEmpty() == true) EditVibe(model, group.key)
             ui.place?.let { place -> IconButton(Icons.More, stringResource(R.string.playlist_options)) { model.send(LibraryAction.ShowOptions(place)) } }
         }
         if (ui.tab == Tab.PLAYLISTS && (ui.place == null || ui.place?.kind == PlaylistKind.FOLDER)) NewPlaylists(ui, model::send)
+        if (ui.tab == Tab.VIBES && group == null) VibeTools(model)
     }
 }
 
@@ -252,12 +257,14 @@ internal fun SongRow(
             val names = columns.mapNotNull { if (it == Column.ARTIST) artist else if (it == Column.ALBUM) song.album else null }
             if (names.isNotEmpty()) Text(names.joinToString(), style = Nour.type.small, color = colors.muted)
         }
-        val numbers = columns.filter { it == Column.TIME || it == Column.FORMAT || it == Column.PLAYS }
+        val numbers = columns.filter { it in Numbers }
         if (numbers.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
             numbers.forEachIndexed { i, column ->
                 val text = when (column) {
                     Column.TIME -> time(song.durationMs)
                     Column.PLAYS -> stringResource(R.string.times, song.plays)
+                    Column.TEMPO -> song.tempo?.let { stringResource(R.string.about_bpm, it) } ?: "–"
+                    Column.ENERGY -> song.energy?.let { stringResource(R.string.about_100, it, 100) } ?: "–"
                     else -> remember(song.codec) { AudioFormats.label(song.codec) }
                 }
                 Text(text, style = Nour.type.mono, color = if (i == 0) colors.text else colors.muted)
@@ -280,7 +287,7 @@ private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) 
             val group = groups[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(Nour.row).lineBelow())
             Row(
                 Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenGroup(group)) }.lineBelow().heightIn(min = Nour.row)
-                    .padding(horizontal = 20.dp),
+                    .padding(start = 20.dp, end = if (kind == GroupKind.VIBE) 4.dp else 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 if (group.art != null) Box(Modifier.size(Nour.row - 16.dp)) { Cover(group.art, Covers.Size.SMALL) }
@@ -289,6 +296,7 @@ private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) 
                     Text(pluralStringResource(R.plurals.songs, group.songs, group.songs), style = Nour.type.small, color = Nour.colors.muted)
                 }
                 Text(time(group.durationMs), style = Nour.type.mono, color = Nour.colors.muted)
+                if (kind == GroupKind.VIBE) { if (group.key.isNotEmpty()) EditVibe(model, group.key) else Spacer(Modifier.width(48.dp)) }
             }
         }
     }
@@ -355,6 +363,7 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.tab == Tab.FAVORITES -> R.string.nothing_favorite
         scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
         ui.tab == Tab.MOST_PLAYED -> R.string.nothing_played
+        ui.tab == Tab.VIBES -> R.string.vibe_empty
         ui.place?.kind == PlaylistKind.SMART -> R.string.nothing_fits
         ui.place != null -> R.string.playlist_empty
         ui.tab == Tab.PLAYLISTS -> R.string.no_playlists

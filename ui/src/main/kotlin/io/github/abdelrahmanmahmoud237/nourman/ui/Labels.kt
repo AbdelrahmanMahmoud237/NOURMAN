@@ -16,6 +16,7 @@ internal val Tab.label get() = when (this) {
     Tab.SONGS -> R.string.tab_songs
     Tab.ALBUMS -> R.string.tab_albums
     Tab.ARTISTS -> R.string.tab_artists
+    Tab.VIBES -> R.string.tab_vibes
     Tab.ALBUM_ARTISTS -> R.string.tab_album_artists
     Tab.GENRES -> R.string.tab_genres
     Tab.FOLDERS -> R.string.tab_folders
@@ -32,6 +33,7 @@ internal val GroupKind.unknown get() = when (this) {
     GroupKind.GENRE -> R.string.unknown_genre
     GroupKind.YEAR -> R.string.unknown_year
     GroupKind.FOLDER -> R.string.unknown_file
+    GroupKind.VIBE -> R.string.no_vibe
 }
 
 internal val SongSort.label get() = when (this) {
@@ -46,6 +48,8 @@ internal val SongSort.label get() = when (this) {
     SongSort.FILE_NAME -> R.string.sort_file_name
     SongSort.ADDED -> R.string.sort_added
     SongSort.PLAYS -> R.string.sort_plays
+    SongSort.TEMPO -> R.string.tempo
+    SongSort.ENERGY -> R.string.energy
 }
 
 internal val Field.label get() = when (this) {
@@ -65,6 +69,12 @@ internal val Field.label get() = when (this) {
     Field.FAVORITE -> R.string.favorite
     Field.LOSSLESS -> R.string.field_lossless
     Field.LYRICS -> R.string.lyrics
+    Field.VIBE -> R.string.vibe
+    Field.ENERGY -> R.string.energy
+    Field.TEMPO -> R.string.tempo
+    Field.BRIGHTNESS -> R.string.brightness_of_sound
+    Field.DYNAMICS -> R.string.dynamics
+    Field.LOUDNESS -> R.string.loudness
 }
 
 internal val Test.label get() = when (this) {
@@ -98,6 +108,8 @@ internal val Column.label get() = when (this) {
     Column.PLAYS -> R.string.sort_plays
     Column.TIME -> R.string.sort_duration
     Column.FORMAT -> R.string.sort_format
+    Column.TEMPO -> R.string.tempo
+    Column.ENERGY -> R.string.energy
 }
 
 internal val Module.label get() = when (this) {
@@ -123,6 +135,7 @@ internal val Control.label get() = when (this) {
 internal val Tool.label get() = when (this) {
     Tool.SOUND -> R.string.sound_and_sleep
     Tool.LOOK -> R.string.look_of_song
+    Tool.VIBES -> R.string.vibes_of_song
     Tool.LYRICS -> R.string.lyrics
     Tool.QUEUE -> R.string.queue
 }
@@ -146,6 +159,7 @@ internal val GestureAction.label get() = when (this) {
     GestureAction.ADD_TO_QUEUE -> R.string.add_to_queue
     GestureAction.FAVORITE -> R.string.favorite
     GestureAction.ADD_TO_PLAYLIST -> R.string.add_to_playlist
+    GestureAction.VIBES -> R.string.vibes_of_song
     GestureAction.SEEK_BACK -> R.string.seek_back
     GestureAction.SEEK_FORWARD -> R.string.seek_forward
     GestureAction.PREVIOUS -> R.string.previous
@@ -161,6 +175,7 @@ internal val GestureAction.icon get() = when (this) {
     GestureAction.ADD_TO_QUEUE -> Icons.AddToQueue
     GestureAction.FAVORITE -> Icons.Heart
     GestureAction.ADD_TO_PLAYLIST -> Icons.Playlist
+    GestureAction.VIBES -> Icons.Vibe
     else -> Icons.More
 }
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisCount
+import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisState
 import io.github.abdelrahmanmahmoud237.nourman.library.BrokenFile
 import io.github.abdelrahmanmahmoud237.nourman.library.Filter
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
@@ -27,6 +29,9 @@ import io.github.abdelrahmanmahmoud237.nourman.library.SearchResults
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
+import io.github.abdelrahmanmahmoud237.nourman.library.SongVibes
+import io.github.abdelrahmanmahmoud237.nourman.library.Vibe
+import io.github.abdelrahmanmahmoud237.nourman.library.VibeChoice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -49,7 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class Tab(val kind: GroupKind?, val scope: Scope?) {
-    SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null),
+    SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null), VIBES(GroupKind.VIBE, null),
     ALBUM_ARTISTS(GroupKind.ALBUM_ARTIST, null), GENRES(GroupKind.GENRE, null), FOLDERS(GroupKind.FOLDER, null),
     YEARS(GroupKind.YEAR, null), RECENT(null, Scope.RecentlyAdded), MOST_PLAYED(null, Scope.MostPlayed),
     FAVORITES(null, Scope.Favorites), PLAYLISTS(null, null),
@@ -65,10 +70,10 @@ sealed interface ListNotice {
     data class Exported(val done: Boolean) : ListNotice
 }
 
-/** A playlist that is being made or renamed. [songs] go into it at once. A smart one also has [rules]. */
+/** A playlist that is being made or renamed. [songs] go into it at once. A smart one also has [rules], and so does a [vibe]. */
 data class Draft(
     val kind: PlaylistKind, val id: Long? = null, val name: String = "", val parent: Long? = null, val songs: List<Long> = emptyList(),
-    val rules: Rules = Rules(),
+    val rules: Rules = Rules(), val vibe: Boolean = false,
 )
 
 /** What the user is looking at. [opened] is a group whose songs are shown on top of the tab. */
@@ -93,7 +98,7 @@ data class LibraryUi(
     val draft: Draft? = null,
     /** The playlist or folder whose options are open. */
     val options: Playlist? = null,
-    /** The songs that wait for the user to choose a playlist. */
+    /** The songs that wait for the user to choose a playlist or vibes. */
     val adding: List<Long> = emptyList(),
 ) {
     val place: Playlist? get() = trail.lastOrNull()
@@ -106,7 +111,7 @@ data class LibraryUi(
         panel == Panel.NAME && draft?.songs?.isNotEmpty() == true -> copy(panel = Panel.ADD_TO, draft = null)
         panel == Panel.RULES && options != null -> copy(panel = Panel.OPTIONS, draft = null)
         // A song found by the search was to be added.
-        panel == Panel.ADD_TO && opened == null && search.isNotEmpty() -> copy(panel = Panel.SEARCH, adding = emptyList())
+        (panel == Panel.ADD_TO || panel == Panel.VIBES) && opened == null && search.isNotEmpty() -> copy(panel = Panel.SEARCH, adding = emptyList())
         panel != null -> copy(panel = null, draft = null, options = null, adding = emptyList())
         selected.isNotEmpty() -> copy(selected = emptySet())
         filtering -> copy(filtering = false, filter = Filter())
@@ -117,7 +122,7 @@ data class LibraryUi(
     }
 }
 
-enum class Panel { SORT, SOURCES, MORE, SEARCH, LYRICS, ADD_TO, NAME, RULES, OPTIONS, MISSING }
+enum class Panel { SORT, SOURCES, MORE, SEARCH, LYRICS, ADD_TO, NAME, RULES, OPTIONS, MISSING, VIBES }
 
 sealed interface LibraryAction {
     data class OpenTab(val tab: Tab) : LibraryAction
@@ -147,6 +152,14 @@ sealed interface LibraryAction {
     data class AddSong(val song: Long) : LibraryAction
     /** Null adds to the favorites. */
     data class AddTo(val playlist: Playlist?) : LibraryAction
+    /** Shows the vibes of these songs, or of the ones that were about to be added to a playlist. */
+    data class ShowVibes(val songs: List<Long>? = null) : LibraryAction
+    /** Says that songs belong to a vibe or not. Null leaves it to the rules. */
+    data class ChooseVibe(val vibe: Long, val songs: List<Long>, val choice: VibeChoice?) : LibraryAction
+    data class DeleteVibe(val id: Long) : LibraryAction
+    data object RestoreVibes : LibraryAction
+    data class Analyze(val on: Boolean, val first: Long? = null) : LibraryAction
+    data class AnalyzeOnCharger(val on: Boolean) : LibraryAction
     data class RemoveEntries(val entries: Set<Long>) : LibraryAction
     /** Puts an entry behind another one, or first. */
     data class MoveEntry(val entry: Long, val after: Long?) : LibraryAction
@@ -243,13 +256,22 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    val vibes: Flow<List<Vibe>> get() = library.vibes
+    fun vibesOf(song: Long): Flow<SongVibes> = library.vibesOf(song)
+    val defaultVibes get() = library.defaultVibes
+    val analysis: StateFlow<AnalysisState> = library.analysisState
+    val analysisCount: Flow<AnalysisCount> get() = library.analysisCount
+    val analyzesOnCharger: Flow<Boolean> get() = library.analyzesOnCharger
+
     suspend fun count(rules: Rules): Int = library.count(rules)
     suspend fun playlistSongs(id: Long): List<Song> = library.playlistSongs(id)
 
     private fun save(draft: Draft) = viewModelScope.launch {
         val name = draft.name.trim().ifEmpty { return@launch }
         val smart = draft.kind == PlaylistKind.SMART
-        if (draft.id != null) {
+        if (draft.vibe) {
+            library.saveVibe(draft.id, name, draft.rules)
+        } else if (draft.id != null) {
             library.renamePlaylist(draft.id, name)
             if (smart) library.setRules(draft.id, draft.rules)
         } else {
@@ -258,6 +280,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
         mutableState.update {
             it.copy(
+                opened = if (draft.vibe) it.opened?.copy(name = name) else it.opened,
                 panel = null, draft = null, options = null, adding = emptyList(), selected = if (draft.songs.isEmpty()) it.selected else emptySet(),
                 notice = if (draft.songs.isEmpty()) it.notice else ListNotice.Added(draft.songs.size, name),
             )
@@ -314,6 +337,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 val notice = if (action.playlist == null) ListNotice.Favored(songs.size) else ListNotice.Added(songs.size, action.playlist.name)
                 mutableState.update { it.copy(adding = emptyList(), panel = if (it.opened == null && it.search.isNotEmpty()) Panel.SEARCH else null, selected = emptySet(), notice = notice) }
             }
+            is LibraryAction.ShowVibes -> mutableState.update { it.copy(adding = action.songs ?: it.adding, panel = Panel.VIBES) }
+            is LibraryAction.ChooseVibe -> viewModelScope.launch { library.chooseVibe(action.vibe, action.songs, action.choice) }
+            is LibraryAction.DeleteVibe -> {
+                mutableState.update { it.copy(panel = null, draft = null, opened = null) }
+                viewModelScope.launch { library.deleteVibe(action.id) }
+            }
+            LibraryAction.RestoreVibes -> viewModelScope.launch { library.addDefaultVibes() }
+            is LibraryAction.Analyze -> if (action.on) library.startAnalysis(action.first) else library.stopAnalysis()
+            is LibraryAction.AnalyzeOnCharger -> viewModelScope.launch { library.setAnalyzesOnCharger(action.on) }
             is LibraryAction.RemoveEntries -> viewModelScope.launch {
                 val removed = library.removeFromPlaylist(action.entries)
                 mutableState.update { it.copy(selected = it.selected - action.entries, notice = ListNotice.Removed(removed)) }

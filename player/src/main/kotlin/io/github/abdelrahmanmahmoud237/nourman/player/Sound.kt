@@ -11,6 +11,8 @@ enum class ShuffleStyle {
     FAVORITES,
     /** Songs that were not heard for long tend to come early. */
     FORGOTTEN,
+    /** Smart mix: tempo and energy change little from one song to the next. */
+    SMOOTH,
 }
 
 /** Everything the user can change about how music sounds and follows on. */
@@ -94,19 +96,23 @@ data class Sound(
 }
 
 /** What the player knows about a song to shuffle it by. Packed into one number, because a queue can hold thousands of songs. */
-data class ShuffleFacts(val favorite: Boolean, val plays: Int, val lastPlayedMs: Long?) {
-    fun pack(): Long = (if (favorite) 1L else 0L) or (plays.coerceIn(0, 0xFFFF).toLong() shl 1) or (((lastPlayedMs ?: 0) / DAY) shl 17)
+data class ShuffleFacts(val favorite: Boolean, val plays: Int, val lastPlayedMs: Long?, val feel: Feel = Feel(0, null)) {
+    /** From the lowest bit: 1 for the favorite, 16 for the plays, 20 for the day, 9 for the tempo, 7 for the energy and one more than it. */
+    fun pack(): Long = (if (favorite) 1L else 0L) or (plays.coerceIn(0, 0xFFFF).toLong() shl 1) or (((lastPlayedMs ?: 0) / DAY and 0xFFFFF) shl 17) or
+        (feel.tempo.coerceIn(0, 0x1FF).toLong() shl 37) or ((feel.energy?.coerceIn(0, 100)?.plus(1) ?: 0).toLong() shl 46)
 
     /** How much sooner than others this song tends to come. */
     fun weight(style: ShuffleStyle, nowMs: Long): Double = when (style) {
-        ShuffleStyle.EVEN -> 1.0
+        ShuffleStyle.EVEN, ShuffleStyle.SMOOTH -> 1.0
         ShuffleStyle.FAVORITES -> (if (favorite) 4.0 else 1.0) * (1 + kotlin.math.ln(1.0 + plays))
         ShuffleStyle.FORGOTTEN -> 0.25 + (if (lastPlayedMs == null) 90 else (nowMs - lastPlayedMs) / DAY).coerceIn(0, 90) / 30.0
     }
 
     companion object {
         private const val DAY = 86_400_000L
-        fun unpack(packed: Long) =
-            ShuffleFacts(packed and 1 == 1L, (packed shr 1 and 0xFFFF).toInt(), (packed shr 17).takeIf { it > 0 }?.times(DAY))
+        fun unpack(packed: Long) = ShuffleFacts(
+            packed and 1 == 1L, (packed shr 1 and 0xFFFF).toInt(), (packed shr 17 and 0xFFFFF).takeIf { it > 0 }?.times(DAY),
+            Feel((packed shr 37 and 0x1FF).toInt(), (packed shr 46 and 0x7F).toInt().minus(1).takeIf { it >= 0 }),
+        )
     }
 }

@@ -7,9 +7,11 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -55,6 +57,12 @@ sealed interface ScanState {
 /** Implemented by the application, so that background work reaches the one library of the process. */
 interface LibraryHost { val library: Library }
 
+sealed interface AnalysisState {
+    data object Idle : AnalysisState
+    /** [byUser] is false while it only uses the time on the charger. */
+    data class Running(val byUser: Boolean) : AnalysisState
+}
+
 private val Context.listSettings by preferencesDataStore("lists")
 
 /** The music on this device: finds it, keeps it up to date and lists it. One per process. */
@@ -65,7 +73,8 @@ class Library(context: Context) {
     private val scanner by lazy { Scanner(db, AllSources(app)) }
     private val lyrics by lazy { LyricsStore(db) }
     private val lists by lazy { PlaylistStore(db) }
-    private val styles by lazy { PageStore(db) }
+    private val vibeStore by lazy { VibeStore(db) }
+    private val styles by lazy { PageStore(db, vibeStore) }
     /** Pictures the user chose for songs, albums, artists, folders and backgrounds. */
     val pictures = Pictures(File(app.filesDir, "pictures"))
     private val scanning = Mutex()
@@ -77,8 +86,10 @@ class Library(context: Context) {
     /** Scans now, whenever files change, and in the background from time to time. Call once. */
     fun start() {
         scope.launch {
+            makeVibes()
             for (request in requests) {
                 scan()
+                planAnalysis()
                 // Copying an album sends hundreds of change messages. One more scan at the end covers them.
                 delay(3.seconds)
             }
@@ -102,6 +113,8 @@ class Library(context: Context) {
         try {
             val result = scanner.scan { done, total -> if (total > 0) mutableScanState.value = ScanState.Running(done, total) }
             last = result
+            // Genres and other names are part of the rules of vibes as well.
+            if (result.added + result.changed + result.moved > 0) vibeStore.sortAll()
             mutableScanState.value = ScanState.Idle(result)
             true
         } catch (e: CancellationException) {
@@ -251,6 +264,73 @@ class Library(context: Context) {
         scope.launch { if (positionMs > 0) db.browse().setLeftAt(songId, positionMs) else db.browse().forgetLeftAt(songId) }
     }
 
+    private val analyzer by lazy {
+        Analyzer(db, vibeStore, File(app.filesDir, "hearing"), { app.contentResolver.openFileDescriptor(Uri.parse(it), "r") })
+    }
+    private val analyzing = Mutex()
+    private val mutableAnalysisState = MutableStateFlow<AnalysisState>(AnalysisState.Idle)
+    val analysisState: StateFlow<AnalysisState> = mutableAnalysisState
+    val analysisCount: Flow<AnalysisCount> get() = vibeStore.count()
+    internal suspend fun analysisCountNow() = vibeStore.count().first()
+
+    /** Whether songs are heard while the phone charges. */
+    val analyzesOnCharger: Flow<Boolean> = app.listSettings.data.map { it[ON_CHARGER] ?: true }.distinctUntilChanged()
+    suspend fun setAnalyzesOnCharger(on: Boolean) {
+        app.listSettings.edit { it[ON_CHARGER] = on }
+        if (on) planAnalysis() else if (analysisState.value != AnalysisState.Running(true)) stopAnalysis()
+    }
+
+    /** Hears all songs that are left, beginning with [first], whether the phone charges or not. */
+    fun startAnalysis(first: Long? = null) {
+        mutableAnalysisState.value = AnalysisState.Running(true) // shown at once: the work begins a moment later
+        scope.launch(Dispatchers.IO) { AnalysisWorker.startNow(app, first) }
+    }
+    /** What was found so far stays. */
+    fun stopAnalysis() {
+        mutableAnalysisState.value = AnalysisState.Idle
+        scope.launch(Dispatchers.IO) { AnalysisWorker.stop(app) }
+    }
+
+    private suspend fun planAnalysis() {
+        if (analysisState.value == AnalysisState.Idle && analyzesOnCharger.first() && analysisCountNow().left > 0) withContext(Dispatchers.IO) { AnalysisWorker.schedule(app) }
+    }
+
+    internal suspend fun analyze(byUser: Boolean, first: Long? = null) = analyzing.withLock {
+        mutableAnalysisState.value = AnalysisState.Running(byUser)
+        try {
+            // On the charger it takes what nobody else needs. Whoever waits for it gets more, but the screen and the music still come first.
+            val two = byUser && Runtime.getRuntime().availableProcessors() >= 4
+            analyzer.run(if (two) 2 else 1, if (byUser) Process.THREAD_PRIORITY_LESS_FAVORABLE * 5 else Process.THREAD_PRIORITY_BACKGROUND, first)
+        } finally {
+            mutableAnalysisState.value = AnalysisState.Idle
+        }
+    }
+
+    val vibes: Flow<List<Vibe>> get() = vibeStore.all
+    fun vibesOf(songId: Long): Flow<SongVibes> = vibeStore.of(songId)
+    /** Makes a vibe, or changes the one with [id]. */
+    suspend fun saveVibe(id: Long?, name: String, rules: Rules): Long = withContext(Dispatchers.IO) { vibeStore.save(id, name, rules) }
+    suspend fun deleteVibe(id: Long) = vibeStore.delete(id)
+    /** The names of the vibes everybody begins with. */
+    val defaultVibes: List<String> get() = app.resources.getStringArray(R.array.default_vibes).toList()
+    /** Brings back those that are gone. */
+    suspend fun addDefaultVibes() = vibeStore.addDefaults(defaultVibes)
+    /** Says that songs belong to a vibe or not. Null leaves it to the rules again. */
+    suspend fun chooseVibe(vibe: Long, songIds: Collection<Long>, choice: VibeChoice?) = withContext(Dispatchers.IO) { vibeStore.choose(vibe, songIds, choice) }
+
+    private suspend fun makeVibes() {
+        if (app.listSettings.data.first()[VIBES_MADE] == true) return
+        addDefaultVibes()
+        app.listSettings.edit { it[VIBES_MADE] = true }
+    }
+
+    suspend fun exportVibes(): List<PortableVibe> = withContext(Dispatchers.IO) { vibeStore.export() }
+    /** Replaces all vibes. What the user said about single songs comes with [importPages]. */
+    suspend fun importVibes(vibes: List<PortableVibe>) = withContext(Dispatchers.IO) {
+        vibeStore.import(vibes)
+        app.listSettings.edit { it[VIBES_MADE] = true }
+    }
+
     fun songCount(): Flow<Int> = db.browse().songCount()
     fun brokenFiles(): Flow<List<BrokenFile>> = db.browse().broken()
 
@@ -286,14 +366,15 @@ class Library(context: Context) {
 
     /** Orders of lists, columns of the grid, and the general look of lyrics, for a backup. */
     suspend fun exportSettings(): Map<String, String> =
-        app.listSettings.data.first().asMap().entries.filterNot { it.key.name.startsWith(OF_PLAYLISTS) }.associate { it.key.name to it.value.toString() }
+        app.listSettings.data.first().asMap().entries.filterNot { it.key.name.startsWith(OF_PLAYLISTS) || it.key == VIBES_MADE }.associate { it.key.name to it.value.toString() }
 
     /** Replaces the settings. What does not belong here is left out. */
     suspend fun importSettings(saved: Map<String, String>) {
         app.listSettings.edit { settings ->
-            settings.asMap().keys.filterNot { it.name.startsWith(OF_PLAYLISTS) }.forEach { settings.remove(it) }
+            settings.asMap().keys.filterNot { it.name.startsWith(OF_PLAYLISTS) || it == VIBES_MADE }.forEach { settings.remove(it) }
             saved[GRID_COLUMNS.name]?.toIntOrNull()?.let { settings[GRID_COLUMNS] = it.coerceIn(2, 5) }
             saved[LYRICS_DELAY.name]?.toIntOrNull()?.let { settings[LYRICS_DELAY] = it.coerceIn(-5000, 5000) }
+            saved[ON_CHARGER.name]?.toBooleanStrictOrNull()?.let { settings[ON_CHARGER] = it }
             for ((name, value) in saved) {
                 val order = (name.startsWith("songs.") || name.startsWith("groups.")) && !name.startsWith(OF_PLAYLISTS)
                 if (order || name == LYRICS_LOOK.name) settings[stringPreferencesKey(name)] = value
@@ -344,6 +425,7 @@ class Library(context: Context) {
             GroupKind.ALBUM -> listOf(Order(SongSort.TRACK_NUMBER), Order(SongSort.FILE_NAME))
             GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> listOf(Order(SongSort.YEAR), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
             GroupKind.FOLDER -> listOf(Order(SongSort.FILE_NAME), Order(SongSort.TRACK_NUMBER))
+            GroupKind.VIBE -> listOf(Order(SongSort.TITLE))
             GroupKind.GENRE, GroupKind.YEAR -> listOf(Order(SongSort.ARTIST), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
         }
     }
@@ -353,6 +435,8 @@ class Library(context: Context) {
         const val OF_PLAYLISTS = "songs.playlist."
         val GRID_COLUMNS = intPreferencesKey("grid.columns")
         val LYRICS_LOOK = stringPreferencesKey("lyrics.look")
+        val ON_CHARGER = booleanPreferencesKey("analysis.charger")
+        val VIBES_MADE = booleanPreferencesKey("vibes.made")
         val LYRICS_DELAY = intPreferencesKey("lyrics.delay")
         val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420)
     }
