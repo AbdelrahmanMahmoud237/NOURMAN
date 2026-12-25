@@ -7,10 +7,13 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ConnectionResult
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -48,6 +51,14 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = MpvPlayer(this)
+        // Added before the session listens, so that the session already knows whether to publish the new queue.
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                val session = session ?: return
+                val system = session.mediaNotificationControllerInfo ?: return
+                session.setAvailableCommands(system, ConnectionResult.DEFAULT_SESSION_COMMANDS, systemCommands(timeline.windowCount))
+            }
+        })
         val builder = MediaSession.Builder(this, player).setCallback(Callback())
         (application as? PlaybackHost)?.let {
             player.addListener(PlayCounter(player, it))
@@ -63,6 +74,17 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** Set on the launch intent when the user tapped the notification. */
         const val EXTRA_OPEN_PLAYER = "io.github.abdelrahmanmahmoud237.nourman.OPEN_PLAYER"
+
+        /** Longer queues are not shown on cars and watches. */
+        const val MAX_SHARED_QUEUE = 200
+
+        /**
+         * What the notification, and through it the system, may use. Media3 copies the whole queue to the system on the main thread at
+         * every change, which froze the screen for a second with 10,000 songs. Without the timeline it leaves that out.
+         */
+        @OptIn(UnstableApi::class)
+        private fun systemCommands(queued: Int): Player.Commands = ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+            .removeIf(Player.COMMAND_GET_TIMELINE, queued > MAX_SHARED_QUEUE).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -74,6 +96,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): ConnectionResult =
+            if (!session.isMediaNotificationController(controller)) super.onConnect(session, controller)
+            else ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailablePlayerCommands(systemCommands(session.player.mediaItemCount)).build()
+
         /** Controllers send only an item's request URI. Other apps may control playback but not open files. */
         override fun onAddMediaItems(
             mediaSession: MediaSession,

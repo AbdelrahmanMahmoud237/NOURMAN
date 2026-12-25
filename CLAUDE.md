@@ -52,6 +52,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
 - `PlayQueue.items` is always in play order. Shuffle rearranges it and remembers the old order, so screens never need a second order. Next and previous are resolved in `PlayerConnection`, because a Media3 controller would guess with its own shuffle order.
 - Every queue entry carries a unique key in its request extras, because a song can be queued twice.
+- Queues above `MAX_SHARED_QUEUE` (200) are not published to the system (cars, watches), because Media3 copies all of it on the main thread at every change. `PlaybackService` does this by taking `COMMAND_GET_TIMELINE` from the notification controller.
 - Other apps may control playback through the session but cannot add files.
 
 ## Library

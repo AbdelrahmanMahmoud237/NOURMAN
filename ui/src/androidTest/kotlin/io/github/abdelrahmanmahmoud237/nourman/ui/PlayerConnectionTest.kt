@@ -2,9 +2,11 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -98,6 +100,38 @@ class PlayerConnectionTest {
                 player.release()
                 scope.cancel()
             }
+        }
+    }
+
+    /** How many queue entries Android holds for this app, or null if it does not say. */
+    private fun sharedQueue(): Int? {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val dump = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("dumpsys media_session"))
+            .use { it.readBytes().decodeToString() }
+        return dump.substringAfter("package=${context.packageName}\n", "").let { Regex("queueTitle=.*, size=(\\d+)").find(it) }
+            ?.groupValues?.get(1)?.toInt()
+    }
+
+    /** Copying a long queue to the system once froze the screen for a second at every change. */
+    @Test fun onlyShortQueuesAreSharedWithTheSystem() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Main)
+        val player = withContext(Dispatchers.Main) { PlayerConnection(context, scope) }
+        suspend fun send(action: PlayerAction) = withContext(Dispatchers.Main) { player.send(action) }
+        suspend fun shares(what: String, size: Int) {
+            withTimeoutOrNull(10_000) { while (sharedQueue() != size) delay(100) }
+            assertEquals(what, size, sharedQueue())
+        }
+        val many = songs(PlaybackService.MAX_SHARED_QUEUE + 1)
+        try {
+            send(PlayerAction.PlaySongs(many.take(5), 0))
+            shares("short", 5)
+            send(PlayerAction.PlaySongs(many, 0))
+            shares("long", 0)
+            assertEquals(many.size, player.state.value.count)
+            send(PlayerAction.Remove(many.lastIndex))
+            shares("short again", many.size - 1)
+        } finally {
+            withContext(Dispatchers.Main) { player.send(PlayerAction.Clear); delay(200); player.release(); scope.cancel() }
         }
     }
 }
