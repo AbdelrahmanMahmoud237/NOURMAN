@@ -136,7 +136,7 @@ internal class LyricsStore(private val db: LibraryDatabase) {
         val found = hits.entries.chunked(PER_CORE)
             .map { part -> async { part.mapNotNull { (song, text) ->
                 ensureActive() // the next letter makes this search useless
-                query.find(Lrc.parse(text).lines)?.let { song to it }
+                query.find(text)?.let { song to it }
             } } }.awaitAll().flatten()
             .sortedByDescending { it.second.score }.take(LINES)
         val songs = songs(found.map { it.first }).associateBy { it.id }
