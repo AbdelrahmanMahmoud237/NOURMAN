@@ -11,6 +11,7 @@
 - Room 3 with bundled SQLite and FTS5. Tracks have permanent IDs separate from file locations.
 - TagLib for tags. Manual dependency wiring, no DI library.
 - Native libraries are built from pinned, hash-checked source on Linux (GitHub Actions, F-Droid), never downloaded as binaries from third parties.
+- Smart mix by tempo and energy waits for Phase 7, because it needs the tempo and energy that phase measures.
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
@@ -28,9 +29,10 @@
 
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
-- `SheetState` drives the player, queue and lyrics sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
+- `SheetState` drives the player, queue, lyrics and sound sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
-- A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue.
+- A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue. Playlists use the same `Reorder`: the drop waits until the list from the database shows the new order.
+- `adb shell input swipe` waits for each event, so a slow first frame swallows a quick swipe. That is the tool, not the app.
 
 ## Build
 ```
@@ -55,6 +57,17 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Queues above `MAX_SHARED_QUEUE` (200) are not published to the system (cars, watches), because Media3 copies all of it on the main thread at every change. `PlaybackService` does this by taking `COMMAND_GET_TIMELINE` from the notification controller.
 - Other apps may control playback through the session but cannot add files.
 
+## Mixing and sound
+- `MpvPlayer` has two decks (`PlaybackEngine`). For a crossfade the spare one loads the next song silently, and the decks swap roles when it is ready. The gapless successor stays queued until then, so a file that fails falls back to gapless. The spare deck is only created for the first crossfade.
+- Crossfades are equal power and at most a third of the shorter song. No crossfade: same album (unless allowed), parts of one file, repeat one.
+- mpv's `volume` is the cube root of the factor (a test measures it).
+- The equalizer is one `af` graph with named filters. `af-command` changes running filters, so sliders do not interrupt the sound. FFmpeg refuses bands above half the sample rate, so formats below 44.1 kHz are resampled.
+- `Band.response` must stay the same as FFmpeg's formulas. `SoundDeviceTest` compares both.
+- With gapless playback and levelling by song, the last fraction of a second of a song may already have the gain of the next one.
+- `PlayerSettings` (one per process) holds sound, presets and sleep timer. Screens change it, `PlaybackService` passes it to the player.
+- `QueueStore` saves the queue half a second after a change and the position every 10 seconds, at pauses and jumps. It restores song IDs through `PlaybackHost.findItems`.
+- Facts for shuffling and where a long recording was left travel in the request extras of each entry (`EXTRA_FACTS`, `EXTRA_LEFT_AT`).
+
 ## Library
 - `Scanner` compares a `FileSource` with the database: unchanged size and date means the file is not opened. Lost files stay as rows with `missing`, so a returning or moved file (same size and content hash) gets its old ID back. Never merge when more than one file fits.
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
@@ -63,6 +76,9 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `files.art` is 0 (none), 1 (perhaps: Android 13+ only tells when asked) or 2 (certain). Albums prefer a certain cover.
 - Device tests run on a 320x640 px screen in CI: use parts of the width, not pixels.
 - Database version 2 added covers and favorites. Each schema change needs a migration and a test that starts from the exported old schema (`ArtworkTest`).
+- Database version 4 added playlists, their entries and where long recordings were left. Entries are 1024 apart, so moving one writes one row. `Song.entry` is the entry in a playlist; `Song.key` tells rows of a list apart.
+- `Rules` are saved as text (one rule per line, names of enums). Renaming a `Field`, `Test` or `SongSort` loses saved rules and orders.
+- Tests that fill the database from outside must use `BundledSQLiteDriver`. Android's own SQLite on the same file causes I/O errors.
 - `Query` builds all browsing SQL. Every sort column comes from an enum; user text is always bound.
 - WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.
 - `tools/fixtures/library.py` makes a 10,000-song library for performance tests, with `--covers` also pictures.
