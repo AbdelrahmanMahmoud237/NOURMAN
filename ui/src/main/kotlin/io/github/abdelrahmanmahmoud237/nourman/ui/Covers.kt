@@ -37,13 +37,15 @@ import kotlinx.coroutines.withContext
  * a music file for every row of a grid is too slow. [read] returns the original picture.
  */
 class Covers(context: Context, private val read: suspend (art: String) -> ByteArray?) {
-    enum class Size { SMALL, FULL }
+    enum class Size { SMALL, NOTIFICATION, FULL }
 
     private val folder = File(context.cacheDir, "covers")
     private val fullPixels = context.resources.displayMetrics.widthPixels.coerceIn(480, 1200)
-    private val small = cache(context.getSystemService(ActivityManager::class.java).memoryClass * MB / 8)
-    // The covers of the previous, current and next song.
-    private val full = cache(fullPixels * fullPixels * 4 * 3)
+    // About a screen full of albums. The memory class alone says nothing: some phones with 2 GB allow each app 512 MB.
+    private val small = cache((context.getSystemService(ActivityManager::class.java).memoryClass / 8).coerceAtMost(24) * MB)
+    // What Android scales the picture of a media notification down to, as far as that is worth the memory.
+    private val notificationPixels = (320 * context.resources.displayMetrics.density).toInt().coerceIn(320, 720)
+    private val full = cache(fullPixels * fullPixels * 4)
     private val none = ConcurrentHashMap.newKeySet<String>()
     // Few at a time: more would take the processor from scrolling. Rows that scroll away leave the line.
     private val worker = Dispatchers.IO.limitedParallelism(2)
@@ -65,14 +67,17 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
         }
     }
 
+    /** An open player keeps the covers of the previous, current and next song, a closed one only the current one. */
+    fun keepNeighbors(keep: Boolean) = full.resize(fullPixels * fullPixels * 4 * if (keep) 3 else 1)
+
     /** For the notification, which keeps its own copy. */
-    suspend fun bitmap(art: String): Bitmap? = withContext(worker) { decode(art, Size.FULL) }
+    suspend fun bitmap(art: String): Bitmap? = withContext(worker) { decode(art, Size.NOTIFICATION) }
 
     private suspend fun decode(art: String, size: Size): Bitmap? {
         val file = File(folder, art)
         if (size == Size.SMALL) BitmapFactory.decodeFile(file.path)?.let { file.setLastModified(System.currentTimeMillis()); return it }
         val data = read(art)
-        val target = if (size == Size.SMALL) SMALL_PIXELS else fullPixels
+        val target = when (size) { Size.SMALL -> SMALL_PIXELS; Size.NOTIFICATION -> notificationPixels; Size.FULL -> fullPixels }
         val bitmap = data?.let { shrink(it, target) }
         if (bitmap == null) none += art else if (size == Size.SMALL) save(bitmap, file)
         return bitmap
@@ -89,9 +94,10 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
         val decoded = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
         val scale = target.toFloat() / minOf(decoded.width, decoded.height)
         if (scale >= 1) return decoded
+        // The large original goes now. Waiting for the garbage collector lets many of them pile up when songs change quickly.
         return Bitmap.createScaledBitmap(
             decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true,
-        )
+        ).also { if (it !== decoded) decoded.recycle() }
     }
 
     private fun save(bitmap: Bitmap, file: File) = try {

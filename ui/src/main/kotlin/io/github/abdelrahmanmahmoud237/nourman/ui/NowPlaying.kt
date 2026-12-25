@@ -208,14 +208,19 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
         Modifier.fillMaxSize().semantics { contentDescription = label }.rowActions(back, ahead, close)
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { jump(ahead = it.x > size.width / 2) }) },
     ) {
+        val open = !sheet.restsClosed
+        val covers = LocalCovers.current
+        LaunchedEffect(open) { covers.keepNeighbors(open) }
         HorizontalPager(
             pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1,
             key = { connection.itemAt(it)?.key ?: "none $it" },
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
         ) { page ->
             val item = remember(page, state.queueVersion) { connection.itemAt(page) }
+            // Each full cover takes about 4 MB, so a closed player only has the one it would open with.
+            val full = open || page == pager.currentPage
             Cover(
-                item?.art, Covers.Size.FULL,
+                item?.art, if (full) Covers.Size.FULL else Covers.Size.SMALL,
                 if (item?.key == state.current?.key) Modifier.eclipse { progress.fraction } else Modifier,
             )
         }
