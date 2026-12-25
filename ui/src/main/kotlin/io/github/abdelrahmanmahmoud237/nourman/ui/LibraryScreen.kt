@@ -87,7 +87,7 @@ import kotlinx.coroutines.launch
 @Stable
 internal class Desk(
     val model: LibraryViewModel, val connection: PlayerConnection, private val scope: CoroutineScope,
-    val openSound: () -> Unit, val openDesign: (Target) -> Unit, val openLyrics: () -> Unit,
+    val openSound: () -> Unit, val openDesign: (Target) -> Unit, val openLyrics: () -> Unit, val openOrbit: (Int) -> Unit,
 ) {
     fun send(action: LibraryAction) = model.send(action)
 
@@ -145,13 +145,14 @@ internal class Desk(
 
 /** The library. Leaves room at the bottom for the closed player. */
 @Composable
-fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onDesign: (Target) -> Unit, onOpenLyrics: () -> Unit) {
+fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onDesign: (Target) -> Unit, onOpenLyrics: () -> Unit, onOpenOrbit: (Int) -> Unit = {}) {
     val ui by model.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val sound by rememberUpdatedState(onOpenSound)
     val design by rememberUpdatedState(onDesign)
     val lyrics by rememberUpdatedState(onOpenLyrics)
-    val desk = remember(model, connection) { Desk(model, connection, scope, { sound() }, { design(it) }, { lyrics() }) }
+    val orbit by rememberUpdatedState(onOpenOrbit)
+    val desk = remember(model, connection) { Desk(model, connection, scope, { sound() }, { design(it) }, { lyrics() }, { orbit(it) }) }
     val deck = rememberDeckState(ui.bar.indexOf(ui.tab).coerceAtLeast(0), ui.bar)
     val atRoot = ui.trail.isEmpty()
     var wasAtRoot by remember { mutableStateOf(atRoot) }

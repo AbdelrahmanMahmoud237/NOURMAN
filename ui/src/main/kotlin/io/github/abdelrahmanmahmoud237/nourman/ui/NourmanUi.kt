@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +74,8 @@ fun NourmanUi(
     val sound = rememberSheetState()
     val design = rememberSheetState()
     val drawer = rememberSheetState()
+    val orbit = rememberSheetState()
+    var year by rememberSaveable { mutableIntStateOf(0) }
     // What the design sheet changes: the app, or the last of these pages.
     var target by rememberSaveable(stateSaver = Target.Saver) { mutableStateOf(Target()) }
     val listPages by remember(model) { model.state.map { it.pages }.distinctUntilChanged() }.collectAsState(emptyList())
@@ -97,21 +100,22 @@ fun NourmanUi(
     val behind = general ?: return
     val list = listTheme ?: return
     val front = songTheme ?: return
-    SystemBars(if (design.isOpen || sound.isOpen) behind.look else if (player.isOpen) front.look else list.look)
+    SystemBars(if (design.isOpen || sound.isOpen || orbit.isOpen) behind.look else if (player.isOpen) front.look else list.look)
     CompositionLocalProvider(LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress) {
         Themed(behind) {
             Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
                 Box(Modifier.focusRequester(away).focusTarget())
-                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen && !design.restsOpen }) { LibraryScreen(
-                    model, connection, state, sound::open, onDesign = { target = it; design.open() },
-                ) { player.open(); lyrics.open() } }
-                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen }) {
+                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) { LibraryScreen(
+                    model, connection, state, sound::open, { target = it; design.open() }, { player.open(); lyrics.open() }, { year = it; orbit.open() },
+                ) }
+                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
                     Player(
                         model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
                     ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))) } }
                 }
                 Drawer(model, drawer)
+                if (year > 0) Sheet(orbit, R.string.years_in_review) { OrbitScreen(model, connection, year, orbit) }
                 Sheet(sound, R.string.sound_and_sleep) { SoundScreen(settings, sound) }
                 Sheet(design, R.string.customize) { CustomizeScreen(appearance, backup, connection, target, design) }
             }
@@ -122,6 +126,7 @@ fun NourmanUi(
             val editor by words.editor.collectAsStateWithLifecycle()
             SheetBack(lyrics, lyrics.isOpen && editor == null)
             SheetBack(drawer) { model.send(LibraryAction.Back); if (model.state.value.panel != null) drawer.letGo() }
+            SheetBack(orbit)
             SheetBack(sound)
             SheetBack(design)
         }

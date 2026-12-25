@@ -594,6 +594,76 @@
     <string name="mood_spoken">%1$s. Energy %2$d, on average %3$d.</string>
     <string name="calm">Calm</string>
     <string name="lively">Lively</string>
+    <!-- The review of a year -->
+    <!-- The name of the review, with the year. In a year the earth makes one orbit around the sun. -->
+    <string name="orbit">Orbit %1$s</string>
+    <string name="orbit_over">The earth went around the sun once. This is the music you took along.</string>
+    <string name="orbit_so_far">The earth is still on its way around the sun. This is the music you took along so far.</string>
+    <string name="orbit_too_little">There is not enough of this year yet. The review begins with an hour of music and five songs.</string>
+    <string name="years_in_review">Your years</string>
+    <!-- %1$s is a length of time such as 312h. -->
+    <string name="orbit_heard">%1$s of music</string>
+    <string name="orbit_heard_so_far">%1$s of music so far</string>
+    <string name="chapter_opening">Beginning</string>
+    <string name="chapter_time">How much music</string>
+    <string name="chapter_songs">All songs</string>
+    <string name="chapter_top_song">The song of your year</string>
+    <string name="chapter_top_five">Your top songs</string>
+    <string name="chapter_artist">The artist of your year</string>
+    <string name="chapter_months">A song for each month</string>
+    <string name="chapter_sound">The sound of your year</string>
+    <string name="chapter_hours">Your hours</string>
+    <string name="chapter_moon">Your moon</string>
+    <string name="chapter_card">To keep and share</string>
+    <!-- Read aloud. -->
+    <string name="chapter_of">%3$s, part %1$d of %2$d</string>
+    <string name="chapter_before">Previous part</string>
+    <string name="chapter_after">Next part</string>
+    <string name="chapter_pause">Stop the review here</string>
+    <string name="chapter_continue">Let the review go on</string>
+    <string name="chapter_again">Watch again</string>
+    <plurals name="orbit_days"><item quantity="one">That is %1$s day and night without a break.</item><item quantity="other">That is %1$s days and nights without a break.</item></plurals>
+    <!-- Two numbers of days. -->
+    <string name="orbit_on_days">You listened on %1$s of %2$s days.</string>
+    <plurals name="orbit_songs"><item quantity="one">You heard %1$s song</item><item quantity="other">You heard %1$s songs</item></plurals>
+    <plurals name="orbit_new"><item quantity="one">The bright one was new to you.</item><item quantity="other">The %1$s bright ones were new to you.</item></plurals>
+    <string name="orbit_none_new">You knew all of them already.</string>
+    <string name="orbit_stood_out">And one stood out.</string>
+    <!-- Number of plays and days, such as "87 plays" and "41 days". -->
+    <string name="orbit_song_days">%1$s on %2$s, a ray for each day</string>
+    <string name="orbit_no_song">No music</string>
+    <!-- A date, and a length of time. -->
+    <string name="orbit_longest_day">Your longest day was %1$s, with %2$s of music.</string>
+    <plurals name="orbit_row"><item quantity="one">You listened on %1$s day in a row.</item><item quantity="other">You listened on %1$s days in a row.</item></plurals>
+    <!-- %1$s is a part in percent. -->
+    <string name="moon_light">The lit side is what you heard between %2$s and %3$s: %1$s.</string>
+    <string name="moon_grows">It is growing, because you give many songs a turn. The top fifth of them had only %1$s of the plays.</string>
+    <string name="moon_shrinks">It is waning, because you return to your favorites. The top fifth of your songs had %1$s of the plays.</string>
+    <string name="moon_new">New moon</string>
+    <string name="moon_waxing_crescent">Waxing crescent</string>
+    <string name="moon_first_quarter">First quarter</string>
+    <string name="moon_waxing_gibbous">Waxing gibbous</string>
+    <string name="moon_full">Full moon</string>
+    <string name="moon_waning_gibbous">Waning gibbous</string>
+    <string name="moon_last_quarter">Last quarter</string>
+    <string name="moon_waning_crescent">Waning crescent</string>
+    <string name="card_year">Year</string>
+    <string name="card_songs">Songs</string>
+    <string name="card_moon">Moon</string>
+    <!-- Read aloud. %1$s is one of the three names above. -->
+    <string name="card_picture">Picture to share: %1$s</string>
+    <string name="share">Share</string>
+    <!-- One word, below a sign. The full names are below. -->
+    <string name="saved">Saved</string>
+    <string name="playlist">Playlist</string>
+    <string name="playlist_is_made">Made</string>
+    <string name="share_picture">Share this picture</string>
+    <string name="save_picture">Save picture</string>
+    <string name="picture_saved">Picture saved</string>
+    <string name="picture_not_saved">The picture could not be saved.</string>
+    <string name="play_year">Play these songs</string>
+    <string name="make_playlist">Make a playlist</string>
+    <string name="playlist_made">Playlist made</string>
     <string name="in_a_row">Days in a row</string>
     <plurals name="streak_now"><item quantity="one">%1$s day with music so far</item><item quantity="other">%1$s days with music so far</item></plurals>
     <string name="streak_none">A new row begins with the next song.</string>

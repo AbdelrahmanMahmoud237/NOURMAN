@@ -122,7 +122,7 @@ internal class Words(private val context: Context, val locale: Locale) {
     }
 
     /** "20:00" or "8 PM", and shorter where only the hour counts. */
-    fun hour(hour: Int): String = hours.format(LocalTime.of(hour % 24, 0))
+    fun hour(hour: Int): String = hours.format(LocalTime.of(hour % 24, 0)).replace(' ', '\u00a0')
     fun clock(time: LocalTime): String = clock.format(time)
     fun month(day: LocalDate): String = month.format(day)
     fun monthLetter(month: Int): String = java.time.Month.of(month).getDisplayName(TextStyle.NARROW_STANDALONE, locale)

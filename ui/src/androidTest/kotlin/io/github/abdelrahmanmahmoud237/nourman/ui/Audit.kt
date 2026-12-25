@@ -7,12 +7,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
 /** Everything on screen that can be tapped must say what it is and be large enough for a finger. */
-internal fun ComposeTestRule.audit(screen: String) {
+internal fun ComposeTestRule.audit(screen: String, density: Density = this.density) {
     waitForIdle()
     // 48 dp is the rule. On the narrowest phones a row of many buttons may go down to 44, which is what WCAG asks for.
     val least = with(density) { 44.dp.toPx() } - 1

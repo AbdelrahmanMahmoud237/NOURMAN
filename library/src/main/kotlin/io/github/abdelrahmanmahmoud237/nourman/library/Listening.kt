@@ -49,6 +49,9 @@ data class HeardHour(val weekday: Int, val hour: Int, val heardMs: Long)
 data class HeardSong(@Embedded val song: Song, val heardMs: Long, val times: Int, val here: Boolean)
 data class HeardGroup(val group: Group, val heardMs: Long, val times: Int, val here: Boolean)
 
+/** A song as one point of a [Span]: the day it was first heard in it, how often it was played, and whether it was heard for the first time. */
+data class HeardDot(val song: Long, val day: Long, val times: Int, val new: Boolean)
+
 /** How the songs were, weighted by how long they were heard. [heardMs] is the time of those that were analyzed. */
 data class Mood(val energy: Int, val tempo: Int?, val heardMs: Long)
 
@@ -152,6 +155,15 @@ internal interface ListeningDao {
     suspend fun newArtists(first: Long, end: Long): Int
 
     @Sql(
+        "SELECT l.trackId AS song, MIN($DAY) AS day, SUM(l.counted) AS times, (h.day >= :first AND h.times > 0 AND t.plays <= h.times) AS new FROM listens l " +
+            "JOIN $FIRST_HEARD h ON h.trackId = l.trackId JOIN tracks t ON t.id = l.trackId WHERE $INSIDE GROUP BY l.trackId ORDER BY MIN(l.startedAt), l.trackId",
+    )
+    suspend fun dots(first: Long, end: Long): List<HeardDot>
+
+    @Sql("SELECT $DAY AS day, SUM(l.heardMs) AS heardMs, SUM(l.counted) AS plays FROM listens l WHERE l.trackId = :song AND $INSIDE GROUP BY 1 ORDER BY 1")
+    suspend fun daysOf(song: Long, first: Long, end: Long): List<HeardDay>
+
+    @Sql(
         "SELECT * FROM (SELECT SUM(l.heardMs * y.energy) / SUM(l.heardMs) AS energy, SUM(l.heardMs * y.tempo) / SUM(CASE WHEN y.tempo IS NOT NULL THEN l.heardMs END) AS tempo, " +
             "SUM(l.heardMs) AS heardMs FROM listens l JOIN analysis y ON y.trackId = l.trackId WHERE y.energy IS NOT NULL AND $INSIDE) WHERE heardMs > 0",
     )
@@ -216,6 +228,10 @@ class Listening internal constructor(private val db: LibraryDatabase, private va
     suspend fun hours(span: Span): List<HeardHour> = dao.hours(span.first, span.end)
     /** How many songs were heard for the first time, and how many artists. */
     suspend fun discovered(span: Span): Pair<Int, Int> = dao.newSongs(span.first, span.end) to dao.newArtists(span.first, span.end)
+    /** Every song that was heard, in the order of the first time. */
+    suspend fun dots(span: Span): List<HeardDot> = dao.dots(span.first, span.end)
+    /** The days on which this song was heard. */
+    suspend fun daysOf(song: Long, span: Span): List<HeardDay> = dao.daysOf(song, span.first, span.end)
     /** Null if none of the songs was analyzed. */
     suspend fun mood(span: Span): Mood? = dao.mood(span.first, span.end)
     /** The average energy of all songs here. */

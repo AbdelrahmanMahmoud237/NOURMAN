@@ -136,6 +136,13 @@ class ListeningTest {
         hear(2, "2026-03-10T11:00", 3)
         hear(3, "2026-03-11T10:00", 3)
         assertEquals("only song 3, and Bo with it", 1 to 1, listening.discovered(march))
+        assertEquals(
+            "in the order of the first time", listOf(day("2026-03-10") to false, day("2026-03-10") to false, day("2026-03-11") to true),
+            listening.dots(march).map { it.day to it.new },
+        )
+        val top = listening.songs(march, 1).single()
+        assertEquals(top.heardMs, listening.daysOf(top.song.id, march).sumOf { it.heardMs })
+        assertEquals(top.times, listening.dots(march).single { it.song == top.song.id }.times)
         assertEquals(1 to 0, listening.discovered(Span(day("2026-02-01"), day("2026-03-01"))))
     }
 
@@ -248,7 +255,7 @@ class ListeningTest {
             val ms = measure("$name, totals") { listening.totals(span) } + measure("$name, days") { listening.days(span) } +
                 measure("$name, hours") { listening.hours(span) } + measure("$name, new") { listening.discovered(span) } + measure("$name, songs") { listening.songs(span, 50) } +
                 measure("$name, artists") { listening.groups(GroupKind.ARTIST, span, 12) } + measure("$name, albums") { listening.groups(GroupKind.ALBUM, span, 12) } +
-                measure("$name, genres") { listening.groups(GroupKind.GENRE, span, 6) } + measure("$name, mood") { listening.mood(span) }
+                measure("$name, genres") { listening.groups(GroupKind.GENRE, span, 6) } + measure("$name, mood") { listening.mood(span) } + measure("$name, dots") { listening.dots(span) }
             Log.i("nourman-perf", "$name, together: $ms ms")
             assertTrue("$name took $ms ms", ms < 6000)
         }

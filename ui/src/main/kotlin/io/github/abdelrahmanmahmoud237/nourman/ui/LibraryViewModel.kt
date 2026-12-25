@@ -195,6 +195,8 @@ sealed interface LibraryAction {
     data class StartDraft(val draft: Draft) : LibraryAction
     data class ChangeDraft(val draft: Draft) : LibraryAction
     data object SaveDraft : LibraryAction
+    /** Makes a playlist of these songs at once. */
+    data class MakePlaylist(val name: String, val songs: List<Long>) : LibraryAction
     data class ShowOptions(val playlist: Playlist) : LibraryAction
     data class RenamePlaylist(val id: Long, val name: String) : LibraryAction
     data class MovePlaylist(val id: Long, val folder: Long?) : LibraryAction
@@ -459,6 +461,7 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             }
             is LibraryAction.ChangeDraft -> mutableState.update { it.copy(draft = action.draft) }
             LibraryAction.SaveDraft -> state.value.draft?.let(::save)
+            is LibraryAction.MakePlaylist -> save(Draft(PlaylistKind.SONGS, name = action.name, songs = action.songs))
             is LibraryAction.ShowOptions -> mutableState.update { it.copy(options = action.playlist, panel = Panel.OPTIONS) }
             is LibraryAction.RenamePlaylist -> launch { library.renamePlaylist(action.id, action.name.trim().ifEmpty { return@launch }) }
             is LibraryAction.MovePlaylist -> launch { library.movePlaylist(action.id, action.folder) }

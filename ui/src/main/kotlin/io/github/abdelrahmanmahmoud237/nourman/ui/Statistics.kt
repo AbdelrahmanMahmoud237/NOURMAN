@@ -12,14 +12,16 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Mood
 import io.github.abdelrahmanmahmoud237.nourman.library.Span
 import io.github.abdelrahmanmahmoud237.nourman.library.Streak
 import io.github.abdelrahmanmahmoud237.nourman.library.Totals
+import java.time.DayOfWeek
+import java.time.LocalDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import java.time.LocalDate
 
 /** How long was listened in a period, day by day. [before] is the time of the one before, or null if there was no history yet. */
 internal class Overview(val totals: Totals, val before: Long?, val days: List<HeardDay>) {
@@ -76,6 +78,35 @@ internal class Statistics(private val listening: Listening) {
             )
         }
     }.onEach { reports.put(period, it) }
+
+    private val orbits = LruCache<Pair<Int, LocalDate>, Orbit>(3)
+    fun knownOrbit(year: Int, today: LocalDate): Orbit? = orbits[year to today]
+
+    /** Counts the review of [year]. */
+    suspend fun orbit(year: Int, today: LocalDate): Orbit {
+        val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+        orbits[year to today]?.let { if (it.overview.totals == listening.totals(period.span)) return it }
+        val since = LocalDate.ofEpochDay(listening.firstDay.first() ?: today.toEpochDay())
+        return coroutineScope {
+            val overview = async { overview(period, since, today).first() }
+            val report = async { report(period, today).first() }
+            val dots = async { listening.dots(period.span) }
+            val months = async { List(12) { period.first.plusMonths(it.toLong()).let { month -> listening.songs(Span(month.toEpochDay(), month.plusMonths(1).toEpochDay()), 1).firstOrNull() } } }
+            val ofSong = report.await().songs.firstOrNull()?.let { listening.daysOf(it.song.id, period.span) }.orEmpty()
+            Orbit(period, today, overview.await(), report.await(), dots.await(), months.await(), ofSong)
+        }.also { orbits.put(year to today, it) }
+    }
+
+    /** The years with enough music for a review, the latest first. */
+    fun years(since: LocalDate, today: LocalDate): Flow<List<Pair<Int, Overview>>> = listening.changes.conflate().map {
+        (today.year downTo since.year).mapNotNull { year ->
+            val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+            val totals = listening.totals(period.span)
+            if (Orbit.enough(totals)) year to Overview(totals, null, listening.days(period.span)) else null
+        }
+    }.onEach { knownYears = it }
+    var knownYears: List<Pair<Int, Overview>>? = null
+        private set
 
     companion object { const val TOP = 50 }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import android.graphics.Paint
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -54,9 +55,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
@@ -99,11 +105,15 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -134,6 +144,7 @@ internal fun ListeningPage(desk: Desk, ui: LibraryUi, player: PlayerState, visib
     var chosen by remember(stretch) { mutableStateOf<Int?>(null) }
     LaunchedEffect(period) { chosen = null }
     val report = rememberLive(visible, settled to today, stats.knownReport(settled)) { stats.report(settled, today) }
+    val years = rememberLive(visible, first to today, stats.knownYears) { stats.years(LocalDate.ofEpochDay(first), today) }.orEmpty()
     val actions = rememberSongActions(desk::act)
     var songsShown by remember { mutableIntStateOf(5) }
 
@@ -219,6 +230,10 @@ internal fun ListeningPage(desk: Desk, ui: LibraryUi, player: PlayerState, visib
                 }
             }
             report.mood?.let { mood -> report.usualEnergy?.let { usual -> item("mood") { MoodLine(mood, usual) } } }
+        }
+        if (years.isNotEmpty()) {
+            item("years") { Heading(R.string.years_in_review) }
+            items(years, { "year ${it.first}" }, { "year" }) { (year, overview) -> OrbitRow(year, overview, today, words) { desk.openOrbit(year) } }
         }
         if (report.streak.longest > 1) item("streak") { StreakLine(report.streak, words) }
         item("history") {
@@ -358,14 +373,8 @@ private fun Picture(spot: Spot, words: Words, periods: Periods, visible: Boolean
         )
         Stretch.YEAR -> {
             val grown = rememberGrowth(ready)
-            val starts = remember(period, words) { List(12) { (period.first.plusMonths(it.toLong()).plusDays(14).dayOfYear - 1f) / period.days to words.monthLetter(it + 1) } }
-            val spoken = remember(marks) {
-                List(12) { month ->
-                    val first = period.first.plusMonths(month.toLong())
-                    val sum = (0 until first.lengthOfMonth()).sumOf { spot.times[first.dayOfYear - 1 + it] }
-                    String.format(words.locale, said, words.month(first), words.duration(sum, true))
-                }
-            }
+            val starts = remember(period, words) { monthMarks(period, words) }
+            val spoken = remember(marks) { monthSums(period, spot.times, words, said) }
             val most = spot.times.maxOf { it }
             Corona(spot.times, starts, if (most > 0) words.duration(most) else "", spot.chosen, grown, Modifier.fillMaxWidth().padding(horizontal = 12.dp), spoken, onChoose) {
                 Amount(spot, words, Modifier.fillMaxWidth(RIM * 0.74f).padding(top = 24.dp), middle = true, size = 64.sp)
@@ -373,6 +382,15 @@ private fun Picture(spot: Spot, words: Words, periods: Periods, visible: Boolean
         }
         Stretch.ALWAYS -> Columns(marks, words, spot.chosen, rememberEntrance(ready), 2, onChoose, Modifier.fillMaxWidth().padding(horizontal = 20.dp))
     }
+}
+
+/** Where the names of the months stand on the circle of a year. */
+internal fun monthMarks(period: Period, words: Words) = List(12) { (period.first.plusMonths(it.toLong()).plusDays(14).dayOfYear - 1f) / period.days to words.monthLetter(it + 1) }
+
+/** The same circle in words, month by month. [said] puts a name and a value together. */
+internal fun monthSums(period: Period, times: List<Long>, words: Words, said: String) = List(12) { month ->
+    val first = period.first.plusMonths(month.toLong())
+    String.format(words.locale, said, words.month(first), words.duration((0 until first.lengthOfMonth()).sumOf { times[first.dayOfYear - 1 + it] }, true))
 }
 
 /** Goes from 0 to 1 once, as soon as it is [ready]. */
@@ -426,7 +444,7 @@ private fun Hours(report: Report, words: Words, visible: Boolean) = Column(Modif
 
 /** A row whose lower line is lit as far as its [share]. */
 @Composable
-internal fun Share(share: Float, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+internal fun Share(share: Float, modifier: Modifier = Modifier, high: Dp = Nour.row, content: @Composable RowScope.() -> Unit) {
     val colors = Nour.colors
     val lit by animateFloatAsState(share.coerceIn(0f, 1f), Nour.settle(500), label = "share")
     Row(
@@ -437,7 +455,7 @@ internal fun Share(share: Float, modifier: Modifier = Modifier, content: @Compos
             drawRect(colors.line, Offset(from, size.height - high / 2), Size(room, high / 2))
             val long = (room * lit).coerceAtLeast(high)
             drawRect(colors.text, Offset(if (layoutDirection == LayoutDirection.Ltr) from else size.width - from - long, size.height - high), Size(long, high))
-        }.heightIn(min = Nour.row).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content,
+        }.heightIn(min = high).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content,
     )
 }
 
@@ -467,10 +485,15 @@ private fun HeardGroup.exhibit(desk: Desk, ui: LibraryUi, kind: GroupKind, words
     phase = if (most > 0) phaseOf((heardMs.toFloat() / most).coerceAtLeast(0.12f)) else null,
 ) { if (here) desk.send(LibraryAction.OpenGroup(kind, group)) }
 
-/** Whether the songs were livelier than those of the library are. */
 @Composable
 private fun MoodLine(mood: Mood, usual: Int) = Column(Modifier.fillMaxWidth()) {
     Heading(R.string.mood)
+    MoodScale(mood, usual)
+}
+
+/** Whether the songs were livelier than those of the library are. */
+@Composable
+internal fun MoodScale(mood: Mood, usual: Int) {
     val change = mood.energy - usual
     val text = stringResource(if (change > 4) R.string.mood_livelier else if (change < -4) R.string.mood_calmer else R.string.mood_usual)
     val spoken = stringResource(R.string.mood_spoken, text, mood.energy, usual)
@@ -517,6 +540,40 @@ private fun NothingHeard(entrance: Entrance) = Column(Modifier.fillMaxWidth().pa
         Text(stringResource(R.string.nothing_heard_yet), style = Nour.type.large, lines = 2)
         Help(stringResource(R.string.nothing_heard_yet_help))
     }
+}
+
+/** A year whose review can be watched. */
+@Composable
+internal fun OrbitRow(year: Int, overview: Overview, today: LocalDate, words: Words, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+    val time = words.duration(overview.totals.heardMs)
+    EntryRow(
+        stringResource(R.string.orbit, words.year(period.first)), stringResource(if (period.isOver(today)) R.string.orbit_heard else R.string.orbit_heard_so_far, time), modifier,
+        picture = { Halo(remember(overview, year) { overview.times(period) }, Modifier.size(44.dp)) }, end = { Icon(Icons.Forward, Nour.colors.muted, 18.dp) }, onClick = onClick,
+    )
+}
+
+/** A year in the size of an icon: how much was heard in each of its weeks, around a dark disc. */
+@Composable
+internal fun Halo(days: List<Long>, modifier: Modifier = Modifier) {
+    val colors = Nour.colors
+    Spacer(modifier.drawWithCache {
+        val weeks = days.chunked(7) { it.sum() }
+        val most = weeks.max().coerceAtLeast(1)
+        val middle = Offset(size.width / 2, size.height / 2)
+        val from = size.minDimension * 0.29f
+        val room = size.minDimension / 2 - from
+        val lines = FloatArray(4 * weeks.size) { i ->
+            val angle = ((i / 4 + 0.5f) / weeks.size * 2 * PI).toFloat()
+            val far = if (i % 4 < 2) from else from + room * weeks[i / 4] / most
+            if (i % 2 == 0) middle.x + sin(angle) * far else middle.y - cos(angle) * far
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.2.dp.toPx(); color = colors.text.toArgb() }
+        onDrawBehind {
+            drawCircle(colors.line, from - 1.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+            drawIntoCanvas { it.nativeCanvas.drawLines(lines, paint) }
+        }
+    })
 }
 
 /** Whether listening is remembered, and the way to forget it. */

@@ -78,6 +78,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -97,15 +98,16 @@ internal fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifi
     val measurer = rememberTextMeasurer(24)
     val zero = text.firstOrNull(Char::isDigit)?.let { it - it.digitToInt() } ?: '0'
     val digits = remember(style, zero, measurer) { List(10) { measurer.measure("${zero + it}", style, maxLines = 1) } }
-    // Numbers read from left to right, also between words that do not.
+    // Numbers read from left to right, also between words that do not. The whole runs as its own words do, whatever the page does.
     val runs = remember(text) { Regex("\\d+|\\D+").findAll(text).map { it.value }.toList() }
-    Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) }) {
+    val mirrored = remember(text) { text.any { Character.getDirectionality(it).let { way -> way == Character.DIRECTIONALITY_RIGHT_TO_LEFT || way == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } } }
+    CompositionLocalProvider(LocalLayoutDirection provides if (mirrored) LayoutDirection.Rtl else LayoutDirection.Ltr) { Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) }) {
         for ((i, run) in runs.withIndex()) key(i) {
             if (run[0].isDigit()) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row { for (place in run.indices) key(run.length - place) { Digit(run[place].digitToInt(), digits, color) } }
             } else Text(run, style = style, color = color)
         }
-    }
+    } }
 }
 
 @Composable
@@ -351,8 +353,9 @@ internal fun Corona(
                 center - Offset(rim, rim), Size(2 * rim, 2 * rim), style = Stroke(1.5.dp.toPx()),
             )
             for ((place, label) in labels) {
-                val far = rim - 11.dp.toPx()
                 val at = angle(place)
+                // Wide names need more room at the sides than above and below.
+                val far = rim - 4.dp.toPx() - (abs(sin(at)) * label.size.width + abs(cos(at)) * label.size.height) / 2
                 drawText(label, colors.muted, Offset(center.x + sin(at) * far - label.size.width / 2, center.y - cos(at) * far - label.size.height / 2))
             }
             if (scale.isNotEmpty()) {
