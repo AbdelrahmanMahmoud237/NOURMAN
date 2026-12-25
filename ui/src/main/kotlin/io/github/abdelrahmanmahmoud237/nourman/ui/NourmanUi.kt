@@ -22,11 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
@@ -45,13 +47,15 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
     val lyrics = rememberSheetState()
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
     // The keyboard of the search must not cover the player.
-    val keyboard = LocalFocusManager.current
-    LaunchedEffect(player.isOpen) { if (player.isOpen) keyboard.clearFocus() }
+    // The focus moves away instead of being cleared, because old Android versions give a cleared focus back to the field.
+    val away = remember { FocusRequester() }
+    LaunchedEffect(player.isOpen) { if (player.isOpen) away.requestFocus() }
     // Each notification tap raises the number.
     LaunchedEffect(openPlayer) { if (openPlayer > 0) player.open() }
     CompositionLocalProvider(LocalCovers provides covers) {
         NourTheme {
             Box(Modifier.fillMaxSize()) {
+                Box(Modifier.focusRequester(away).focusTarget())
                 Box(Modifier.shownWhile { !player.restsOpen }) { LibraryScreen(model, connection, state) { player.open(); lyrics.open() } }
                 if (state.count > 0 || player.isOpen) Player(model, words, connection, state, progress, player, queue, lyrics)
             }

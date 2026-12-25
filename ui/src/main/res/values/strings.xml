@@ -163,8 +163,9 @@
     <string name="set_time">Tap when this is sung</string>
     <string name="all_timed">Every line has had its turn</string>
     <string name="back_3_seconds">Back 3 seconds</string>
-    <string name="earlier">−%1$s s</string>
-    <string name="later">+%1$s s</string>
+    <!-- The mark at the start keeps the sign in front of the number in right-to-left layouts. -->
+    <string name="earlier">\u200E−%1$s s</string>
+    <string name="later">\u200E+%1$s s</string>
     <string name="clear_time">Clear time</string>
     <string name="clear_times">Clear all times</string>
     <string name="all_earlier">All −0.1 s</string>
