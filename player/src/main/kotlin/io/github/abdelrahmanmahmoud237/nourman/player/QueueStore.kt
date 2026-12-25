@@ -17,8 +17,8 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -34,7 +34,6 @@ internal class QueueStore(
 ) : Player.Listener {
     class Saved(val items: List<MediaItem>, val order: IntArray?, val index: Int, val positionMs: Long, val repeat: RepeatMode)
 
-    private val writer = Executors.newSingleThreadExecutor()
     private val placeFile = File(file.path + ".place")
     private var changes: Job? = null
     private var ticks: Job? = null
@@ -44,7 +43,7 @@ internal class QueueStore(
     /** The queue from the last time, or null. Songs that are gone are left out. */
     val saved: Deferred<Saved?> = scope.async {
         try {
-            withContext(Dispatchers.IO) { read(file, placeFile) }?.let { raw ->
+            withContext(files) { read(file, placeFile) }?.let { raw ->
                 // A controller sends only the request. The player itself needs the address in the item.
                 complete(raw, find(raw.mediaIds).map { it?.buildUpon()?.setUri(it.requestMetadata.mediaUri)?.build() })
             }
@@ -100,7 +99,6 @@ internal class QueueStore(
     fun close() {
         player.removeListener(this)
         if (changes != null) { changes?.cancel(); saveQueue() } else if (saved.isCompleted) savePlace()
-        writer.shutdown()
     }
 
     /** What the files say, before anybody looked for the songs. */
@@ -108,6 +106,9 @@ internal class QueueStore(
 
     companion object {
         private const val VERSION = 1
+        /** One for the whole process, so that a new player only reads after the last one has written. */
+        private val writer = Executors.newSingleThreadExecutor()
+        private val files = writer.asCoroutineDispatcher()
         private const val TICK_MS = 10_000L
 
         private fun write(file: File, content: (DataOutputStream) -> Unit) {
