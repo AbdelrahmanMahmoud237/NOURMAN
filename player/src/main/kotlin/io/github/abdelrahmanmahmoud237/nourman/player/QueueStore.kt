@@ -3,9 +3,11 @@ package io.github.abdelrahmanmahmoud237.nourman.player
 
 import android.util.AtomicFile
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -26,6 +28,7 @@ import kotlinx.coroutines.withContext
  * Writes down the queue and where it was, and brings both back when the player starts again. The queue goes into [file]
  * when it changes. The place goes into a small file next to it, because it changes all the time.
  */
+@OptIn(UnstableApi::class)
 internal class QueueStore(
     private val file: File, private val player: MpvPlayer, private val scope: CoroutineScope, private val find: suspend (List<String>) -> List<MediaItem?>,
 ) : Player.Listener {

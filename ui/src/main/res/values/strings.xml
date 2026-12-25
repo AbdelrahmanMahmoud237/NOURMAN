@@ -365,7 +365,7 @@
     <string name="leveling">Even loudness (ReplayGain)</string>
     <string name="leveling_song">Song by song</string>
     <string name="leveling_album">Whole albums</string>
-    <string name="leveling_help">Uses the loudness written into your files. It has no effect on files without it, except for the setting below.</string>
+    <string name="leveling_help">Uses the loudness that many programs write into music files.</string>
     <string name="leveling_gain">Louder or quieter with it</string>
     <string name="untagged_gain">Files without loudness</string>
     <string name="speed">Speed</string>
