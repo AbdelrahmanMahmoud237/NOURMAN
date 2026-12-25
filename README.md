@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 to 3 are built. There is no usable release yet.**
+**Status: in development. Phases 1 to 4 are built. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -18,7 +18,7 @@ A fully offline music player for Android: local files only, no network permissio
 | 1 | Skeleton, playback engine, format tests | Built |
 | 2 | Scanner, database, library browsing | Built |
 | 3 | Now Playing, queue, gestures, design system | Built |
-| 4 | Lyrics and search | Not started |
+| 4 | Lyrics and search | Built |
 | 5 | Playlists, folders, mixing, EQ | Not started |
 | 6 | Customization engine | Not started |
 | 7 | Vibe analysis | Not started |
@@ -52,7 +52,7 @@ A fully offline music player for Android: local files only, no network permissio
 - Browse by song, album, artist, album artist, genre, folder, year, recently added and most played. Each list remembers up to three levels of sorting.
 - Covers come from inside the files, or from `cover`, `folder`, `front` or `album` pictures (JPG, PNG, WebP) next to them. From Android 13 on, apps cannot see pictures next to music. There the app asks Android for the cover instead. In folders you add yourself it sees them on every version.
 - Mark songs as favorites. The mark stays with the song when its file moves.
-- Your files are only read, never changed.
+- Your music files are only read, never changed.
 
 ## Player
 While a song plays, a shadow crosses its cover like an eclipse and shows how much has passed.
@@ -63,7 +63,9 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 |---|---|---|
 | Swipe the cover or the closed player sideways | Previous or next song | Buttons |
 | Drag the closed player up, the open one down | Open and close the player | Tap it, or the arrow |
-| Pull up the strip below the controls | Open the queue | Tap it, or the queue button |
+| Pull up the strip below the controls | Open the lyrics, or the queue when the song has none | Tap it, or the buttons at the top |
+| Drag the lyrics down by their top bar | Close the lyrics | The arrow |
+| Tap a line of lyrics | Play from there | Screen reader action |
 | Double-tap the left or right half of the cover | 10 seconds back or forward | Time line, screen reader actions |
 | Swipe a song in the library | Play next, or add to the queue | Hold it to select, then the buttons |
 | Hold a song | Select several | Screen reader action |
@@ -74,6 +76,17 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
 Cars and watches that show the queue get it up to 200 songs. With longer queues they still show the current song and its buttons.
+
+## Lyrics
+- Shown from inside the song file (ID3, Vorbis comments, MP4, APE tags, with times where the file has them) or from an `.lrc` or `.txt` file of the same name next to it. From Android 13 on, apps only see such files in folders you add yourself.
+- Plain, timed by line, or timed by word. Lines glide to their place, and words fill with color as they are sung, in the direction they are read.
+- Import single files or whole folders. A file goes to a song by itself only when at least two things agree, such as title and artist. The others wait under More, Import lyrics, for your decision.
+- The editor changes text, sets times by tapping along line by line or word by word, moves one or all times, and has undo and redo. Your version stays in the app. Export it as `.lrc` wherever you like.
+- Choose font (also your own TTF or OTF), size, weight, spacing, alignment, colors, highlight, movement and background, for all songs or for one.
+- For wireless headphones that play late, all lyrics can be shown later.
+
+## Search
+One field searches titles, artists, albums and every line of lyrics. A line you tap plays its song from there. Accents, Arabic vowel marks, different forms of the same Arabic letter and an attached article make no difference. Languages written without spaces, such as Chinese, Japanese and Thai, are searched by any part of the text.
 
 ## Build
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).

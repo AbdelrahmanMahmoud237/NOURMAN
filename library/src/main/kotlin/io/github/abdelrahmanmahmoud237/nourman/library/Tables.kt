@@ -4,6 +4,8 @@ package io.github.abdelrahmanmahmoud237.nourman.library
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
+import androidx.room3.Fts5
+import androidx.room3.FtsOptions
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
@@ -35,6 +37,8 @@ internal data class FileRow(
     /** A picture next to the file, such as `cover.jpg`, and when it was changed. */
     val cover: String? = null,
     @ColumnInfo(defaultValue = "0") val coverModified: Long = 0,
+    /** Identifies the lyrics file that was read for this one, such as `song.lrc` next to `song.mp3`. */
+    val lyrics: String? = null,
 )
 
 internal const val NO_ART = 0
@@ -104,3 +108,43 @@ internal data class TrackArtist(val trackId: Long, val artistId: Long)
     foreignKeys = [ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE)],
 )
 internal data class TrackGenre(val trackId: Long, val genreId: Long)
+
+/** Lyrics of a song. Each source has a row of its own, so that the user's lyrics never overwrite those of the file. */
+@Entity(
+    "lyrics", primaryKeys = ["trackId", "source"],
+    foreignKeys = [ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE)],
+)
+internal data class LyricsRow(
+    val trackId: Long,
+    /** The order of [LyricsSource]. */
+    val source: Int,
+    /** An LRC file, or plain text. Empty if the user wants no lyrics here. */
+    val text: String,
+    /** The order of `Sync`. */
+    val sync: Int,
+)
+
+/** What a song changes about the look of its lyrics. */
+@Entity("lyrics_looks", foreignKeys = [ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE)])
+internal data class LookRow(@PrimaryKey val trackId: Long, val changes: String)
+
+/** An imported file that waits for the user to say which song it belongs to. */
+@Entity("lyrics_imports", indices = [Index("folder", "name", unique = true)])
+internal data class ImportRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val folder: String,
+    val text: String,
+    /** Ids of songs that may fit, the best first, with commas between them. */
+    val songs: String,
+)
+
+/** The search index. Its rows have the id of their song and hold what [SearchText.index] makes of the texts. */
+@Entity("song_search")
+@Fts5(tokenizer = FtsOptions.TOKENIZER_UNICODE61, tokenizerArgs = ["remove_diacritics", "0", "categories", "'L* N* Co M*'"], prefix = [1, 2, 3])
+internal data class SongText(@PrimaryKey @ColumnInfo("rowid") val id: Long, val title: String, val artist: String, val album: String)
+
+/** Apart from [SongText], because lyrics rarely change when tags do. */
+@Entity("lyrics_search")
+@Fts5(tokenizer = FtsOptions.TOKENIZER_UNICODE61, tokenizerArgs = ["remove_diacritics", "0", "categories", "'L* N* Co M*'"], prefix = [1, 2, 3])
+internal data class LyricsText(@PrimaryKey @ColumnInfo("rowid") val id: Long, val text: String)

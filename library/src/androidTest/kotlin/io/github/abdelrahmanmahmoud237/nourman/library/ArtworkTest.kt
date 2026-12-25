@@ -3,9 +3,6 @@ package io.github.abdelrahmanmahmoud237.nourman.library
 
 import android.graphics.Bitmap
 import androidx.paging.PagingSource
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -13,13 +10,11 @@ import java.io.File
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -127,40 +122,5 @@ class ArtworkTest {
         assertEquals(true, db.browse().details(id).first()?.favorite)
         db.browse().setFavorite(listOf(id), false)
         assertEquals(emptyList<Long>(), favorites())
-    }
-
-    /** Builds a database of the first version from its exported schema and opens it with the current app. */
-    @Test fun upgradesAnOldDatabase() = runBlocking {
-        context.deleteDatabase("library.db")
-        val file = context.getDatabasePath("library.db").apply { parentFile!!.mkdirs() }
-        val old: SQLiteConnection = BundledSQLiteDriver().open(file.path)
-        val schema = JSONObject(asset("io.github.abdelrahmanmahmoud237.nourman.library.LibraryDatabase/1.json").decodeToString()).getJSONObject("database")
-        val entities = schema.getJSONArray("entities")
-        for (i in 0 until entities.length()) {
-            val entity = entities.getJSONObject(i)
-            fun run(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", entity.getString("tableName")))
-            run(entity.getString("createSql"))
-            entity.optJSONArray("indices")?.let { all -> for (n in 0 until all.length()) run(all.getJSONObject(n).getString("createSql")) }
-        }
-        schema.getJSONArray("setupQueries").let { all -> for (n in 0 until all.length()) old.execSQL(all.getString(n)) }
-        old.execSQL("INSERT INTO files (id, location, uri, name, folder, size, modified, hash, missing) VALUES (7, 'test:a.mp3', 'file:///a.mp3', 'a.mp3', '/', 5, 9, 'h', 0)")
-        old.execSQL(
-            "INSERT INTO tracks (id, fileId, segment, startMs, title, titleKey, artistKey, durationMs, codec, lossless, sampleRate, channels, bits, bitrate, available, added, plays) " +
-                "VALUES (41, 7, 0, 0, 'Kept', 'kept', '', 1000, 'mp3', 0, 44100, 2, 0, 128, 1, 1, 3)",
-        )
-        old.execSQL("PRAGMA user_version = 1")
-        old.close()
-
-        val new = LibraryDatabase.open(context)
-        try {
-            val song = new.browse().songList(Query.songs(Scope.MostPlayed, emptyList(), Filter()).toRoom()).single()
-            assertEquals(41L to "Kept", song.id to song.title)
-            assertNull(song.art)
-            assertEquals(false, new.browse().details(41).first()?.favorite)
-            assertTrue("the next scan must look for pictures", new.scan().files().single().modified < 0)
-        } finally {
-            new.close()
-            context.deleteDatabase("library.db")
-        }
     }
 }

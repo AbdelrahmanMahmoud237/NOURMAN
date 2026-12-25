@@ -4,6 +4,9 @@ package io.github.abdelrahmanmahmoud237.nourman.library
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import io.github.abdelrahmanmahmoud237.nourman.library.LyricsStore.Companion.isBinary
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.TextFile
 import io.github.abdelrahmanmahmoud237.nourman.player.MediaProbe
 import java.io.FileInputStream
 import java.io.IOException
@@ -24,38 +27,44 @@ data class ScanResult(val added: Int = 0, val changed: Int = 0, val moved: Int =
 /** Brings the database in line with the files on the device. Only new and changed files are opened. */
 internal class Scanner(private val db: LibraryDatabase, private val source: FileSource) {
     private val dao = db.scan()
+    private val lyrics = db.lyrics()
 
     private class Cue(val stamp: String, val sheet: CueSheet, val file: CueSheet.File)
-    private class Job(val file: FoundFile, val known: FileRow?, val cue: Cue?, val cover: FoundFile?)
-    private class Reading(val job: Job, val hash: String, val tags: FileTags?, val problem: Problem?)
+    private class Job(val file: FoundFile, val known: FileRow?, val cue: Cue?, val cover: FoundFile?, val lyrics: FoundFile?)
+    private class Reading(val job: Job, val hash: String, val tags: FileTags?, val problem: Problem?, val lyrics: String? = null)
 
     /** Safe to cancel: finished batches stay, and the next scan continues from there. */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun scan(progress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
         val listed = source.list()
         val covers = findCovers(listed)
-        val cues = readCues(listed.filter { AudioFormats.coverRank(it.name) == null })
+        val texts = findLyrics(listed)
+        val cues = readCues(listed)
         val known = dao.files().associateBy { it.location }
         val firstScan = known.isEmpty()
         val jobs = ArrayList<Job>()
         val back = ArrayList<FileRow>()
+        val reworded = ArrayList<Pair<FileRow, FoundFile?>>()
         for (file in listed) {
             if (!AudioFormats.isAudio(file.name)) continue
             val cover = covers[file.folder]
+            val lyrics = texts[key(file)]
             val row = known[file.location]
             val cue = cues[file.location]
-            if (row == null || row.size != file.size || row.modified != file.modified || row.cue != cue?.stamp) jobs += Job(file, row, cue, cover)
+            if (row == null || row.size != file.size || row.modified != file.modified || row.cue != cue?.stamp) jobs += Job(file, row, cue, cover, lyrics)
             else {
                 val now = row.copy(
                     missing = false, uri = file.uri.toString(), cover = cover?.uri?.toString(), coverModified = cover?.modified ?: 0,
                 )
                 if (now != row) back += now
+                if (row.lyrics != lyrics?.stamp()) reworded += now to lyrics
             }
         }
         val present = listed.mapTo(HashSet()) { it.location }
         val gone = known.values.filter { !it.missing && it.location !in present }.map { it.copy(missing = true) }
         // Before reading new files, so that a moved file finds the row it left behind.
         setFiles(gone + back)
+        changeLyrics(reworded)
 
         val writer = Writer(firstScan)
         progress(0, jobs.size)
@@ -84,19 +93,56 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         listed.filter { AudioFormats.coverRank(it.name) != null }.groupBy { it.folder }
             .mapValues { (_, files) -> files.minBy { AudioFormats.coverRank(it.name)!! } }
 
+    private fun key(file: FoundFile) = file.folder + "/" + file.name.substringBeforeLast('.').lowercase(Locale.ROOT)
+    private fun FoundFile.stamp() = "$modified $size $location"
+
+    /** The lyrics file for each music file: `song.lrc`, or else `song.txt`, next to `song.mp3`. */
+    private fun findLyrics(listed: List<FoundFile>): Map<String, FoundFile> =
+        listed.filter { AudioFormats.isLyrics(it.name) && it.size in 1..LyricsStore.MAX_TEXT }
+            .sortedBy { AudioFormats.extension(it.name) }.reversed().associateBy(::key)
+
+    /** The text of a lyrics file, or null if it cannot be read now. */
+    private fun readLyrics(file: FoundFile): String? =
+        attempt(file) { FileInputStream(it.fileDescriptor).readBytes() }?.let { if (it.isBinary()) "" else TextFile.decode(it) }
+
+    /** Lyrics files came, changed or went, while the music stayed the same. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun changeLyrics(changes: List<Pair<FileRow, FoundFile?>>) = changes.asFlow()
+        .flatMapMerge(READERS) { (row, file) -> flow { emit(Triple(row, file, file?.let(::readLyrics))) } }
+        .chunked(BATCH)
+        .flowOn(Dispatchers.IO)
+        .collect { batch ->
+            // Every transaction makes the lists on screen look again, so there must be few.
+            dao.batch {
+                for ((row, file, text) in batch) {
+                    if (file != null && text == null) continue // the next scan tries again
+                    dao.update(row.copy(lyrics = file?.stamp()))
+                    dao.tracks(row.id).singleOrNull()?.let { setLyrics(it.id, LyricsSource.FILE to text) }
+                }
+            }
+        }
+
+    private suspend fun setLyrics(song: Long, vararg texts: Pair<LyricsSource, String?>) {
+        for ((source, text) in texts) {
+            val parsed = text?.let(Lrc::parse)?.takeUnless { it.isEmpty }
+            if (parsed == null) lyrics.delete(song, source.ordinal) else lyrics.insert(LyricsRow(song, source.ordinal, text, parsed.sync.ordinal))
+        }
+        lyrics.index(song)
+    }
+
     /** Finds the audio file each sheet describes. Sheets often name a WAV that was compressed later. */
     // ponytail: every sheet is read on every scan. Cache by size and date if libraries with thousands of sheets get slow.
     private fun readCues(listed: List<FoundFile>): Map<String, Cue> {
         val sheets = listed.filter { AudioFormats.isCue(it.name) && it.size in 1..MAX_CUE }
         if (sheets.isEmpty()) return emptyMap()
         fun base(name: String) = name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
-        val audio = listed.filterNot { AudioFormats.isCue(it.name) }
+        val audio = listed.filter { AudioFormats.isAudio(it.name) }
         val byName = audio.associateBy { it.folder to base(it.name) }
         val byStem = audio.associateBy { it.folder to base(it.name).substringBeforeLast('.') }
         val result = HashMap<String, Cue>()
         for (file in sheets) {
             val bytes = attempt(file) { FileInputStream(it.fileDescriptor).readBytes() } ?: continue
-            val sheet = CueSheet.parse(CueSheet.decode(bytes)) ?: continue
+            val sheet = CueSheet.parse(TextFile.decode(bytes)) ?: continue
             for (part in sheet.files) {
                 if (!splits(part)) continue
                 val name = base(part.name)
@@ -126,7 +172,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         }
         if (AudioFormats.isModule(name)) tags = tags.copy(codec = AudioFormats.extension(name))
         Reading(job, hash, tags, null)
-    }
+    }?.let { if (job.lyrics == null) it else Reading(job, it.hash, it.tags, it.problem, readLyrics(job.lyrics)) }
 
     private fun <T> attempt(file: FoundFile, block: (ParcelFileDescriptor) -> T): T? = try {
         source.open(file)?.use(block)
@@ -162,10 +208,12 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                     else -> NO_ART
                 },
                 cover = reading.job.cover?.uri?.toString(), coverModified = reading.job.cover?.modified ?: 0,
+                // Without the text the next scan tries again.
+                lyrics = reading.job.lyrics?.takeIf { reading.lyrics != null }?.stamp(),
             )
             val id = if (old == null) dao.insert(row) else old.id.also { dao.update(row) }
             if (reading.problem != null || reading.tags == null) return dao.updateAvailable(listOf(id))
-            writeTracks(id, reading.job, reading.tags)
+            writeTracks(id, reading)
         }
 
         /** A missing file with the same content. If several fit, the name decides; without a clear answer it is a new file. */
@@ -174,7 +222,9 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
             return lost.singleOrNull() ?: lost.singleOrNull { it.name == file.name }
         }
 
-        private suspend fun writeTracks(file: Long, job: Job, tags: FileTags) {
+        private suspend fun writeTracks(file: Long, reading: Reading) {
+            val job = reading.job
+            val tags = reading.tags!!
             val sheet = job.cue?.sheet ?: tags.cueSheet?.let(CueSheet::parse)?.takeIf { it.files.size == 1 && splits(it.files[0]) }
             val parts = job.cue?.file?.tracks ?: sheet?.files?.single()?.tracks
             val existing = dao.tracks(file).associateBy { it.segment }.toMutableMap()
@@ -207,6 +257,12 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                 }
                 dao.insertArtists(names.map { TrackArtist(id, artist(it)) })
                 dao.insertGenres(genreNames.map { TrackGenre(id, genre(it)) })
+                val performers = (names + listOfNotNull(albumArtist)).distinct().joinToString(" ")
+                dao.insert(SongText(id, SearchText.index(title), SearchText.index(performers), SearchText.index(albumName.orEmpty())))
+                // Lyrics of a file with a whole album in it cannot be told apart.
+                val single = parts == null
+                if (before != null || single && (reading.lyrics != null || tags.lyrics != null))
+                    setLyrics(id, LyricsSource.FILE to reading.lyrics.takeIf { single }, LyricsSource.TAGS to tags.lyrics.takeIf { single })
             }
 
             if (parts == null) save(0, tags.title ?: fallback, tags.artists, tags.track, 0, null)
@@ -214,7 +270,11 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                 part.number, part.title ?: "$fallback ${part.number}",
                 listOfNotNull(part.performer ?: sheet?.performer).ifEmpty { tags.artists }, part.number, part.startMs, part.endMs,
             )
-            if (existing.isNotEmpty()) dao.deleteTracks(existing.values.map { it.id })
+            if (existing.isNotEmpty()) existing.values.map { it.id }.let { ids ->
+                dao.deleteTracks(ids)
+                dao.deleteTexts(ids)
+                lyrics.deleteTexts(ids)
+            }
         }
 
         private suspend fun artist(name: String): Long {

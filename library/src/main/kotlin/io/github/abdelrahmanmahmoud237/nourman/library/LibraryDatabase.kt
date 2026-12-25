@@ -20,25 +20,28 @@ import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
 @Database(
     entities = [
         FileRow::class, TrackRow::class, ArtistRow::class, AlbumRow::class, GenreRow::class, TrackArtist::class, TrackGenre::class,
+        LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
     ],
-    version = 2,
+    version = 3,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
     abstract fun scan(): ScanDao
+    abstract fun lyrics(): LyricsDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch).build()
     }
 }
 
@@ -49,6 +52,36 @@ internal object ArtAndFavorites : Migration(1, 2) {
         connection.execSQL("ALTER TABLE files ADD COLUMN cover TEXT")
         connection.execSQL("ALTER TABLE files ADD COLUMN coverModified INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE tracks ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE files SET modified = -1")
+    }
+}
+
+/** Adds lyrics and the search index. The next scan looks into every file again and fills both. */
+internal object LyricsAndSearch : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE files ADD COLUMN lyrics TEXT")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lyrics` (`trackId` INTEGER NOT NULL, `source` INTEGER NOT NULL, `text` TEXT NOT " +
+                "NULL, `sync` INTEGER NOT NULL, PRIMARY KEY(`trackId`, `source`), FOREIGN KEY(`trackId`) REFERENCES " +
+                "`tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lyrics_looks` (`trackId` INTEGER NOT NULL, `changes` TEXT NOT NULL, PRIMARY " +
+                "KEY(`trackId`), FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lyrics_imports` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT " +
+                "NULL, `folder` TEXT NOT NULL, `text` TEXT NOT NULL, `songs` TEXT NOT NULL)",
+        )
+        connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_lyrics_imports_folder_name` ON `lyrics_imports` (`folder`, `name`)")
+        connection.execSQL(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS `song_search` USING FTS5(`title`, `artist`, `album`, tokenize=`unicode61 " +
+                "remove_diacritics 0 categories 'L* N* Co M*'`, prefix=`1 2 3`)",
+        )
+        connection.execSQL(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS `lyrics_search` USING FTS5(`text`, tokenize=`unicode61 remove_diacritics 0 " +
+                "categories 'L* N* Co M*'`, prefix=`1 2 3`)",
+        )
         connection.execSQL("UPDATE files SET modified = -1")
     }
 }
@@ -74,6 +107,7 @@ internal interface BrowseDao {
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
 
     @RawQuery suspend fun songList(query: RoomRawQuery): List<Song>
+    @RawQuery suspend fun groupList(query: RoomRawQuery): List<Group>
 
     @Sql("SELECT name, folder, problem FROM files WHERE problem IS NOT NULL AND NOT missing ORDER BY folder, name")
     fun broken(): Flow<List<BrokenFile>>
@@ -111,6 +145,8 @@ internal interface ScanDao {
     @Insert suspend fun insert(track: TrackRow): Long
     @Update suspend fun update(track: TrackRow)
     @Sql("DELETE FROM tracks WHERE id IN (:ids)") suspend fun deleteTracks(ids: List<Long>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(text: SongText)
+    @Sql("DELETE FROM song_search WHERE rowid IN (:ids)") suspend fun deleteTexts(ids: List<Long>)
 
     @Sql("SELECT id, `key` FROM artists") suspend fun artistKeys(): List<KeyedId>
     @Sql("SELECT id, `key` FROM albums") suspend fun albumKeys(): List<KeyedId>
@@ -126,4 +162,51 @@ internal interface ScanDao {
 
     /** Runs [block] as one transaction, which is far faster than one per row. */
     @Transaction suspend fun <T> batch(block: suspend () -> T): T = block()
+}
+
+internal data class FoundLyrics(val trackId: Long, val text: String)
+
+@Dao
+internal interface LyricsDao {
+    /** The user's version first, then the one with more times. */
+    @Sql("SELECT * FROM lyrics WHERE trackId = :song ORDER BY source = 0 DESC, sync DESC, source") fun lyrics(song: Long): Flow<List<LyricsRow>>
+    @Sql("SELECT text FROM lyrics WHERE trackId = :song ORDER BY source = 0 DESC, sync DESC, source LIMIT 1") suspend fun shown(song: Long): String?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(lyrics: LyricsRow)
+    @Sql("DELETE FROM lyrics WHERE trackId = :song AND source = :source") suspend fun delete(song: Long, source: Int)
+
+    /** Saves the lyrics of one source, or removes them if [text] is null. Call [index] afterwards. */
+    @Transaction suspend fun put(song: Long, source: LyricsSource, text: String?) {
+        if (text == null) delete(song, source.ordinal) else insert(LyricsRow(song, source.ordinal, text, Lrc.parse(text).sync.ordinal))
+    }
+
+    /** Makes the lyrics that are shown for a song searchable. */
+    @Transaction suspend fun index(song: Long) {
+        val words = shown(song)?.let { SearchText.index(Lrc.parse(it).text) }.orEmpty()
+        if (words.isEmpty()) deleteTexts(listOf(song)) else insert(LyricsText(song, words))
+    }
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(text: LyricsText)
+    @Sql("DELETE FROM lyrics_search WHERE rowid IN (:songs)") suspend fun deleteTexts(songs: List<Long>)
+
+    // The search table is asked first and on its own, so that it can stop at the limit.
+    @Sql(
+        "SELECT s.id AS trackId, (SELECT l.text FROM lyrics l WHERE l.trackId = s.id ORDER BY l.source = 0 DESC, l.sync DESC, l.source LIMIT 1) AS text " +
+            "FROM (SELECT rowid AS id FROM lyrics_search WHERE lyrics_search MATCH :match LIMIT :limit) s JOIN tracks t ON t.id = s.id WHERE t.available",
+    )
+    suspend fun search(match: String, limit: Int): List<FoundLyrics>
+
+    @Sql("SELECT t.id, t.title, t.artist, f.name, f.folder, t.durationMs FROM tracks t JOIN files f ON f.id = t.fileId") suspend fun facts(): List<FactsRow>
+    @Sql("SELECT text FROM lyrics WHERE trackId = :song AND source = 0") suspend fun own(song: Long): String?
+    @Sql("SELECT trackId FROM lyrics WHERE source = 0") suspend fun songsWithOwnLyrics(): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(waiting: ImportRow)
+    @Sql("SELECT * FROM lyrics_imports ORDER BY songs = '', folder, name") fun imports(): Flow<List<ImportRow>>
+    @Sql("SELECT * FROM lyrics_imports WHERE id = :id") suspend fun waiting(id: Long): ImportRow?
+    @Sql("DELETE FROM lyrics_imports WHERE id = :id") suspend fun deleteImport(id: Long)
+    @Sql("DELETE FROM lyrics_imports WHERE folder = :folder AND name = :name") suspend fun forgetImport(folder: String, name: String)
+    @Sql("DELETE FROM lyrics_imports") suspend fun deleteImports()
+    @Sql("SELECT COUNT(*) FROM lyrics_imports") fun importCount(): Flow<Int>
+
+    @Sql("SELECT changes FROM lyrics_looks WHERE trackId = :song") fun look(song: Long): Flow<String?>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(look: LookRow)
+    @Sql("DELETE FROM lyrics_looks WHERE trackId = :song") suspend fun deleteLook(song: Long)
 }

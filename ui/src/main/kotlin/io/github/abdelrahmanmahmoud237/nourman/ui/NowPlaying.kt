@@ -149,10 +149,11 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 @Composable
 fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
+    words: LyricsUi, lyrics: SheetState,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
-    val art = @Composable { Artwork(connection, state, progress, sheet, queue::open) }
+    val art = @Composable { Artwork(connection, state, progress, sheet, queue::open, lyrics::open) }
     val controls = @Composable {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
             Names(state, details) { model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
@@ -160,7 +161,12 @@ fun NowPlaying(
             Transport(state, connection::send)
         }
     }
-    val next = @Composable { Next(connection, state, queue) }
+    val next = @Composable {
+        // The lyrics may still be those of the song before.
+        val text = words.lyrics?.lyrics?.takeIf { words.hasLyrics && words.songId == songId }
+        if (text == null) Next(connection, state, queue)
+        else LyricsStrip(connection, state, progress, text, words.delayMs, lyrics) { !sheet.restsClosed && !lyrics.restsOpen && !queue.restsOpen }
+    }
     Layout(
         contents = listOf(art, controls, next),
         modifier = Modifier.fillMaxSize().nightSky(fogTop = 500.dp, fog = 0.13f).dragsSheet(sheet).navigationBarsPadding(),
@@ -184,7 +190,7 @@ fun NowPlaying(
 }
 
 @Composable
-private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, onQueue: () -> Unit) {
+private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, onQueue: () -> Unit, onLyrics: () -> Unit) {
     val pager = rememberQueuePager(state, connection::send)
     val scope = rememberCoroutineScope()
     val flash = remember { Animatable(0f) }
@@ -216,8 +222,10 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
         // Keeps the buttons and the clock readable on bright covers.
         val shade = remember { Brush.verticalGradient(listOf(Color(0x99050607), Color.Transparent)) }
         Box(Modifier.fillMaxWidth().height(110.dp).background(shade))
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
             IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
+            Box(Modifier.weight(1f))
+            IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
             IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -307,7 +315,7 @@ internal fun format(details: SongDetails): String {
 }
 
 @Composable
-private fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) -> Unit) {
+internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) -> Unit) {
     val seek by rememberUpdatedState(onSeek)
     val label = stringResource(R.string.position)
     val length = progress.durationMs
@@ -360,7 +368,7 @@ private fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) -
 }
 
 @Composable
-private fun Transport(state: PlayerState, send: (PlayerAction) -> Unit) {
+internal fun Transport(state: PlayerState, send: (PlayerAction) -> Unit) {
     val colors = Nour.colors
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
