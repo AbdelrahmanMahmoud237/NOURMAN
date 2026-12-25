@@ -9,6 +9,10 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -19,7 +23,17 @@ import org.junit.runner.RunWith
 class Benchmarks {
     @get:Rule val rule = MacrobenchmarkRule()
 
-    @Before fun songs() = prepare()
+    /** Only starts after the first one are measured, because the very first one also reads all music files. */
+    @Before fun songs() {
+        prepare()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("am start -W -n $APP/.MainActivity")
+        check(device.wait(Until.hasObject(By.textContains(":0")), 60_000)) { "No songs in the list" }
+        Thread.sleep(10_000)
+        device.pressHome()
+        device.executeShellCommand("am force-stop $APP")
+        Thread.sleep(2000)
+    }
 
     private val withProfile = CompilationMode.Partial(BaselineProfileMode.Require)
 
