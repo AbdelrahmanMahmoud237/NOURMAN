@@ -4,6 +4,7 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +16,17 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,42 +42,79 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
+import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import io.github.abdelrahmanmahmoud237.nourman.library.AudioFormats
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
+import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Songs under a title. In the playlists there may be folders and playlists above them, and in a playlist's own order songs can be moved. */
+/** The rows of a list. The model keeps them under [key], so they are there at once when the list comes back. */
+@Composable
+internal fun <T : Any> rememberRows(model: LibraryViewModel, key: Any, rows: () -> Flow<PagingData<T>>): LazyPagingItems<T> {
+    val flow = remember(model, key) { rows() }
+    DisposableEffect(model, key) {
+        model.hold(key)
+        onDispose { model.release(key) }
+    }
+    return flow.collectAsLazyPagingItems()
+}
+
+internal val LazyPagingItems<*>.isLoaded get() = itemCount > 0 || loadState.refresh is LoadState.NotLoading
+internal fun LazyPagingItems<*>.isEmpty() = itemCount == 0 && loadState.refresh is LoadState.NotLoading
+
+/**
+ * Songs below a [head] and what comes [after] it. In a folder there are folders and playlists above them, and in a playlist's own
+ * order songs can be moved.
+ */
 @Composable
 internal fun Songs(
-    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, onPlay: (Song) -> Unit, onAction: (Song, GestureAction) -> Unit,
-    onPlayAll: (shuffle: Boolean) -> Unit,
+    desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boolean, list: LazyListState, after: (@Composable (Entrance) -> Unit)? = null,
+    head: @Composable (count: Int?, entrance: Entrance) -> Unit,
 ) {
-    val songs = model.songs.collectAsLazyPagingItems()
-    ReportDrawnWhen { songs.loadState.refresh is LoadState.NotLoading } // the start counts until the list is there
+    val model = desk.model
+    val of = ui.songs ?: return
+    val start = remember { list.firstVisibleItemIndex }
+    val songs = rememberRows(model, ui.list to of) { model.songs(ui.list, of, start) }
+    if (visible) ReportDrawnWhen { songs.isLoaded } // the start counts until the list is there
     val playlists by model.playlists.collectAsStateWithLifecycle()
-    val orders by model.songOrders.collectAsStateWithLifecycle()
-    val inside = remember(playlists, ui.tab, ui.place?.id, ui.filter) {
-        if (ui.tab != Tab.PLAYLISTS || ui.filter.losslessOnly) emptyList()
-        else playlists.orEmpty().filter { it.parentId == ui.place?.id && it.name.contains(ui.filter.text.trim(), ignoreCase = true) }
+    val orders by remember(of) { model.ordersOf(of) }.collectAsStateWithLifecycle(emptyList())
+    val folder = ui.place?.takeIf { it.kind == PlaylistKind.FOLDER }
+    val inside = remember(playlists, folder?.id, ui.filter) {
+        if (folder == null || ui.filter.losslessOnly) emptyList()
+        else playlists.orEmpty().filter { it.parentId == folder.id && it.name.contains(ui.filter.text.trim(), ignoreCase = true) }
     }
-    val list = rememberLazyListState()
+    val entrance = rememberEntrance(visible && songs.isLoaded && hasCome())
+    // A list that was scrolled would forget where it was if it were built before its rows are known.
+    if (start > 0 && !songs.isLoaded) return
     val reorder = remember { Reorder(list) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -80,10 +122,10 @@ internal fun Songs(
     LaunchedEffect(reorder.held) { if (reorder.held) reorder.scrollAtEdges() }
     val movable = ui.place != null && ui.place?.kind != PlaylistKind.SMART && orders == listOf(Order(SongSort.POSITION)) &&
         ui.filter.text.isBlank() && !ui.filter.losslessOnly && ui.selected.isEmpty()
-    val isEmpty = songs.isEmpty() && inside.isEmpty() && (ui.tab != Tab.PLAYLISTS || playlists != null)
-    val first = 1 + inside.size + if (isEmpty) 1 else 0
+    val isEmpty = songs.isEmpty() && inside.isEmpty() && (folder == null || playlists != null)
+    val first = 1 + inside.size + (if (after != null) 1 else 0) + if (isEmpty) 1 else 0
     reorder.rows = first until first + songs.itemCount
-    val actions = rememberSongActions(onAction)
+    val actions = rememberSongActions(desk::act)
 
     /** Which song is shown at [position] while one is being dragged. Once the list has the new order itself, it is just that. */
     fun source(position: Int): Int {
@@ -98,8 +140,9 @@ internal fun Songs(
     }
 
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
-        item(contentType = "title") { Title(model, ui, if (ui.songs == null) inside.size else songs.itemCount, onPlayAll) }
-        items(inside, { "playlist ${it.id}" }, { "playlist" }) { PlaylistRow(it, model::send) }
+        item(contentType = "head") { head(songs.itemCount.takeIf { songs.isLoaded }, entrance) }
+        if (after != null) item(contentType = "after") { after(entrance) }
+        items(inside.size, { "playlist ${inside[it].id}" }, { "playlist" }) { PlaylistRow(desk, ui, inside[it], entrance, 3 + it) }
         if (isEmpty) item { Empty(model, ui) }
         items(songs.itemCount, { songs.at(source(it))?.key ?: "none $it" }, { "song" }) { position ->
             val index = source(position)
@@ -119,7 +162,7 @@ internal fun Songs(
             }
             Column(
                 if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift() }.background(Nour.colors.raised)
-                else if (movable) Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null) else Modifier,
+                else if (movable) Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null) else Modifier.arrives(entrance, 3 + position, Arrivals.Swing),
             ) {
                 SwipeRow(own.toEnd, own.toStart) {
                     SongRow(
@@ -145,7 +188,7 @@ internal fun Songs(
                                 ) { Icon(Icons.Handle, Nour.colors.muted) }
                             }
                         },
-                    ) { if (ui.selected.isEmpty()) onPlay(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
+                    ) { if (ui.selected.isEmpty()) desk.play(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
                 }
                 // The same things as buttons, for those who cannot drag.
                 if (movable && opened == song.key) Row(
@@ -158,6 +201,87 @@ internal fun Songs(
 
 /** Looks without loading, and without failing when the list just became shorter. */
 private fun LazyPagingItems<Song>.at(index: Int): Song? = if (index in 0 until itemCount) peek(index) else null
+
+/** The top of a main list: its name, what the app is doing, and what can be done with all of it. */
+@Composable
+internal fun ListHead(desk: Desk, ui: LibraryUi, name: String, count: Int?, entrance: Entrance, tools: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    if (!ui.filtering) ListName(name, count, entrance, Modifier.padding(horizontal = 20.dp))
+    if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+    ScanStatus(desk.model, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    Box(Modifier.arrives(entrance, 2, Arrivals.Rise)) { tools() }
+}
+
+@Composable
+internal fun SongsTitle(desk: Desk, ui: LibraryUi, name: String, count: Int?, entrance: Entrance) = ListHead(desk, ui, name, count, entrance) {
+    if (count == null || count > 0 || ui.filtering) PlayRow(desk::playAll) {
+        FilterButton(ui, desk::send)
+        SortButton(desk::send)
+        if (ui.filtering && count != null) Text("$count", Modifier.padding(horizontal = 8.dp), Nour.type.mono, Nour.colors.muted)
+    }
+}
+
+/** The columns with technical data, at the end of a row. */
+internal val Numbers = setOf(Column.TIME, Column.FORMAT, Column.PLAYS, Column.TEMPO, Column.ENERGY)
+
+@Composable
+internal fun SongRow(
+    song: Song, current: Boolean, playing: Boolean, selected: Boolean, modifier: Modifier, onLongClick: () -> Unit,
+    handle: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+) {
+    val colors = Nour.colors
+    val columns = LocalCustom.current.columns.shown
+    val nowPlaying = stringResource(if (playing) R.string.now_playing else R.string.paused)
+    Row(
+        modifier.fillMaxWidth().then(if (selected) Modifier.background(colors.line) else Modifier)
+            .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = onClick)
+            .semantics { if (selected) this.selected = true; if (current) stateDescription = nowPlaying }
+            .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        for (column in columns) when (column) {
+            Column.COVER -> Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
+            Column.NUMBER -> Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 24.dp), Nour.type.mono, colors.muted)
+            else -> Unit
+        }
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = if (current) colors.accent else colors.text)
+            val artist = song.artist ?: stringResource(R.string.unknown_artist)
+            val names = columns.mapNotNull { if (it == Column.ARTIST) artist else if (it == Column.ALBUM) song.album else null }
+            if (names.isNotEmpty()) Text(names.joinToString(), style = Nour.type.small, color = colors.muted)
+        }
+        val numbers = columns.filter { it in Numbers }
+        if (numbers.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
+            numbers.forEachIndexed { i, column ->
+                val text = when (column) {
+                    Column.TIME -> time(song.durationMs)
+                    Column.PLAYS -> stringResource(R.string.times, song.plays)
+                    Column.TEMPO -> song.tempo?.let { stringResource(R.string.about_bpm, it) } ?: "–"
+                    Column.ENERGY -> song.energy?.let { stringResource(R.string.about_100, it, 100) } ?: "–"
+                    else -> remember(song.codec) { AudioFormats.label(song.codec) }
+                }
+                Text(text, style = Nour.type.mono, color = if (i == 0) colors.text else colors.muted)
+            }
+        }
+        handle?.invoke()
+    }
+}
+
+@Composable
+internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
+    val scan by model.scan.collectAsStateWithLifecycle()
+    val text = when {
+        ui.filter.text.isNotEmpty() || ui.filter.losslessOnly -> R.string.nothing_matches
+        ui.shown == Tab.FAVORITES -> R.string.nothing_favorite
+        ui.place?.kind == PlaylistKind.SMART -> R.string.nothing_fits
+        ui.place != null -> R.string.playlist_empty
+        ui.shown == Tab.PLAYLISTS -> R.string.no_playlists
+        scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
+        ui.shown == Tab.MOST_PLAYED -> R.string.nothing_played
+        ui.kind == GroupKind.VIBE || ui.shown == Tab.VIBES -> R.string.vibe_empty
+        else -> R.string.nothing_found
+    }
+    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
+}
 
 /** What can be done with the song of a row. All of it is offered to screen readers, whatever the swipes do. */
 internal class SongActions(val all: Array<RowAction>, val toEnd: RowAction?, val toStart: RowAction?)

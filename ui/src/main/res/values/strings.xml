@@ -49,6 +49,9 @@
     <string name="unknown_genre">No genre</string>
     <string name="unknown_year">No year</string>
     <string name="various_artists">Various artists</string>
+    <string name="heard_of">%1$d heard</string>
+    <string name="open_album">Open album</string>
+    <string name="open_artist">Open artist</string>
     <plurals name="songs">
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
@@ -250,6 +253,10 @@
     <string name="smart_playlist">Smart playlist</string>
     <string name="folder">Folder</string>
     <string name="import_m3u">Import .m3u</string>
+    <string name="import_m3u_help">Finds the songs of a playlist file in your library.</string>
+    <string name="new_here">New</string>
+    <string name="new_playlist_help">You choose every song.</string>
+    <string name="new_folder_help">Keeps playlists and songs together.</string>
     <string name="export_m3u">Export .m3u8</string>
     <string name="playlist_options">Options</string>
     <string name="no_playlists">Make a playlist, or a folder to keep playlists and songs in.</string>
@@ -495,7 +502,7 @@
     <string name="module_lyrics">Lyrics line</string>
     <string name="controls">Playback buttons</string>
     <string name="layout_tabs">Lists</string>
-    <string name="layout_tabs_help">The first four are at the bottom of the screen, the others under More. The app opens with the first.</string>
+    <string name="layout_tabs_help">The first five are at the bottom of the screen, the others under More. The app opens with the first.</string>
     <string name="layout_columns">Song rows</string>
     <string name="layout_columns_help">What a row shows besides the title.</string>
     <string name="layout_modules">Player</string>
@@ -518,8 +525,10 @@
     <string name="gesture_cover_hold">Hold the cover</string>
     <string name="gesture_mini_swipe">Swipe the closed player</string>
     <string name="gesture_grid_pinch">Pinch the album grid</string>
+    <string name="gesture_page_swipe">Swipe a page sideways</string>
     <string name="nothing">Nothing</string>
     <string name="action_skip">Change song</string>
+    <string name="action_pages">Next list</string>
     <string name="action_play_pause">Play or pause</string>
     <string name="reset_gestures">Reset gestures</string>
     <string name="backup_help">One file with all settings: looks, pictures, fonts, layout, gestures, sound and orders of lists. Your music, playlists and lyrics are not in it.</string>

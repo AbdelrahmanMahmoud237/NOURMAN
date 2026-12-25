@@ -21,11 +21,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.Tone
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +47,7 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     private val small = cache((context.getSystemService(ActivityManager::class.java).memoryClass / 8).coerceAtMost(24) * MB)
     // What Android scales the picture of a media notification down to, as far as that is worth the memory.
     private val notificationPixels = (320 * context.resources.displayMetrics.density).toInt().coerceIn(320, 720)
-    private val full = cache(fullPixels * fullPixels * 4)
+    private val full = cache(fullPixels * fullPixels * 4 * 2)
     private val none = ConcurrentHashMap.newKeySet<String>()
     // Few at a time: more would take the processor from scrolling. Rows that scroll away leave the line.
     private val worker = Dispatchers.IO.limitedParallelism(2)
@@ -67,8 +69,23 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
         }
     }
 
-    /** An open player keeps the covers of the previous, current and next song, a closed one only the current one. */
-    fun keepNeighbors(keep: Boolean) = full.resize(fullPixels * fullPixels * 4 * if (keep) 3 else 1)
+    /** An open player keeps the covers of the previous, current and next song, a closed one only the current one and that of an open album. */
+    fun keepNeighbors(keep: Boolean) = full.resize(fullPixels * fullPixels * 4 * if (keep) 3 else 2)
+
+    /** 0 stands for covers without a color. */
+    private val tones = LruCache<String, Int>(500)
+    fun knownTone(art: String): Int? = tones[art]?.takeIf { it != 0 }
+
+    /** The color of the light a cover gives. Null if it is gray or cannot be read. */
+    suspend fun tone(art: String): Int? {
+        tones[art]?.let { return it.takeIf { it != 0 } }
+        val image = load(art, Size.SMALL)?.asAndroidBitmap() ?: return null
+        val tone = withContext(Dispatchers.Default) {
+            Tone.of(IntArray(TONE * TONE) { i -> image.getPixel((i % TONE * 2 + 1) * image.width / (2 * TONE), (i / TONE * 2 + 1) * image.height / (2 * TONE)) })
+        }
+        tones.put(art, tone ?: 0)
+        return tone
+    }
 
     /** For the notification, which keeps its own copy. */
     suspend fun bitmap(art: String): Bitmap? = withContext(worker) { decode(art, Size.NOTIFICATION) }
@@ -112,12 +129,15 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     /** Deletes the covers that were not used for the longest time once they take too much space. Call when idle. */
     suspend fun trim() = withContext(worker) {
         var left = MAX_DISK
-        folder.listFiles()?.sortedByDescending { it.lastModified() }?.forEach { left -= it.length(); if (left < 0) it.delete() }
+        // The dates are read once: covers that are shown meanwhile change theirs, and sorting by moving values fails.
+        folder.listFiles()?.map { it to it.lastModified() }?.sortedByDescending { it.second }?.forEach { (file, _) -> left -= file.length(); if (left < 0) file.delete() }
     }
 
     companion object {
         private const val MB = 1024 * 1024
         private const val SMALL_PIXELS = 360
+        /** So many points along each side are enough to know the color of a cover. */
+        private const val TONE = 24
         private const val MAX_DISK = 96L * MB
 
         /** The address of a cover inside this app, used in the queue. */

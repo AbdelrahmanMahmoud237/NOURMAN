@@ -23,16 +23,16 @@ class CoversTest {
     }.toByteArray()
 
     /** Full covers take about 4 MB each. A closed player once held three of them, and more waited to be cleaned up. */
-    @Test fun aClosedPlayerKeepsOnlyOneFullCover() = runBlocking {
+    @Test fun aClosedPlayerKeepsItsCoverAndThatOfAnOpenAlbum() = runBlocking {
         val covers = Covers(context) { picture }
         fun kept() = listOf("a", "b", "c", "d").filter { covers.cached(it, Covers.Size.FULL) != null }
         covers.keepNeighbors(true)
         for (name in listOf("a", "b", "c", "d")) assertNotNull(covers.load(name, Covers.Size.FULL))
         assertEquals(listOf("b", "c", "d"), kept())
         covers.keepNeighbors(false)
-        assertEquals(listOf("d"), kept())
+        assertEquals(listOf("c", "d"), kept())
         covers.load("a", Covers.Size.FULL)
-        assertEquals(listOf("a"), kept())
+        assertEquals(listOf("a", "d"), kept())
     }
 
     @Test fun smallCoversDoNotPileUp() = runBlocking {

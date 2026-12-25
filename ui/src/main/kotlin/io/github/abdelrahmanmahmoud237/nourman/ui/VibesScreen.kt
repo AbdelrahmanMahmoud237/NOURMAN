@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -83,7 +83,7 @@ private fun Hearing(model: LibraryViewModel, first: Long? = null) {
 
 /** What is above the list of vibes. */
 @Composable
-internal fun VibeTools(model: LibraryViewModel) = Column(Modifier.padding(end = 16.dp), Arrangement.spacedBy(16.dp)) {
+internal fun VibeTools(model: LibraryViewModel) = Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
     val charger by model.analyzesOnCharger.collectAsState(true)
     val vibes by model.vibes.collectAsState(null)
     Help(stringResource(R.string.vibes_help))

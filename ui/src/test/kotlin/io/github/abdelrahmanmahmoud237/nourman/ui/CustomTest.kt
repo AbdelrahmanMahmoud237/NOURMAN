@@ -19,7 +19,7 @@ class CustomTest {
         assertEquals(custom, Custom.decode(custom.encode()))
         assertEquals(Custom(), Custom.decode(Custom().encode()))
         assertEquals(Custom(), Custom.decode(emptyMap()))
-        assertEquals(listOf(Tab.FOLDERS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS), custom.bar)
+        assertEquals(listOf(Tab.FOLDERS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES), custom.bar)
         assertEquals(GestureAction.PLAY_PAUSE, custom.action(Gesture.COVER_HOLD))
         assertEquals(GestureAction.ADD_TO_QUEUE, custom.action(Gesture.ROW_TO_START))
     }

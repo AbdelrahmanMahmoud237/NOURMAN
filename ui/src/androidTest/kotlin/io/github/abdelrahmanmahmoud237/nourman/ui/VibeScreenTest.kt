@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,6 +38,11 @@ import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.library.Vibe
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,11 +51,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 
 /** Vibes from the finger down to the database and back. */
 @RunWith(AndroidJUnit4::class)
@@ -99,6 +100,7 @@ class VibeScreenTest {
                 NourTheme {
                     val state by connection.state.collectAsState()
                     LibraryScreen(model, connection, state, {}, {}, {})
+                    Drawer(model, rememberSheetState())
                 }
             }
         }
@@ -118,7 +120,8 @@ class VibeScreenTest {
         library.songList(Scope.In(GroupKind.VIBE, vibe(name)!!.id.toString()), listOf(Order(SongSort.TITLE))).joinToString("") { it.title.takeLast(1) }
     }
     private fun tap(name: String) { rule.onAllNodesWithText(name)[0].performClick(); rule.waitForIdle() }
-    private fun scrollTo(name: String) { rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(name)); rule.waitForIdle() }
+    /** What was opened last is also the last in the tree. */
+    private fun scrollTo(name: String) { rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(name)); rule.waitForIdle() }
     private fun send(action: LibraryAction) { rule.runOnUiThread { model.send(action) }; rule.waitForIdle() }
     private val calm = Rules(rules = listOf(Rule(Field.ENERGY, Check.AT_MOST, "30")))
 

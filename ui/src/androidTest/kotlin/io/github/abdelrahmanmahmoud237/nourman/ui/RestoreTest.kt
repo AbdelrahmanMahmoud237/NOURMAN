@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
@@ -27,7 +28,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RestoreTest {
     /** Android writes the bundle to another process and back. */
-    private fun again(ui: LibraryUi): Pair<LibraryUi, Long?> {
+    private fun again(ui: LibraryUi): Pair<LibraryUi, List<Place>?> {
         val parcel = Parcel.obtain()
         parcel.writeBundle(ui.toBundle())
         parcel.setDataPosition(0)
@@ -35,11 +36,19 @@ class RestoreTest {
     }
 
     @Test fun theOpenListComesBack() {
-        val album = LibraryUi(tab = Tab.ALBUMS, opened = Group("7", "Qamar", null, 12, 3000, "9-1"), search = "qam")
-        assertEquals(album to null, again(album))
-        assertEquals(LibraryUi(tab = Tab.GENRES, panel = Panel.SEARCH, search = "x") to null, again(LibraryUi(tab = Tab.GENRES, panel = Panel.SEARCH, search = "x")))
-        val lists = LibraryUi(tab = Tab.PLAYLISTS, trail = listOf(Playlist(3, null, PlaylistKind.FOLDER, "a", null, 0, 0), Playlist(4, 3, PlaylistKind.SONGS, "b", null, 0, 0)))
-        assertEquals(LibraryUi(tab = Tab.PLAYLISTS) to 4L, again(lists))
+        val album = Place.OfGroup(GroupKind.ALBUM, Group("7", "Qamar", null, 12, 3000, "9-1"))
+        val found = LibraryUi(tab = Tab.ALBUMS, trail = listOf(Place.OfScreen(Screen.SEARCH), album), search = "qam")
+        assertEquals(found to null, again(found))
+        val more = LibraryUi(tab = Tab.ARTISTS, trail = listOf(Place.OfScreen(Screen.MORE), Place.OfTab(Tab.GENRES)))
+        assertEquals(more to null, again(more))
+        // Playlists are read again before they open, and so is what was opened from them.
+        val lists = LibraryUi(tab = Tab.PLAYLISTS, trail = listOf(
+            Place.OfPlaylist(Playlist(3, null, PlaylistKind.FOLDER, "a", null, 0, 0)), Place.OfPlaylist(Playlist(4, 3, PlaylistKind.SONGS, "b", null, 0, 0)), album,
+        ))
+        val (now, later) = again(lists)
+        assertEquals(LibraryUi(tab = Tab.PLAYLISTS), now)
+        assertEquals(listOf(3L, 4L, null), later!!.map { (it as? Place.OfPlaylist)?.playlist?.id })
+        assertEquals(album, later.last())
         // Nonsense from an older version does no harm.
         assertEquals(LibraryUi() to null, LibraryUi().restored(Bundle().apply { putString("tab", "GONE") }))
     }

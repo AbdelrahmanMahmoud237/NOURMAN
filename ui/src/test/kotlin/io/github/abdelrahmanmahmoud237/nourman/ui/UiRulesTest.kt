@@ -64,14 +64,29 @@ class UiRulesTest {
         fun steps(from: LibraryUi) = generateSequence(from) { it.back() }.take(20).toList()
         assertEquals(1, steps(LibraryUi()).size)
         // A selection and a filter close before the album does.
-        val deep = steps(LibraryUi(tab = Tab.ALBUMS, opened = album, filtering = true, selected = setOf(1)))
+        val opened = LibraryUi(tab = Tab.ALBUMS).open(Place.OfGroup(io.github.abdelrahmanmahmoud237.nourman.library.GroupKind.ALBUM, album))
+        val deep = steps(opened.copy(filters = mapOf(opened.list to io.github.abdelrahmanmahmoud237.nourman.library.Filter()), selected = setOf(1)))
         assertEquals(listOf(1, 0, 0, 0), deep.map { it.selected.size })
         assertEquals(listOf(true, true, false, false), deep.map { it.filtering })
         assertEquals(listOf(album, album, album, null), deep.map { it.opened })
-        // Lists from the More panel go back to it.
+        // Lists from the More page go back to it.
         assertEquals(
-            listOf(Tab.FAVORITES to null, Tab.SONGS to Panel.MORE, Tab.SONGS to null),
-            steps(LibraryUi(tab = Tab.FAVORITES)).map { it.tab to it.panel },
+            listOf(Tab.FAVORITES to null, null to Screen.MORE, Tab.SONGS to null),
+            steps(LibraryUi().open(Place.OfScreen(Screen.MORE)).open(Place.OfTab(Tab.FAVORITES))).map { it.shown to it.screen },
         )
+        // A drawer closes before the page it lies on.
+        assertEquals(listOf(Panel.SORT, null, null), steps(opened.copy(panel = Panel.SORT)).map { it.panel })
+    }
+
+    @Test fun `a page keeps its own filter`() {
+        val filter = io.github.abdelrahmanmahmoud237.nourman.library.Filter("moon")
+        val songs = LibraryUi(filters = mapOf(Tab.SONGS.name to filter))
+        assertEquals(filter, songs.filter)
+        val inside = songs.open(Place.OfTab(Tab.FAVORITES))
+        assertEquals(false, inside.filtering)
+        assertEquals(filter, inside.back()!!.filter)
+        // The same page can lie on itself, for example an album that was opened again from the player.
+        val twice = inside.open(Place.OfTab(Tab.FAVORITES))
+        assertEquals(3, twice.stack.map { it.page }.toSet().size)
     }
 }

@@ -4,11 +4,13 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import android.app.Application
 import android.net.Uri
 import android.os.Bundle
+import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import io.github.abdelrahmanmahmoud237.nourman.library.AlbumFacts
 import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisCount
 import io.github.abdelrahmanmahmoud237.nourman.library.AnalysisState
 import io.github.abdelrahmanmahmoud237.nourman.library.BrokenFile
@@ -38,6 +40,9 @@ import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +58,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,19 +90,33 @@ data class Draft(
     val rules: Rules = Rules(), val vibe: Boolean = false,
 )
 
-/** What the user is looking at. [opened] is a group whose songs are shown on top of the tab. */
+/** Pages that are not lists of music. */
+enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING }
+
+/** A page that lies on top of a list of the bar. */
+sealed interface Place {
+    /** Tells pages apart. The same page can lie in the trail twice. */
+    val key: String
+
+    /** One of the lists that are not in the bar. */
+    data class OfTab(val tab: Tab) : Place { override val key get() = "tab ${tab.name}" }
+    data class OfGroup(val kind: GroupKind, val group: Group) : Place { override val key get() = "$kind ${group.key}" }
+    data class OfPlaylist(val playlist: Playlist) : Place { override val key get() = "playlist ${playlist.id}" }
+    data class OfScreen(val screen: Screen) : Place { override val key get() = "screen ${screen.name}" }
+}
+
+/** What the user is looking at. */
 data class LibraryUi(
+    /** The list of the bar at the back of everything. */
     val tab: Tab = Tab.SONGS,
-    val opened: Group? = null,
-    /** The opened playlist or folder, after the folders it is in. */
-    val trail: List<Playlist> = emptyList(),
-    val filter: Filter = Filter(),
-    /** The filter field is open. */
-    val filtering: Boolean = false,
+    /** What was opened on top of it, one after the other. */
+    val trail: List<Place> = emptyList(),
+    /** The lists whose filter is open, by [list]. */
+    val filters: Map<String, Filter> = emptyMap(),
     /** The [Song.key]s of the selected rows. */
     val selected: Set<Long> = emptySet(),
     val panel: Panel? = null,
-    /** The lists at the bottom of the screen. The others are opened from the More panel. */
+    /** The lists at the bottom of the screen. The others are opened from the More page. */
     val bar: List<Tab> = MainTabs,
     val folders: List<Uri> = emptyList(),
     val hasPermission: Boolean = false,
@@ -108,36 +128,59 @@ data class LibraryUi(
     val options: Playlist? = null,
     /** The songs that wait for the user to choose a playlist or vibes. */
     val adding: List<Long> = emptyList(),
+    /** Grows each time a list should go back to its beginning. */
+    val rewinds: Int = 0,
 ) {
-    val place: Playlist? get() = trail.lastOrNull()
-    val songs: Scope? get() = place?.scope ?: opened?.let { Scope.In(tab.kind!!, it.key) } ?: tab.scope
+    val top: Place? get() = trail.lastOrNull()
+    /** The list on screen. */
+    val list: String get() = top?.key ?: tab.name
+    /** Tells the pages of the trail apart. The lists of the bar are one page together. */
+    val page: String get() = if (top == null) "lists" else "${trail.size} ${top?.key}"
+    /** What [page] will be once [place] is open. */
+    internal fun next(place: Place) = "${trail.size + 1} ${place.key}"
+    /** The list on screen, if it is one of the main ones and not something that was opened from it. */
+    val shown: Tab? get() = if (top == null) tab else (top as? Place.OfTab)?.tab
+    val opened: Group? get() = (top as? Place.OfGroup)?.group
+    /** The kind of what is opened. */
+    val kind: GroupKind? get() = (top as? Place.OfGroup)?.kind
+    /** The opened playlist or folder. */
+    val place: Playlist? get() = (top as? Place.OfPlaylist)?.playlist
+    val screen: Screen? get() = (top as? Place.OfScreen)?.screen
+    val songs: Scope? get() = place?.scope ?: opened?.let { Scope.In(kind!!, it.key) } ?: shown?.scope
+    val filter: Filter get() = filters[list] ?: Filter()
+    /** The filter field is open. */
+    val filtering: Boolean get() = list in filters
 
     /** One step back, or null where only leaving the app is left. */
     fun back(): LibraryUi? = when {
-        panel == Panel.LYRICS -> copy(panel = Panel.MORE)
-        panel == Panel.SEARCH -> copy(panel = null, search = "")
         panel == Panel.NAME && draft?.songs?.isNotEmpty() == true -> copy(panel = Panel.ADD_TO, draft = null)
         panel == Panel.RULES && options != null -> copy(panel = Panel.OPTIONS, draft = null)
-        // A song found by the search was to be added.
-        (panel == Panel.ADD_TO || panel == Panel.VIBES) && opened == null && search.isNotEmpty() -> copy(panel = Panel.SEARCH, adding = emptyList())
         panel != null -> copy(panel = null, draft = null, options = null, adding = emptyList())
         selected.isNotEmpty() -> copy(selected = emptySet())
-        filtering -> copy(filtering = false, filter = Filter())
-        opened != null -> copy(opened = null, panel = if (search.isNotEmpty()) Panel.SEARCH else null)
-        trail.isNotEmpty() -> copy(trail = trail.dropLast(1))
-        tab !in bar -> LibraryUi(tab = bar.first(), panel = Panel.MORE, bar = bar, folders = folders, hasPermission = hasPermission)
+        filtering -> copy(filters = filters - list)
+        trail.isNotEmpty() -> copy(trail = trail.dropLast(1), search = if (screen == Screen.SEARCH) "" else search)
         else -> null
     }
+
+    /** The pages that lie on top of each other now, each as if it were the last one. */
+    val stack: List<LibraryUi> get() = List(trail.size + 1) { i -> if (i == trail.size) this else copy(trail = trail.take(i), selected = emptySet()) }
+
+    /** Opens a page on top. */
+    internal fun open(place: Place) = copy(trail = trail + place, filters = filters - place.key, selected = emptySet(), panel = null)
 }
 
-enum class Panel { SORT, SOURCES, MORE, SEARCH, LYRICS, ADD_TO, NAME, RULES, OPTIONS, MISSING, VIBES }
+/** What can be laid over a list for a while. */
+enum class Panel { SORT, NEW, ADD_TO, NAME, RULES, OPTIONS, VIBES }
 
 sealed interface LibraryAction {
     data class OpenTab(val tab: Tab) : LibraryAction
-    data class OpenGroup(val group: Group) : LibraryAction
+    data class OpenGroup(val kind: GroupKind, val group: Group) : LibraryAction
+    /** Opens the artist with this key, for example from an album. */
+    data class OpenArtist(val key: Long) : LibraryAction
+    data class OpenArtistOf(val song: Long) : LibraryAction
+    data class OpenAlbum(val key: Long) : LibraryAction
+    data class OpenScreen(val screen: Screen) : LibraryAction
     data class Search(val text: String) : LibraryAction
-    /** Opens an artist or album from the search. Going back leads to the search again. */
-    data class OpenFound(val tab: Tab, val group: Group) : LibraryAction
     data class ImportLyrics(val files: List<Uri>) : LibraryAction
     data class ImportLyricsFolder(val tree: Uri) : LibraryAction
     data object CancelImport : LibraryAction
@@ -177,7 +220,9 @@ sealed interface LibraryAction {
     data object ToggleFilter : LibraryAction
     data class SetFavorite(val songs: Set<Long>, val favorite: Boolean) : LibraryAction
     data class SetColumns(val columns: Int) : LibraryAction
-    data class Show(val panel: Panel?) : LibraryAction
+    data class Show(val panel: Panel) : LibraryAction
+    /** Takes away what is laid over the page, with all of its steps. */
+    data object ClosePanel : LibraryAction
     data class ToggleSelected(val row: Long) : LibraryAction
     data object SelectAll : LibraryAction
     data object ClearSelection : LibraryAction
@@ -194,16 +239,16 @@ sealed interface LibraryAction {
 class LibraryViewModel(application: Application, saved: SavedStateHandle) : AndroidViewModel(application) {
     private val library = (application as LibraryHost).library
     private val restored = saved.get<Bundle>(SAVED)?.let { LibraryUi().restored(it) }
-    private val mutableState = MutableStateFlow((restored?.first ?: LibraryUi()).copy(hasPermission = library.hasPermission()))
+    private val mutableState = MutableStateFlow((restored?.first ?: LibraryUi()).copy(hasPermission = library.hasPermission(), folders = library.folders()))
     val state: StateFlow<LibraryUi> = mutableState
     val scan: StateFlow<ScanState> = library.scanState
     val broken: Flow<List<BrokenFile>> by lazy { library.brokenFiles() }
     val permission get() = library.permission
 
-    private val filter = state.map { it.filter }.distinctUntilChanged().debounce { if (it.text.isEmpty()) 0 else 120 }
     private val scope = state.map { it.songs }.distinctUntilChanged()
-    private val kind = state.map { if (it.opened == null) it.tab.kind else null }.distinctUntilChanged()
+    private val kind = state.map { it.shown?.kind }.distinctUntilChanged()
 
+    /** How the list on screen is sorted. */
     val songOrders: StateFlow<List<Order<SongSort>>> =
         scope.flatMapLatest { if (it == null) flowOf(emptyList()) else library.songOrders(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -211,16 +256,57 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
         kind.flatMapLatest { if (it == null) flowOf(emptyList()) else library.groupOrders(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // The orders are read here again, because the ones above may still belong to the previous list.
-    val songs: Flow<PagingData<Song>> = scope.flatMapLatest { scope ->
-        if (scope == null) flowOf(PagingData.empty())
-        else combine(library.songOrders(scope), filter, ::Pair).flatMapLatest { (orders, filter) -> library.songs(scope, orders, filter) }
-    }.cachedIn(viewModelScope)
+    /** How the songs of [scope] are sorted. */
+    fun ordersOf(scope: Scope): Flow<List<Order<SongSort>>> = library.songOrders(scope)
 
-    val groups: Flow<PagingData<Group>> = kind.flatMapLatest { kind ->
-        if (kind == null) flowOf(PagingData.empty())
-        else combine(library.groupOrders(kind), filter, ::Pair).flatMapLatest { (orders, filter) -> library.groups(kind, orders, filter) }
-    }.cachedIn(viewModelScope)
+    /** A list whose pages stay loaded as long as somebody looks at it, and a little longer. */
+    private class Kept(val scope: CoroutineScope, val pages: Flow<PagingData<*>>) {
+        var users = 0
+        var end: Job? = null
+    }
+
+    private val kept = HashMap<Any, Kept>()
+
+    /**
+     * Several lists can be on screen at once, because one passes over the other. So each has pages of its own. A list that is shown
+     * again begins at [start], where it was scrolled to.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> keep(key: Any, pages: () -> Flow<PagingData<T>>): Flow<PagingData<T>> = kept.getOrPut(key) {
+        val scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+        Kept(scope, pages().cachedIn(scope)).also { expire(key, it) }
+    }.pages as Flow<PagingData<T>>
+
+    private fun expire(key: Any, list: Kept) {
+        list.end = viewModelScope.launch {
+            delay(KEEP_MS)
+            kept.remove(key)
+            list.scope.cancel()
+        }
+    }
+
+    /** Must be called for every list that is on screen, and [release] when it goes. */
+    fun hold(key: Any) { kept[key]?.run { users++; end?.cancel(); end = null } }
+    fun release(key: Any) { kept[key]?.let { if (--it.users == 0) expire(key, it) } }
+
+    private fun filterOf(list: String) = state.map { it.filters[list] ?: Filter() }.distinctUntilChanged().debounce { if (it.text.isEmpty()) 0 else 120 }
+
+    fun songs(list: String, scope: Scope, start: Int = 0): Flow<PagingData<Song>> = keep(list to scope) {
+        combine(library.songOrders(scope), filterOf(list), ::Pair).flatMapLatest { (orders, filter) -> library.songs(scope, orders, filter, start) }
+    }
+
+    fun groups(list: String, kind: GroupKind, start: Int = 0): Flow<PagingData<Group>> = keep(list to kind) {
+        combine(library.groupOrders(kind), filterOf(list), ::Pair).flatMapLatest { (orders, filter) -> library.groups(kind, orders, filter, start) }
+    }
+
+    private val covers = LruCache<Scope, List<String>>(300)
+    /** Pictures of different albums in [scope], and what is known of them already, so that rows do not flicker when they come back. */
+    fun covers(scope: Scope): Flow<List<String>> = library.covers(scope).onEach { covers.put(scope, it) }
+    fun knownCovers(scope: Scope): List<String>? = covers[scope]
+    fun albums(within: Scope.In): Flow<List<Group>> = library.albums(within)
+    /** How many songs in [scope] were heard at least once. */
+    fun heard(scope: Scope): Flow<Int> = library.heard(scope)
+    fun albumFacts(album: String): Flow<AlbumFacts?> = album.toLongOrNull()?.let(library::albumFacts) ?: flowOf(null)
 
     val columns: StateFlow<Int> = library.gridColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 3)
 
@@ -257,10 +343,10 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             Storage.failures.collect { now -> if (now > before) mutableState.update { it.copy(notice = ListNotice.NotSaved) }; before = now }
         }
         viewModelScope.launch { library.startedOver.first { it }; mutableState.update { it.copy(notice = ListNotice.StartedOver) } }
-        restored?.second?.let { place ->
+        restored?.second?.let { rest ->
             viewModelScope.launch {
                 val byId = library.playlists.first().associateBy { it.id }
-                mutableState.update { ui -> if (ui.trail.isEmpty()) ui.copy(trail = generateSequence(byId[place]) { byId[it.parentId] }.toList().asReversed()) else ui }
+                mutableState.update { ui -> if (ui.trail == restored.first.trail) ui.copy(trail = ui.trail + rest.current(byId)) else ui }
             }
         }
         viewModelScope.launch {
@@ -269,19 +355,16 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             (application as AppearanceHost).appearance.custom.filterNotNull().map { it.bar }.distinctUntilChanged().collect { bar ->
                 val start = first
                 first = false
-                mutableState.update { if (start) it.copy(bar = bar, tab = bar.first()) else it.copy(bar = bar) }
+                mutableState.update { if (start || it.tab !in bar) it.copy(bar = bar, tab = bar.first()) else it.copy(bar = bar) }
             }
         }
         viewModelScope.launch {
-            state.map { it.tab == Tab.PLAYLISTS || it.panel == Panel.ADD_TO }.distinctUntilChanged()
+            state.map { ui -> ui.tab == Tab.PLAYLISTS || ui.panel == Panel.ADD_TO || ui.trail.any { it is Place.OfPlaylist || it == Place.OfTab(Tab.PLAYLISTS) } }.distinctUntilChanged()
                 .flatMapLatest { if (it) library.playlists else emptyFlow() }.collect { all ->
                     mutablePlaylists.value = all
                     val byId = all.associateBy { it.id }
-                    // What is open may have been renamed, moved or deleted.
-                    mutableState.update { ui ->
-                        val last = ui.trail.lastOrNull { it.id in byId }
-                        ui.copy(trail = generateSequence(byId[last?.id]) { byId[it.parentId] }.toList().asReversed(), options = byId[ui.options?.id])
-                    }
+                    // What is open may have been renamed or deleted.
+                    mutableState.update { ui -> ui.copy(trail = ui.trail.current(byId), options = byId[ui.options?.id]) }
                 }
         }
     }
@@ -310,7 +393,9 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
         }
         mutableState.update {
             it.copy(
-                opened = if (draft.vibe) it.opened?.copy(name = name) else it.opened,
+                trail = if (!draft.vibe) it.trail else it.trail.map { place ->
+                    if (place is Place.OfGroup && place.kind == GroupKind.VIBE && place.group.key == draft.id.toString()) place.copy(group = place.group.copy(name = name)) else place
+                },
                 panel = null, draft = null, options = null, adding = emptyList(), selected = if (draft.songs.isEmpty()) it.selected else emptySet(),
                 notice = if (draft.songs.isEmpty()) it.notice else ListNotice.Added(draft.songs.size, name),
             )
@@ -321,20 +406,36 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
 
     fun send(action: LibraryAction) {
         when (action) {
-            is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "") }
-            is LibraryAction.OpenGroup ->
-                mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), filtering = it.filter.losslessOnly, selected = emptySet()) }
+            is LibraryAction.OpenTab -> mutableState.update {
+                // Something from the More page lies on top of it.
+                if (action.tab !in it.bar) it.open(Place.OfTab(action.tab))
+                else if (it.tab == action.tab && it.trail.isEmpty() && it.panel == null) it.copy(rewinds = it.rewinds + 1)
+                else it.copy(tab = action.tab, trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "")
+            }
+            is LibraryAction.OpenGroup -> mutableState.update { it.open(Place.OfGroup(action.kind, action.group)) }
+            is LibraryAction.OpenArtist -> launch {
+                // Collections name an artist that no single song has.
+                val kind = GroupKind.ARTIST.takeIf { library.group(it, "${action.key}") != null } ?: GroupKind.ALBUM_ARTIST
+                library.group(kind, "${action.key}")?.let { send(LibraryAction.OpenGroup(kind, it)) }
+            }
+            is LibraryAction.OpenArtistOf -> launch { library.artistOf(action.song)?.let { send(LibraryAction.OpenGroup(GroupKind.ARTIST, it)) } }
+            is LibraryAction.OpenAlbum -> launch { library.group(GroupKind.ALBUM, "${action.key}")?.let { send(LibraryAction.OpenGroup(GroupKind.ALBUM, it)) } }
+            is LibraryAction.OpenScreen -> {
+                if (action.screen == Screen.SEARCH && !searched) { searched = true; launch { library.search("the") } }
+                mutableState.update {
+                    val place = Place.OfScreen(action.screen)
+                    // More is the beginning of a new trail, like a list of the bar.
+                    val under = if (action.screen == Screen.MORE) it.copy(trail = emptyList()) else it.copy(trail = it.trail - place)
+                    under.open(place).copy(search = if (action.screen == Screen.SEARCH) "" else it.search, folders = if (action.screen == Screen.SOURCES) library.folders() else it.folders)
+                }
+            }
             is LibraryAction.Search -> mutableState.update { it.copy(search = action.text) }
-            is LibraryAction.OpenFound ->
-                mutableState.update { it.copy(tab = action.tab, opened = action.group, trail = emptyList(), panel = null, filter = Filter(), filtering = false, selected = emptySet()) }
             is LibraryAction.ImportLyrics -> library.importLyrics(action.files)
             is LibraryAction.ImportLyricsFolder -> library.importLyrics(action.tree)
             LibraryAction.CancelImport -> library.cancelImport()
             is LibraryAction.DecideImport -> launch { library.decideImport(action.import, action.song) }
             LibraryAction.DiscardImports -> launch { library.discardImports() }
-            is LibraryAction.OpenPlaylist -> mutableState.update {
-                it.copy(trail = it.trail + action.playlist, filter = Filter(), filtering = false, selected = emptySet())
-            }
+            is LibraryAction.OpenPlaylist -> mutableState.update { it.open(Place.OfPlaylist(action.playlist)) }
             is LibraryAction.StartDraft -> mutableState.update {
                 it.copy(draft = action.draft, panel = if (action.draft.kind == PlaylistKind.SMART) Panel.RULES else Panel.NAME)
             }
@@ -365,12 +466,12 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 val songs = state.value.adding
                 if (action.playlist == null) library.setFavorite(songs, true) else library.addToPlaylist(action.playlist.id, songs)
                 val notice = if (action.playlist == null) ListNotice.Favored(songs.size) else ListNotice.Added(songs.size, action.playlist.name)
-                mutableState.update { it.copy(adding = emptyList(), panel = if (it.opened == null && it.search.isNotEmpty()) Panel.SEARCH else null, selected = emptySet(), notice = notice) }
+                mutableState.update { it.copy(adding = emptyList(), panel = null, selected = emptySet(), notice = notice) }
             }
             is LibraryAction.ShowVibes -> mutableState.update { it.copy(adding = action.songs ?: it.adding, panel = Panel.VIBES) }
             is LibraryAction.ChooseVibe -> launch { library.chooseVibe(action.vibe, action.songs, action.choice) }
             is LibraryAction.DeleteVibe -> {
-                mutableState.update { it.copy(panel = null, draft = null, opened = null) }
+                mutableState.update { it.copy(panel = null, draft = null, trail = it.trail.filterNot { place -> place is Place.OfGroup && place.kind == GroupKind.VIBE && place.group.key == action.id.toString() }) }
                 launch { library.deleteVibe(action.id) }
             }
             LibraryAction.RestoreVibes -> launch { library.addDefaultVibes() }
@@ -386,18 +487,14 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 mutableState.update { it.copy(notice = null) }
             }
             LibraryAction.ForgetNotice -> mutableState.update { it.copy(notice = null) }
-            is LibraryAction.SetFilter -> mutableState.update { it.copy(filter = action.filter, selected = emptySet()) }
+            is LibraryAction.SetFilter -> mutableState.update { it.copy(filters = it.filters + (it.list to action.filter), selected = emptySet()) }
             LibraryAction.ToggleFilter -> mutableState.update {
-                it.copy(filtering = !it.filtering, filter = if (it.filtering) Filter() else it.filter, selected = emptySet())
+                it.copy(filters = if (it.filtering) it.filters - it.list else it.filters + (it.list to Filter()), selected = emptySet())
             }
             is LibraryAction.SetFavorite -> launch { library.setFavorite(action.songs, action.favorite) }
             is LibraryAction.SetColumns -> launch { library.setGridColumns(action.columns) }
-            is LibraryAction.Show -> {
-                if (action.panel == Panel.SEARCH && !searched) { searched = true; launch { library.search("the") } }
-                mutableState.update {
-                    it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
-                }
-            }
+            is LibraryAction.Show -> mutableState.update { it.copy(panel = action.panel) }
+            LibraryAction.ClosePanel -> mutableState.update { it.copy(panel = null, draft = null, options = null, adding = emptyList()) }
             is LibraryAction.ToggleSelected -> mutableState.update {
                 it.copy(selected = if (action.row in it.selected) it.selected - action.row else it.selected + action.row)
             }
@@ -411,11 +508,11 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 library.setSongOrders(scope, next(library.songOrders(scope).first(), action.by))
             }
             is LibraryAction.SortGroups -> launch {
-                val kind = state.value.tab.kind ?: return@launch
+                val kind = state.value.shown?.kind ?: return@launch
                 library.setGroupOrders(kind, next(library.groupOrders(kind).first(), action.by))
             }
-            is LibraryAction.AddFolder -> { library.addFolder(action.tree); send(LibraryAction.Show(state.value.panel)) }
-            is LibraryAction.RemoveFolder -> { library.removeFolder(action.tree); send(LibraryAction.Show(Panel.SOURCES)) }
+            is LibraryAction.AddFolder -> { library.addFolder(action.tree); mutableState.update { it.copy(folders = library.folders()) } }
+            is LibraryAction.RemoveFolder -> { library.removeFolder(action.tree); mutableState.update { it.copy(folders = library.folders()) } }
             LibraryAction.Rescan -> library.requestScan()
             LibraryAction.PermissionChanged -> {
                 val has = library.hasPermission()
@@ -440,5 +537,11 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
     }
 
     /** Short enough to feel immediate, long enough not to search for every letter of a fast typist. */
-    private companion object { const val TYPING_MS = 30L; const val SAVED = "library" }
+    private companion object { const val TYPING_MS = 30L; const val SAVED = "library"; const val KEEP_MS = 15_000L }
+}
+
+/** The same places with what is known about their playlists now. What was deleted is gone, with everything that lay on it. */
+private fun List<Place>.current(playlists: Map<Long, Playlist>): List<Place> {
+    val gone = indexOfFirst { it is Place.OfPlaylist && it.playlist.id !in playlists }
+    return (if (gone < 0) this else take(gone)).map { if (it is Place.OfPlaylist) Place.OfPlaylist(playlists.getValue(it.playlist.id)) else it }
 }

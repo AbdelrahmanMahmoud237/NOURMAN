@@ -27,6 +27,20 @@ internal val Tab.label get() = when (this) {
     Tab.PLAYLISTS -> R.string.tab_playlists
 }
 
+internal val Tab.icon get() = when (this) {
+    Tab.SONGS -> Icons.Song
+    Tab.ALBUMS -> Icons.Album
+    Tab.ARTISTS, Tab.ALBUM_ARTISTS -> Icons.Artist
+    Tab.VIBES -> Icons.Vibe
+    Tab.GENRES -> Icons.Radio
+    Tab.FOLDERS -> Icons.Folder
+    Tab.YEARS -> Icons.Clock
+    Tab.RECENT -> Icons.Add
+    Tab.MOST_PLAYED -> Icons.Statistics
+    Tab.FAVORITES -> Icons.Heart
+    Tab.PLAYLISTS -> Icons.Playlist
+}
+
 internal val LowPower.label get() = when (this) {
     LowPower.AUTO -> R.string.low_power_auto
     LowPower.ON -> R.string.on
@@ -155,12 +169,14 @@ internal val Gesture.label get() = when (this) {
     Gesture.COVER_HOLD -> R.string.gesture_cover_hold
     Gesture.MINI_SWIPE -> R.string.gesture_mini_swipe
     Gesture.GRID_PINCH -> R.string.gesture_grid_pinch
+    Gesture.PAGE_SWIPE -> R.string.gesture_page_swipe
 }
 
 internal val GestureAction.label get() = when (this) {
     GestureAction.NONE -> R.string.nothing
     GestureAction.SKIP -> R.string.action_skip
     GestureAction.COLUMNS -> R.string.covers_per_row
+    GestureAction.PAGES -> R.string.action_pages
     GestureAction.PLAY_NEXT -> R.string.play_next
     GestureAction.ADD_TO_QUEUE -> R.string.add_to_queue
     GestureAction.FAVORITE -> R.string.favorite

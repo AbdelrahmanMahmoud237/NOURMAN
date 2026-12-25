@@ -14,7 +14,7 @@ enum class Control { SHUFFLE, PREVIOUS, SEEK_BACK, PLAY, SEEK_FORWARD, NEXT, REP
 enum class Tool { SOUND, LOOK, VIBES, LYRICS, QUEUE }
 
 enum class GestureAction {
-    NONE, SKIP, COLUMNS, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
+    NONE, SKIP, COLUMNS, PAGES, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
 }
 
 private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES)
@@ -34,6 +34,7 @@ enum class Gesture(val choices: List<GestureAction>, val default: GestureAction)
     COVER_HOLD(ForCover, GestureAction.NONE),
     MINI_SWIPE(listOf(GestureAction.NONE, GestureAction.SKIP), GestureAction.SKIP),
     GRID_PINCH(listOf(GestureAction.NONE, GestureAction.COLUMNS), GestureAction.COLUMNS),
+    PAGE_SWIPE(listOf(GestureAction.NONE, GestureAction.PAGES), GestureAction.PAGES),
 }
 
 /** Things in the user's order, some of them hidden. All of them are always in [order]. */
@@ -67,7 +68,7 @@ data class Custom(
     val presets: List<LookPreset> = emptyList(),
     /** The first [BAR] shown ones are at the bottom of the screen, the others under More. */
     val tabs: Ordered<Tab> = Ordered(MainTabs + (Tab.entries - MainTabs.toSet())),
-    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.COVER, Column.NUMBER, Column.PLAYS, Column.TEMPO, Column.ENERGY)),
+    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.NUMBER, Column.PLAYS, Column.TEMPO, Column.ENERGY)),
     val modules: Ordered<Module> = Ordered(Module.entries, setOf(Module.QUEUE)),
     val controls: Ordered<Control> = Ordered(Control.entries, setOf(Control.SEEK_BACK, Control.SEEK_FORWARD, Control.FAVORITE)),
     val tools: Ordered<Tool> = Ordered(Tool.entries),
@@ -87,7 +88,7 @@ data class Custom(
     )
 
     companion object {
-        const val BAR = 4
+        const val BAR = 5
         /** More do not fit beside each other. */
         const val MAX_CONTROLS = 6
         const val OWN = "own:"

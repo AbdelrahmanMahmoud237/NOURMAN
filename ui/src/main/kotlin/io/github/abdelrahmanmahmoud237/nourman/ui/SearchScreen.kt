@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -47,63 +49,69 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.LineResult
 import io.github.abdelrahmanmahmoud237.nourman.library.SearchResults
 import io.github.abdelrahmanmahmoud237.nourman.library.SearchText
-import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 
 /** How many entries of a kind show before the user asks for all. */
 private const val FEW = 4
 
 /** One field for everything: titles, artists, albums and lines of lyrics. */
 @Composable
-internal fun SearchScreen(
-    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, modifier: Modifier, onPlay: (List<Song>, Int) -> Unit, onAction: (Song, GestureAction) -> Unit,
-    onLine: (List<LineResult>, Int) -> Unit,
-) {
-    val actions = rememberSongActions(onAction)
-    val results by model.results.collectAsStateWithLifecycle()
+internal fun SearchScreen(desk: Desk, ui: LibraryUi, player: PlayerState) {
+    val actions = rememberSongActions(desk::act)
+    val results by desk.model.results.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     var allSongs by rememberSaveable(ui.search) { mutableStateOf(false) }
-    LaunchedEffect(results) { list.scrollToItem(0) }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.Back, stringResource(R.string.back)) { model.send(LibraryAction.Back) }
-            SearchField(ui.search, stringResource(R.string.search_hint), Modifier.weight(1f)) { model.send(LibraryAction.Search(it)) }
+    val entrance = rememberEntrance(results != null && hasCome())
+    // New results begin at the top, but not the old ones when somebody comes back from an album.
+    var seen by remember { mutableStateOf(results) }
+    LaunchedEffect(results) { if (results !== seen) { seen = results; list.scrollToItem(0) } }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.Back, stringResource(R.string.back)) { desk.send(LibraryAction.Back) }
+            SearchField(ui.search, stringResource(R.string.search_hint), Modifier.weight(1f)) { desk.send(LibraryAction.Search(it)) }
         }
         val found = results ?: return@Column Hint(R.string.search_help)
         if (found.isEmpty) return@Column Hint(R.string.search_nothing)
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
-            songs(found, allSongs, player, onPlay, actions) { allSongs = true }
+            songs(desk, found, allSongs, player, actions, entrance) { allSongs = true }
+            groups(desk, ui, R.string.tab_artists, GroupKind.ARTIST, found.artists, entrance, 6)
+            groups(desk, ui, R.string.tab_albums, GroupKind.ALBUM, found.albums, entrance, 8)
             if (found.lines.isNotEmpty()) heading(R.string.lyrics)
-            items(found.lines.size, { "line ${found.lines[it].song.id}" }, { "line" }) { index -> LineRow(found.lines[index], found.text) { onLine(found.lines, index) } }
-            groups(R.string.tab_artists, "artist", found.artists, found.text) { model.send(LibraryAction.OpenFound(Tab.ARTISTS, it)) }
-            groups(R.string.tab_albums, "album", found.albums, found.text) { model.send(LibraryAction.OpenFound(Tab.ALBUMS, it)) }
+            items(found.lines.size, { "line ${found.lines[it].song.id}" }, { "line" }) { index ->
+                LineRow(found.lines[index], found.text, Modifier.arrives(entrance, 10 + index, Arrivals.Swing)) { desk.playLine(found.lines, index, player.current?.songId) }
+            }
         }
     }
 }
 
-private fun LazyListScope.songs(
-    found: SearchResults, all: Boolean, player: PlayerState, onPlay: (List<Song>, Int) -> Unit, actions: SongActionMaker, onAll: () -> Unit,
-) {
+private fun LazyListScope.songs(desk: Desk, found: SearchResults, all: Boolean, player: PlayerState, actions: SongActionMaker, entrance: Entrance, onAll: () -> Unit) {
     if (found.songs.isEmpty()) return
     heading(R.string.tab_songs)
     items(if (all) found.songs.size else minOf(FEW, found.songs.size), { "song ${found.songs[it].id}" }, { "song" }) { index ->
         val song = found.songs[index]
         val own = remember(song, actions) { actions.of(song) }
-        SwipeRow(own.toEnd, own.toStart) {
+        val current = song.id == player.current?.songId
+        SwipeRow(own.toEnd, own.toStart, Modifier.arrives(entrance, 1 + index, Arrivals.Swing)) {
             Row(
-                Modifier.rowActions(*own.all).fillMaxWidth().clickable { onPlay(found.songs, index) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
+                Modifier.rowActions(*own.all).fillMaxWidth().clickable { desk.connection.send(PlayerAction.PlaySongs(found.songs, index)) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
+                Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
                 Column(Modifier.weight(1f)) {
-                    Marked(song.title, found.text, Nour.type.body, current = song.id == player.current?.songId)
+                    Marked(song.title, found.text, Nour.type.body, current = current)
                     val artist = song.artist ?: stringResource(R.string.unknown_artist)
                     Marked(if (song.album == null) artist else "$artist, ${song.album}", found.text, Nour.type.small)
                 }
@@ -116,27 +124,23 @@ private fun LazyListScope.songs(
     }
 }
 
-private fun LazyListScope.groups(title: Int, kind: String, groups: List<Group>, search: SearchText, onOpen: (Group) -> Unit) {
+private fun LazyListScope.groups(desk: Desk, ui: LibraryUi, title: Int, kind: GroupKind, groups: List<Group>, entrance: Entrance, place: Int) {
     if (groups.isEmpty()) return
     heading(title)
-    items(groups, { "$kind ${it.key}" }, { "group" }) { group ->
-        Row(
-            Modifier.fillMaxWidth().clickable { onOpen(group) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            if (kind == "album") Box(Modifier.size(44.dp)) { Cover(group.art, Covers.Size.SMALL) }
-            Column(Modifier.weight(1f)) {
-                Marked(group.name.orEmpty(), search, Nour.type.body)
-                Text(pluralStringResource(R.plurals.songs, group.songs, group.songs), style = Nour.type.small, color = Nour.colors.muted)
-            }
-        }
+    item("shelf $kind", "shelf") {
+        val round = kind == GroupKind.ARTIST
+        Shelf(groups.map { group ->
+            Exhibit(
+                group.key, group.art, group.name.orEmpty(), pluralStringResource(R.plurals.songs, group.songs, group.songs), round, ui.next(Place.OfGroup(kind, group)),
+            ) { desk.send(LibraryAction.OpenGroup(kind, group)) }
+        }, entrance, place, if (round) 104.dp else 128.dp)
     }
 }
 
 /** A line of lyrics with its song below. The time at the end is where it will play from. */
 @Composable
-private fun LineRow(result: LineResult, search: SearchText, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(if (result.startMs == null) R.string.play else R.string.play_from_here), onClick = onClick)
+private fun LineRow(result: LineResult, search: SearchText, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().clickable(onClickLabel = stringResource(if (result.startMs == null) R.string.play else R.string.play_from_here), onClick = onClick)
         .lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp, vertical = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {

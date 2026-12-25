@@ -23,20 +23,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,22 +49,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
@@ -81,17 +97,22 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.times
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.AudioFormats
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
 import io.github.abdelrahmanmahmoud237.nourman.player.RepeatMode
+import io.github.abdelrahmanmahmoud237.nourman.theme.Conveyor
+import io.github.abdelrahmanmahmoud237.nourman.theme.Heart
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.Palette
+import io.github.abdelrahmanmahmoud237.nourman.theme.PlayPause
+import io.github.abdelrahmanmahmoud237.nourman.theme.SignButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
@@ -108,6 +129,16 @@ class Progress(private val played: State<Long>, private val duration: State<Long
     val durationMs get() = duration.value
     val fraction: Float get() = scrub ?: duration.value?.takeIf { it > 0 }?.let { (played.value.toFloat() / it).coerceIn(0f, 1f) } ?: 0f
     val positionMs: Long get() = scrub?.let { s -> duration.value?.let { (it * s).toLong() } } ?: played.value
+}
+
+/** Where the current song is. Null in previews and tests of single parts. */
+val LocalProgress = staticCompositionLocalOf<Progress?> { null }
+
+/** The cover of what plays now lies in the shadow of the eclipse, wherever it is shown. */
+@Composable
+internal fun Modifier.eclipsed(current: Boolean): Modifier {
+    val progress = LocalProgress.current
+    return if (!current || progress == null) this else eclipse { progress.fraction }
 }
 
 @Composable
@@ -156,7 +187,7 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 @Composable
 fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
-    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, onDesign: () -> Unit, onVibes: () -> Unit,
+    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, flight: CoverFlight, onDesign: () -> Unit, onVibes: () -> Unit,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
@@ -169,7 +200,7 @@ fun NowPlaying(
     val screen = @Composable {
         if (!covered) tools()
         for (module in modules) when (module) {
-            Module.COVER -> Artwork(connection, state, progress, sheet, if (covered) tools else null) { action ->
+            Module.COVER -> Artwork(connection, state, progress, sheet, flight, if (covered) tools else null) { action ->
                 when (action) {
                     GestureAction.FAVORITE -> favor()
                     GestureAction.PREVIOUS -> connection.send(PlayerAction.Previous)
@@ -181,7 +212,13 @@ fun NowPlaying(
                     else -> Unit
                 }
             }
-            Module.NAMES -> Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) { Names(state, details, favor) }
+            Module.NAMES -> Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+                Names(
+                    state, details, favor,
+                    onAlbum = details?.albumId?.let { album -> { model.send(LibraryAction.OpenAlbum(album)); sheet.close() } },
+                    onArtist = if (details == null || state.current?.artist == null) null else ({ model.send(LibraryAction.OpenArtistOf(songId!!)); sheet.close() }),
+                )
+            }
             Module.TIMELINE -> Box(Modifier.padding(horizontal = 20.dp)) { Timeline(progress, details) { connection.send(PlayerAction.SeekTo(it)) } }
             Module.CONTROLS -> Box(Modifier.padding(horizontal = 20.dp)) { Transport(state, custom.controls.shown, details?.favorite, favor, connection::send) }
             Module.LYRICS -> {
@@ -248,7 +285,9 @@ private fun Tools(tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound
 
 /** [tools] lie on the cover. [onAction] is for what the cover cannot do itself. */
 @Composable
-private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, tools: (@Composable () -> Unit)?, onAction: (GestureAction) -> Unit) {
+private fun Artwork(
+    connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, flight: CoverFlight, tools: (@Composable () -> Unit)?, onAction: (GestureAction) -> Unit,
+) {
     val pager = rememberQueuePager(state, connection::send)
     val scope = rememberCoroutineScope()
     val custom by rememberUpdatedState(LocalCustom.current)
@@ -287,7 +326,8 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
         val covers = LocalCovers.current
         LaunchedEffect(open) { covers.keepNeighbors(open) }
         HorizontalPager(
-            pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1,
+            // While the player opens, its cover grows out of the small one in the closed player.
+            pager, Modifier.fillMaxSize().onGloballyPositioned { flight.lands(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }, beyondViewportPageCount = 1,
             key = { connection.itemAt(it)?.key ?: "none $it" },
             userScrollEnabled = custom.action(Gesture.COVER_SWIPE) == GestureAction.SKIP,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
@@ -321,7 +361,7 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
  * It runs from left to right in every language, like the time line below it.
  */
 @Composable
-private fun Modifier.eclipse(fraction: () -> Float): Modifier {
+internal fun Modifier.eclipse(fraction: () -> Float): Modifier {
     val rim = Nour.colors.accent
     val shadow = Nour.colors.shadow
     return this then Modifier.drawWithContent { eclipse(fraction(), rim, shadow) }
@@ -329,6 +369,11 @@ private fun Modifier.eclipse(fraction: () -> Float): Modifier {
 
 private fun ContentDrawScope.eclipse(fraction: Float, rim: Color, shadow: Color) {
     drawContent()
+    shade(fraction, rim, shadow)
+}
+
+/** The shadow itself, on whatever was drawn before. */
+internal fun DrawScope.shade(fraction: Float, rim: Color, shadow: Color) {
     val bulge = size.width * 40 / 390
     val edge = -bulge + (size.width + bulge) * fraction // where the rim meets the top and bottom
     if (fraction <= 0f) return
@@ -350,17 +395,56 @@ private fun ContentDrawScope.eclipse(fraction: Float, rim: Color, shadow: Color)
                 startX = 0f, endX = (edge + bulge).coerceAtLeast(1f),
             ),
         )
-        drawPath(curve, rim, style = Stroke(2.dp.toPx()))
+        // On a small cover the rim is finer.
+        drawPath(curve, rim, style = Stroke((if (size.width < 100.dp.toPx()) 1.5.dp else 2.dp).toPx()))
+    }
+}
+
+/** The cover on its way between the closed and the open player. It is always exactly as far as the sheet. */
+@Stable
+class CoverFlight {
+    /** The sheet both places are measured in. */
+    var sheet: LayoutCoordinates? = null
+    private var small by mutableStateOf<Rect?>(null)
+    private var large by mutableStateOf<Rect?>(null)
+    private val clip = Path()
+
+    internal fun starts(place: LayoutCoordinates) { small = within(place) ?: return }
+    internal fun lands(place: LayoutCoordinates) { large = within(place) ?: return }
+    /** Without a cover in the open player there is nothing to fly to. */
+    internal fun forget() { large = null }
+
+    private fun within(place: LayoutCoordinates) = sheet?.takeIf { it.isAttached && place.isAttached }?.localBoundingBoxOf(place, false)?.takeIf { it.width > 1 && it.height > 1 }
+
+    internal fun isOn(sheet: SheetState) = sheet.fraction > 0f && sheet.fraction < 1f && small != null && large != null
+
+    /** [image] on its way, in the shadow of the song's progress. It begins as a disc and ends as a cover with corners. */
+    internal fun DrawScope.draw(sheet: SheetState, image: ImageBitmap?, empty: Palette, progress: Float) {
+        if (!isOn(sheet)) return
+        val from = small ?: return
+        val to = large ?: return
+        val way = sheet.fraction
+        val at = Rect(lerp(from.left, to.left, way), lerp(from.top, to.top, way), lerp(from.right, to.right, way), lerp(from.bottom, to.bottom, way))
+        val corner = (at.minDimension / 2) * (1 - way) * (1 - way)
+        clip.rewind()
+        clip.addRoundRect(RoundRect(at, CornerRadius(corner)))
+        clipPath(clip) {
+            if (image != null) crop(image, at) else {
+                drawRect(empty.raised, at.topLeft, at.size)
+                drawCircle(empty.line, at.minDimension * 0.33f, at.center, style = Stroke(1.dp.toPx()))
+            }
+            inset(at.left, at.top, size.width - at.right, size.height - at.bottom) { shade(progress, empty.accent, empty.shadow) }
+        }
     }
 }
 
 @Composable
-private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> Unit) {
+private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> Unit, onAlbum: (() -> Unit)?, onArtist: (() -> Unit)?) {
     Row {
         Column(Modifier.weight(1f)) {
             // Long titles get smaller instead of pushing everything else around.
             val height = with(LocalDensity.current) { 54.sp.toDp() }
-            Box(Modifier.height(height), Alignment.CenterStart) {
+            Box(Modifier.then(if (onAlbum == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.open_album), onClick = onAlbum)).height(height), Alignment.CenterStart) {
                 BasicText(
                     state.current?.title ?: stringResource(R.string.unknown_file), Modifier.semantics { heading() },
                     style = Nour.type.display.copy(color = Nour.colors.text, lineHeight = 1.1.em), maxLines = 2,
@@ -369,15 +453,14 @@ private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> U
             }
             Text(
                 state.error?.let { stringResource(R.string.playback_failed, it) } ?: state.current?.artist ?: stringResource(R.string.unknown_artist),
-                Modifier.padding(top = 6.dp).semantics { if (state.error != null) liveRegion = LiveRegionMode.Polite }, Nour.type.large,
+                (if (onArtist == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.open_artist), onClick = onArtist))
+                    .heightIn(min = 48.dp).wrapContentHeight().semantics { if (state.error != null) liveRegion = LiveRegionMode.Polite }, Nour.type.large,
                 if (state.error != null) Nour.colors.accent else Nour.colors.muted, lines = if (state.error != null) 2 else 1,
             )
         }
-        if (details != null) IconButton(
-            if (details.favorite) Icons.HeartFilled else Icons.Heart, stringResource(R.string.favorite),
-            tint = if (details.favorite) Nour.colors.accent else Nour.colors.text,
-            state = stringResource(if (details.favorite) R.string.on else R.string.off), onClick = onFavorite,
-        )
+        if (details != null) SignButton(
+            stringResource(R.string.favorite), state = stringResource(if (details.favorite) R.string.on else R.string.off), onClick = onFavorite,
+        ) { Heart(details.favorite, state.current?.key, Nour.colors.accent, Nour.colors.text, 24.dp) }
     }
 }
 
@@ -450,6 +533,8 @@ internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) 
 @Composable
 internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Boolean?, onFavorite: () -> Unit, send: (PlayerAction) -> Unit) {
     val colors = Nour.colors
+    var skipped by remember { mutableIntStateOf(0) }
+    var returned by remember { mutableIntStateOf(0) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
             // Many buttons on a narrow screen get smaller instead of falling off its edge.
@@ -462,16 +547,17 @@ internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Bo
                             Icons.Shuffle, stringResource(R.string.shuffle), size = size, tint = if (state.shuffled) colors.accent else colors.muted,
                             state = stringResource(if (state.shuffled) R.string.on else R.string.off),
                         ) { send(PlayerAction.ToggleShuffle) }
-                        Control.PREVIOUS -> IconButton(Icons.Previous, stringResource(R.string.previous), size = size, iconSize = 28.dp) { send(PlayerAction.Previous) }
+                        Control.PREVIOUS -> SignButton(stringResource(R.string.previous), size = size, onClick = { returned++; send(PlayerAction.Previous) }) {
+                            Conveyor(Icons.Previous, -1, returned, colors.text, 28.dp)
+                        }
                         Control.SEEK_BACK -> IconButton(Icons.SeekBack, stringResource(R.string.seek_back), size = size) { send(PlayerAction.SeekBy(-10_000)) }
-                        Control.PLAY -> IconButton(
-                            if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
-                            size = size, iconSize = 32.dp, tint = colors.accent, outlined = true,
-                        ) { send(PlayerAction.PlayPause) }
+                        Control.PLAY -> SignButton(
+                            stringResource(if (state.showPlay) R.string.play else R.string.pause), size = size, frame = colors.accent, onClick = { send(PlayerAction.PlayPause) },
+                        ) { PlayPause(!state.showPlay, colors.accent, 34.dp) }
                         Control.SEEK_FORWARD -> IconButton(Icons.SeekForward, stringResource(R.string.seek_forward), size = size) { send(PlayerAction.SeekBy(10_000)) }
-                        Control.NEXT -> IconButton(
-                            Icons.Next, stringResource(R.string.next), size = size, iconSize = 28.dp, enabled = state.nextIndex != null,
-                        ) { send(PlayerAction.Next) }
+                        Control.NEXT -> SignButton(stringResource(R.string.next), size = size, enabled = state.nextIndex != null, onClick = { skipped++; send(PlayerAction.Next) }) {
+                            Conveyor(Icons.Next, 1, skipped, if (state.nextIndex != null) colors.text else colors.line, 28.dp)
+                        }
                         Control.REPEAT -> IconButton(
                             if (state.repeat == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat, stringResource(R.string.repeat), size = size,
                             tint = if (state.repeat == RepeatMode.OFF) colors.muted else colors.accent,
@@ -483,10 +569,9 @@ internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Bo
                                 },
                             ),
                         ) { send(PlayerAction.ChangeRepeat) }
-                        Control.FAVORITE -> IconButton(
-                            if (favorite == true) Icons.HeartFilled else Icons.Heart, stringResource(R.string.favorite), size = size, enabled = favorite != null,
-                            tint = if (favorite == true) colors.accent else colors.muted, state = stringResource(if (favorite == true) R.string.on else R.string.off), onClick = onFavorite,
-                        )
+                        Control.FAVORITE -> SignButton(
+                            stringResource(R.string.favorite), size = size, enabled = favorite != null, state = stringResource(if (favorite == true) R.string.on else R.string.off), onClick = onFavorite,
+                        ) { Heart(favorite == true, state.current?.key, colors.accent, colors.muted) }
                     }
                 }
             }
@@ -522,25 +607,29 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
 
 /** The closed player. Swipe it sideways for another song, drag it up or tap it to open the player. */
 @Composable
-fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, modifier: Modifier = Modifier) {
+fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, flight: CoverFlight, modifier: Modifier = Modifier) {
     val pager = rememberQueuePager(state, connection::send)
     val colors = Nour.colors
     val previous = RowAction(stringResource(R.string.previous), Icons.Previous) { connection.send(PlayerAction.Previous) }
     val next = RowAction(stringResource(R.string.next), Icons.Next) { connection.send(PlayerAction.Next) }
+    var skipped by remember { mutableIntStateOf(0) }
     Row(
-        modifier.background(colors.raised).lineAbove().sidesPadding().drawBehind {
-            drawRect(colors.accent, size = Size(size.width * progress.fraction, 2.dp.toPx()))
-        }.dragsSheet(sheet).clickable(onClickLabel = stringResource(R.string.open_player), onClick = sheet::open)
+        modifier.background(colors.raised).lineAbove().sidesPadding().dragsSheet(sheet).clickable(onClickLabel = stringResource(R.string.open_player), onClick = sheet::open)
             .rowActions(previous, next).padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The cover is the time line here: the shadow crosses it while the song plays.
+        Box(
+            Modifier.padding(start = 16.dp).size(46.dp).onGloballyPositioned { flight.starts(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }
+                .clip(CircleShape).eclipse { progress.fraction },
+        ) { Cover(state.current?.art, Covers.Size.SMALL) }
         HorizontalPager(
             pager, Modifier.weight(1f), key = { connection.itemAt(it)?.key ?: "none $it" },
             userScrollEnabled = LocalCustom.current.action(Gesture.MINI_SWIPE) == GestureAction.SKIP,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
         ) { page ->
             val item = remember(page, state.queueVersion) { connection.itemAt(page) }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                 Text(item?.title ?: stringResource(R.string.unknown_file))
                 val failed = state.error?.takeIf { page == state.currentIndex }
                 Text(
@@ -551,11 +640,12 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row {
-                IconButton(
-                    if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
-                    tint = colors.accent,
-                ) { connection.send(PlayerAction.PlayPause) }
-                IconButton(Icons.Next, stringResource(R.string.next), enabled = state.nextIndex != null) { connection.send(PlayerAction.Next) }
+                SignButton(stringResource(if (state.showPlay) R.string.play else R.string.pause), onClick = { connection.send(PlayerAction.PlayPause) }) {
+                    PlayPause(!state.showPlay, colors.accent, 24.dp)
+                }
+                SignButton(stringResource(R.string.next), enabled = state.nextIndex != null, onClick = { skipped++; connection.send(PlayerAction.Next) }) {
+                    Conveyor(Icons.Next, 1, skipped, if (state.nextIndex != null) colors.text else colors.line)
+                }
             }
         }
     }

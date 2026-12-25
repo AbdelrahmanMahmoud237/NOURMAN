@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -31,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -46,6 +48,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
+import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +72,7 @@ fun NourmanUi(
     val lyrics = rememberSheetState()
     val sound = rememberSheetState()
     val design = rememberSheetState()
+    val drawer = rememberSheetState()
     // What the design sheet changes: the app, or the last of these pages.
     var target by rememberSaveable(stateSaver = Target.Saver) { mutableStateOf(Target()) }
     val listPages by remember(model) { model.state.map { it.pages }.distinctUntilChanged() }.collectAsState(emptyList())
@@ -78,6 +82,7 @@ fun NourmanUi(
         val song = state.current?.songId
         if (song == null) songPages = emptyList() else model.details(song).collect { songPages = pages(song, it) }
     }
+    val general by rememberTheme(appearance, emptyList())
     val listTheme by rememberTheme(appearance, listPages)
     val songTheme by rememberTheme(appearance, songPages)
     val sleep by settings.sleep.collectAsStateWithLifecycle()
@@ -89,12 +94,13 @@ fun NourmanUi(
     // Each notification tap raises the number.
     LaunchedEffect(openPlayer) { if (openPlayer > 0) player.open() }
     // Reading the look takes a moment after the app starts. Showing another one first would be a flash.
-    val behind = listTheme ?: return
+    val behind = general ?: return
+    val list = listTheme ?: return
     val front = songTheme ?: return
-    SystemBars(if (design.isOpen || sound.isOpen || !player.isOpen) behind.look else front.look)
-    CompositionLocalProvider(LocalCovers provides covers, LocalCustom provides (custom ?: return)) {
+    SystemBars(if (design.isOpen || sound.isOpen) behind.look else if (player.isOpen) front.look else list.look)
+    CompositionLocalProvider(LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress) {
         Themed(behind) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
                 Box(Modifier.focusRequester(away).focusTarget())
                 Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen && !design.restsOpen }) { LibraryScreen(
                     model, connection, state, sound::open, onDesign = { target = it; design.open() },
@@ -103,40 +109,58 @@ fun NourmanUi(
                     Player(
                         model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
-                    ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))); player.close() } }
+                    ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))) } }
                 }
-                if (!sound.restsClosed) Box(
-                    Modifier.fillMaxSize().onSizeChanged { sound.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sound.fraction) * sound.travel },
-                ) { Pane(R.string.sound_and_sleep) { SoundScreen(settings, sound) } }
-                if (!design.restsClosed) Box(
-                    Modifier.fillMaxSize().onSizeChanged { design.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - design.fraction) * design.travel },
-                ) { Pane(R.string.customize) { CustomizeScreen(appearance, backup, connection, target, design) } }
+                Drawer(model, drawer)
+                Sheet(sound, R.string.sound_and_sleep) { SoundScreen(settings, sound) }
+                Sheet(design, R.string.customize) { CustomizeScreen(appearance, backup, connection, target, design) }
             }
-            BackHandler(player.isOpen) { player.close() }
-            BackHandler(queue.isOpen) { queue.close() }
+            // The last one that is on takes the gesture, so they stand in the order in which things lie on each other.
+            SheetBack(player)
+            SheetBack(queue)
             // The lyrics screen has steps of its own to go back.
             val editor by words.editor.collectAsStateWithLifecycle()
-            BackHandler(lyrics.isOpen && editor == null) { lyrics.close() }
-            BackHandler(sound.isOpen) { sound.close() }
-            BackHandler(design.isOpen) { design.close() }
+            SheetBack(lyrics, lyrics.isOpen && editor == null)
+            SheetBack(drawer) { model.send(LibraryAction.Back); if (model.state.value.panel != null) drawer.letGo() }
+            SheetBack(sound)
+            SheetBack(design)
         }
     }
+}
+
+/** A sheet over the whole screen. It is only built while it can be seen. */
+@Composable
+private fun Sheet(sheet: SheetState, title: Int, content: @Composable () -> Unit) {
+    if (sheet.restsClosed) return
+    val name = stringResource(title)
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { sheet.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sheet.fraction) * sheet.travel }
+            .horizon(sheet, Nour.colors.surface).semantics { paneTitle = name },
+    ) { content() }
 }
 
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, theme: Theme, onDesign: () -> Unit, onVibes: () -> Unit,
+    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, own: Theme, onDesign: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val mini = MiniHeight
     val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + mini).roundToPx() }
+    // The light behind the player comes from the cover of the song.
+    val tone = rememberTone(state.current?.art)
+    val theme = remember(own, tone) { Theme(own.look.under(tone), own.type, own.picture) }
+    val flight = remember { CoverFlight() }
+    val covers = LocalCovers.current
     // Clearing the queue leaves nothing to show here. Before the player answers, version 0, the queue only looks empty.
     WhenEmptied(state, wait = queue.isOpen) { lyrics.close(); player.close() }
     // Built ahead, while nothing moves, so that the first drag is as smooth as every other one.
     var ready by remember { mutableStateOf(player.isOpen) }
-    LaunchedEffect(Unit) { delay(800); ready = true }
+    LaunchedEffect(Unit) { delay(800); Quiet.wait(); ready = true }
+    val modules = LocalCustom.current.modules.shown
+    LaunchedEffect(modules) { if (Module.COVER !in modules) flight.forget() }
+    val colors = Nour.colors
     Box(
         Modifier.fillMaxSize().layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
@@ -144,23 +168,25 @@ private fun Player(
             queue.travel = constraints.maxHeight.toFloat()
             lyrics.travel = constraints.maxHeight.toFloat()
             layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { translationY = (1 - player.fraction) * player.travel } }
-        },
+        }.onGloballyPositioned { flight.sheet = it }.horizon(player, colors.raised),
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign, onVibes) } }
+            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, flight, onDesign, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
-                connection, state, progress, player,
+                connection, state, progress, player, flight,
                 Modifier.fillMaxWidth().height(mini).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
             )
         }
-        if (!queue.restsClosed) Box(
-            Modifier.fillMaxSize().graphicsLayer { translationY = (1 - queue.fraction) * queue.travel },
-        ) { Themed(theme) { Pane(R.string.queue) { QueueScreen(connection, state, queue) } } }
-        if (!lyrics.restsClosed) Box(
-            Modifier.fillMaxSize().graphicsLayer { translationY = (1 - lyrics.fraction) * lyrics.travel },
-        ) { Themed(theme) { Pane(R.string.lyrics) { LyricsScreen(connection, words, state, progress, lyrics) } } }
+        val art = state.current?.art
+        Spacer(Modifier.fillMaxSize().drawBehind {
+            with(flight) { draw(player, art?.let { covers.cached(it, Covers.Size.FULL) ?: covers.cached(it, Covers.Size.SMALL) }, colors, progress.fraction) }
+        })
+        Themed(theme) {
+            Sheet(queue, R.string.queue) { QueueScreen(connection, state, queue) }
+            Sheet(lyrics, R.string.lyrics) { LyricsScreen(connection, words, state, progress, lyrics) }
+        }
     }
 }
 
