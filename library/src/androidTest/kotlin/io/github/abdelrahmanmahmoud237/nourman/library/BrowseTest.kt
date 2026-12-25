@@ -24,7 +24,7 @@ class BrowseTest {
         title: String, artists: List<Long> = emptyList(), album: Long? = null, genre: Long? = null, year: Int? = null, track: Int? = null,
         lossless: Boolean = false, folder: String = "Music", n: Long = 0,
     ): Long {
-        val file = dao.insert(FileRow(0, "t:$folder/$title$n", "file:///$title", "$title.mp3", folder, 1, 1, "", null, null))
+        val file = dao.insert(FileRow(0, "t:$folder/$title#$n", "file:///$title", "$title.mp3", folder, 1, 1, "", null, null))
         val id = dao.insert(
             TrackRow(
                 fileId = file, segment = 0, startMs = 0, endMs = null, title = title, titleKey = TextKey.of(title), artist = null,

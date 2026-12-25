@@ -8,6 +8,7 @@ internal data class FileTags(
     val codec: String, val durationMs: Long, val sampleRate: Int, val channels: Int, val bits: Int, val bitrate: Int,
     val encrypted: Boolean,
 ) {
+    val hasText get() = title != null || artists.isNotEmpty() || album != null
     val lossless get() = AudioFormats.isLossless(codec)
 
     companion object {
@@ -44,6 +45,10 @@ internal data class FileTags(
                 encrypted = first("~encrypted") != null,
             )
         }
+
+        /** Leaves out the technical data. */
+        fun textOnly(pairs: Array<String>): Array<String> =
+            pairs.toList().chunked(2).filterNot { it[0].startsWith("~") }.flatten().toTypedArray()
 
         /** FFmpeg and some taggers use other names than TagLib. */
         private fun name(key: String): String = when (val k = key.uppercase().replace(" ", "").replace("_", "")) {

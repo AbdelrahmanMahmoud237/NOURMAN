@@ -231,6 +231,8 @@ def main():
     add("wav_16.wav")
     for name, args in ENCODED.items():
         tags = [] if name in UNTAGGED else [x for k, v in TAGS.items() for x in ("-metadata", f"{k}={v}")]
+        if name.endswith(".wma"):
+            tags += ["-metadata", "WM/Year=" + TAGS["date"]]  # where Windows programs put it
         ffmpeg("-i", wav, *args, *tags, "-bitexact", out / name)
         add(name)
     for name, command in {"ape.ape": ["mac", wav, out / "ape.ape", "-c2000"],

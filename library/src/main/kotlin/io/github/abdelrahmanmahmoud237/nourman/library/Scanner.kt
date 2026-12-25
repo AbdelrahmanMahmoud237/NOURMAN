@@ -104,9 +104,12 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         var tags = FileTags.of(first)
         if (tags.encrypted) return@attempt Reading(job, hash, tags, Problem.DRM)
         // FFmpeg is slower, so it only helps out where TagLib falls short.
-        if (first == null || tags.durationMs <= 0 || tags.codec.isEmpty()) {
-            val second = MediaProbe.read(descriptor.fd, name) ?: return@attempt Reading(job, hash, null, Problem.UNREADABLE)
-            tags = FileTags.of(first, second)
+        val understood = tags.durationMs > 0 && tags.codec.isNotEmpty()
+        if (!understood || !tags.hasText) {
+            val second = MediaProbe.read(descriptor.fd, name)
+            if (second == null && !understood) return@attempt Reading(job, hash, null, Problem.UNREADABLE)
+            // TagLib trusts the extension. If that led nowhere, its technical data is wrong too.
+            tags = FileTags.of(if (understood) first else first?.let(FileTags::textOnly), second)
         }
         if (AudioFormats.isModule(name)) tags = tags.copy(codec = AudioFormats.extension(name))
         Reading(job, hash, tags, null)
