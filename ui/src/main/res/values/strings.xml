@@ -463,6 +463,10 @@
     <string name="color_text">Text color</string>
     <string name="color_muted">Color of quiet text</string>
     <string name="color_fog">Color of the fog</string>
+    <string name="light">Light behind a page</string>
+    <string name="light_of_covers">Color of the cover</string>
+    <string name="light_own">Always the same</string>
+    <string name="light_help">Albums, artists and the player glow in the color of their cover.</string>
     <string name="mix_color">Mix</string>
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>

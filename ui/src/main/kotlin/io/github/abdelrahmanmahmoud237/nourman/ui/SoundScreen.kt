@@ -52,6 +52,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -74,8 +75,9 @@ internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState) {
         }
         val now = sound ?: return@Column
         key(equalizer) {
+            val entrance = rememberEntrance(sheet.hasCome())
             LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), rememberLazyListState(), WindowInsets.ime.asPaddingValues()) {
-                if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now)
+                arriving(entrance) { if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now) }
             }
         }
     }

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.text.BasicText
@@ -62,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrival
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
@@ -125,6 +128,31 @@ internal fun TopBar(title: String, gone: () -> Float, onBack: (() -> Unit)?, sol
             actions()
         }
     }
+}
+
+/** Everything [content] adds to the list comes in with [entrance], one after the other. */
+internal fun LazyListScope.arriving(entrance: Entrance, how: Arrival = Arrivals.Swing, content: LazyListScope.() -> Unit) {
+    val list = this
+    var place = 0
+    object : LazyListScope by list {
+        override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+            val at = place++
+            list.item(key, contentType) { Box(Modifier.arrives(entrance, at, how), propagateMinConstraints = true) { this@item.content() } }
+        }
+
+        override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) {
+            val from = place
+            place += count
+            list.items(count, key, contentType) { i -> Box(Modifier.arrives(entrance, from + i, how), propagateMinConstraints = true) { this@items.itemContent(i) } }
+        }
+    }.content()
+}
+
+/** Whether a sheet has come so far that what is on it may come in. */
+@Composable
+internal fun SheetState.hasCome(): Boolean {
+    val come by remember(this) { derivedStateOf { fraction > 0.3f } }
+    return come
 }
 
 /** A bar with two faces, which rolls over to show the other one. */

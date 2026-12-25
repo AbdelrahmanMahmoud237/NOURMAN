@@ -65,8 +65,12 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Line
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Motion
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Sync
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
+import kotlin.math.abs
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -115,7 +119,7 @@ private fun Lyrics.fillsWordsAt(ms: Long): Boolean {
 @Composable
 internal fun LyricsLines(
     lyrics: Lyrics, look: LyricsLook, position: State<Long>, list: LazyListState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier,
-    pull: NestedScrollConnection? = null,
+    pull: NestedScrollConnection? = null, entrance: Entrance = Entrance.Done,
 ) {
     val synced = lyrics.sync != Sync.NONE
     val measurer = rememberTextMeasurer(cacheSize = 0)
@@ -129,6 +133,8 @@ internal fun LyricsLines(
             else if (it is DragInteraction.Stop || it is DragInteraction.Cancel) { delay(PAUSE_MS); following = true }
         }
     }
+    // The line that is sung comes first, the others follow it on both sides.
+    val middle = remember { target.coerceAtLeast(0) }
     BoxWithConstraints(modifier) {
         val height = maxHeight
         var first by remember(lyrics) { mutableStateOf(true) }
@@ -148,7 +154,7 @@ internal fun LyricsLines(
                 val away = if (start == null) index - target + 1 else index - target
                 LyricLine(
                     line, lyrics, look, measurer, active, if (synced) dim(away) else 1f, synced, position::value,
-                    Modifier.fillMaxWidth().then(
+                    Modifier.arrives(entrance, abs(index - middle), Arrivals.Rise).fillMaxWidth().then(
                         line.startMs?.let { ms -> Modifier.clickable(onClickLabel = stringResource(R.string.play_from_here)) { following = true; onSeek(ms) } } ?: Modifier,
                     ).padding(horizontal = 24.dp, vertical = look.style.gap.dp / 2),
                 )

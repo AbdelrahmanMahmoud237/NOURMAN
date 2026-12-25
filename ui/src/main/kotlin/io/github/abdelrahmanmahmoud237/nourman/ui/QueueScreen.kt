@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -55,15 +56,19 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -156,6 +161,7 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) {
         if (it.isNotEmpty()) connection.send(PlayerAction.AddFiles(it))
     }
+    val entrance = rememberEntrance(sheet.hasCome())
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().navigationBarsPadding().sidesPadding()) {
         Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Down, stringResource(R.string.close_queue), onClick = sheet::close)
@@ -168,21 +174,22 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
             Modifier.fillMaxWidth().dragsSheet(sheet).lineBelow().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             Arrangement.SpaceBetween, Alignment.Bottom,
         ) {
-            Text(stringResource(R.string.queue), Modifier.semantics { heading() }, Nour.type.display)
+            Box(Modifier.clipToBounds()) { Text(stringResource(R.string.queue), Modifier.arrives(entrance, 0, Arrivals.Moonrise).semantics { heading() }, Nour.type.display) }
             if (state.count > 0) Text(
-                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp), Nour.type.mono,
+                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp).arrives(entrance, 3, Arrivals.Rise), Nour.type.mono,
                 Nour.colors.muted,
             )
         }
         if (state.count == 0) BasicText(
             stringResource(R.string.queue_empty), Modifier.weight(1f).padding(20.dp), Nour.type.body.copy(color = Nour.colors.muted),
-        ) else Entries(connection, state, list, Modifier.weight(1f).nestedScroll(sheet.listConnection))
+        ) else Entries(connection, state, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
         UndoBar(connection)
     }
 }
 
 @Composable
-private fun Entries(connection: PlayerConnection, state: PlayerState, list: LazyListState, modifier: Modifier) {
+private fun Entries(connection: PlayerConnection, state: PlayerState, list: LazyListState, entrance: Entrance, modifier: Modifier) {
+    val top = remember { list.firstVisibleItemIndex }
     val reorder = remember { Reorder(list) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -200,7 +207,7 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, list: Lazy
             val remove = RowAction(stringResource(R.string.remove), Icons.Remove, removesRow = true) { connection.send(PlayerAction.Remove(now)) }
             Column(
                 if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift() }.background(Nour.colors.raised)
-                else Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null),
+                else Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null).arrives(entrance, 2 + (position - top).coerceAtLeast(0), Arrivals.Swing),
             ) {
                 SwipeRow(remove, remove) {
                     Entry(

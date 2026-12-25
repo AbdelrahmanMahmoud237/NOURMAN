@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
 import io.github.abdelrahmanmahmoud237.nourman.theme.Density
@@ -88,6 +89,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -187,17 +189,21 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
                 if (part == Part.LOOK && height >= 480.dp && !(typing && height < 720.dp)) top()
                 key(part, page) {
                     val list = rememberLazyListState()
+                    val entrance = rememberEntrance(sheet.hasCome())
                     LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), list, WindowInsets.ime.asPaddingValues()) {
                         if (part == Part.LOOK && height < 480.dp) item { top() }
                         when (part) {
-                            Part.LOOK -> look(
-                                appearance, page, look, ::set, custom, styles[page]?.image, unreadable, ::pick,
-                                onRemoveCover = { scope.launch { appearance.setCover(page!!, null, connection) } }, onPreset = ::change,
-                                onReset = { change(emptyMap()) },
-                            )
+                            Part.LOOK -> arriving(entrance) {
+                                look(
+                                    appearance, page, look, ::set, custom, styles[page]?.image, unreadable, ::pick,
+                                    onRemoveCover = { scope.launch { appearance.setCover(page!!, null, connection) } }, onPreset = ::change,
+                                    onReset = { change(emptyMap()) },
+                                )
+                            }
+                            // Its rows can be dragged and place themselves.
                             Part.LAYOUT -> layout(appearance, custom, list)
-                            Part.GESTURES -> gestures(appearance, custom)
-                            Part.BACKUP -> item { BackupPanel(appearance, backup) }
+                            Part.GESTURES -> arriving(entrance) { gestures(appearance, custom) }
+                            Part.BACKUP -> arriving(entrance, Arrivals.Rise) { item { BackupPanel(appearance, backup) } }
                         }
                     }
                 }
@@ -313,7 +319,17 @@ private fun LazyListScope.look(
     item { Colors(R.string.color_surface, look.surface, Darks) { set(look.copy(surface = it)) } }
     item { Slider(R.string.noise, look.noise, 0..100, 5, "%") { set(look.copy(noise = it)) } }
     item { Slider(R.string.fog, look.fog, 0..100, 5, "%") { set(look.copy(fog = it)) } }
-    item { Colors(R.string.color_fog, look.fogColor, Lights) { set(look.copy(fogColor = it)) } }
+    item {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.light), Modifier.semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(stringResource(R.string.light_of_covers), look.lit) { set(look.copy(lit = true)) }
+                Choice(stringResource(R.string.light_own), !look.lit) { set(look.copy(lit = false)) }
+            }
+            Help(stringResource(R.string.light_help))
+        }
+    }
+    if (!look.lit) item { Colors(R.string.color_fog, look.fogColor, Lights) { set(look.copy(fogColor = it)) } }
     if (page == null) {
         item { Colors(R.string.color_text, look.text, Lights) { set(look.copy(text = it)) } }
         item { Colors(R.string.color_muted, look.muted, Lights) { set(look.copy(muted = it)) } }

@@ -51,6 +51,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import kotlinx.coroutines.delay
 
 /** The lyrics of the song that plays, over the whole screen. It is dragged up over the player and down again. */
@@ -76,7 +77,10 @@ fun LyricsScreen(connection: PlayerConnection, model: LyricsViewModel, state: Pl
                 else {
                     val position = rememberLyricsPosition(connection, state, progress, lyrics, ui.delayMs) { !sheet.restsClosed }
                     val list = remember(lyrics) { androidx.compose.foundation.lazy.LazyListState() }
-                    LyricsLines(lyrics, look, position, list, { connection.send(PlayerAction.SeekTo(it + ui.delayMs)) }, modifier.clipToBounds(), sheet.listConnection)
+                    LyricsLines(
+                        lyrics, look, position, list, { connection.send(PlayerAction.SeekTo(it + ui.delayMs)) }, modifier.clipToBounds(), sheet.listConnection,
+                        rememberEntrance(sheet.hasCome()),
+                    )
                 }
             }
             val below = @Composable { modifier: Modifier ->

@@ -258,7 +258,14 @@ fun NowPlaying(
                 // Without a cover above them, the rest would stick to the top.
                 if (i == first && (split || cover == null)) y += free / 2
                 if (i == parts.size - strips) y = size.maxHeight - others.takeLast(strips).sumOf { it?.height ?: 0 }
-                if (part != null) { part.placeRelative(if (split) width else 0, y); y += part.height }
+                // The parts below the cover follow it with a delay, the lower the later, while the player comes up.
+                if (part != null) {
+                    part.placeRelativeWithLayer(if (split) width else 0, y) {
+                        val away = 1 - sheet.fraction
+                        translationY = (26 + 20 * i).dp.toPx() * away * away
+                    }
+                    y += part.height
+                }
                 else if (!split) { cover!!.placeRelative(0, y); y += coverHeight }
             }
         }
