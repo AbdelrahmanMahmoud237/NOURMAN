@@ -77,6 +77,9 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `Matcher` is only sure when two things agree (`SURE`). A guess must never overwrite lyrics; it waits for the user.
 - Write lyrics in batches: each transaction makes the lists on screen look again.
 - `Editor.songId` is fixed when the editor opens, because another song can begin meanwhile.
+- To close the keyboard, move the focus somewhere else. Android 8 gives a cleared focus straight back to the first text field.
+- Measured on the emulator with 10,000 songs that all have lyrics (release build): search 29 to 92 ms (median), but 200 to 320 ms for the first searches after a cold start. Look at that again with Baseline Profiles in Phase 8.
+- To test right-to-left on the emulator, set both `persist.sys.locale` and the system setting `system_locales` to `ar-EG`, wait 5 seconds, then `stop; start`.
 
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.
