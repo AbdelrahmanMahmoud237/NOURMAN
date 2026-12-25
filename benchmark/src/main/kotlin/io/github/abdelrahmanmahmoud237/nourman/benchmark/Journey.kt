@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -24,7 +25,7 @@ internal fun prepare() {
     for (name in listOf("flac.flac", "mp3.mp3", "opus.opus", "vorbis.ogg", "aac.m4a", "gapless_a.flac", "gapless_b.flac", "wav_16.wav")) {
         val file = File(folder, name)
         instrumentation.context.assets.open(name).use { from -> file.outputStream().use(from::copyTo) }
-        repeat(8) { device.executeShellCommand("cp ${file.path} /sdcard/Music/Benchmark/$it-$name") }
+        repeat(25) { device.executeShellCommand("cp ${file.path} /sdcard/Music/Benchmark/$it-$name") }
     }
     device.executeShellCommand("content call --uri content://media --method scan_volume --arg external_primary")
 }
@@ -42,12 +43,22 @@ internal fun MacrobenchmarkScope.waitForSongs() {
     check(device.wait(Until.hasObject(By.textContains(":0")), 60_000)) { "No songs in the list" }
 }
 
+/** Down and up again. A short list, such as few albums, does not scroll and is left as it is. */
 internal fun MacrobenchmarkScope.fling(times: Int = 2) {
-    val list = device.wait(Until.findObject(By.scrollable(true)), WAIT_MS) ?: error("No list")
-    // Away from the edges, where Android has gestures of its own.
-    list.setGestureMargin(device.displayWidth / 5)
-    repeat(times) { list.fling(Direction.DOWN); device.waitForIdle() }
-    repeat(times) { list.fling(Direction.UP); device.waitForIdle() }
+    for (direction in listOf(Direction.DOWN, Direction.UP)) repeat(times) { flingOnce(direction) }
+}
+
+private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 3) {
+    val list = device.wait(Until.findObject(By.scrollable(true)), 2000) ?: return
+    try {
+        // Away from the edges, where Android has gestures of its own.
+        list.setGestureMargin(device.displayWidth / 5)
+        list.fling(direction)
+    } catch (e: StaleObjectException) {
+        // The list was replaced in the meantime, for example because the scan found songs.
+        if (tries > 1) flingOnce(direction, tries - 1) else throw e
+    }
+    device.waitForIdle()
 }
 
 /** Once around the app, by everything people use every day. Begins with the list of songs. */

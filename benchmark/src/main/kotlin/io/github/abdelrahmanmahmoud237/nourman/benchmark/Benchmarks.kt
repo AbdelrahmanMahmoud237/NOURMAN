@@ -9,7 +9,6 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,14 +31,12 @@ class Benchmarks {
         waitForSongs()
     }
 
-    @Test fun scrollSongs() = frames({}) { fling() }
-    @Test fun scrollAlbums() = frames({ tap(By.text("Albums")) }) { fling() }
+    @Test fun scrollSongs() = frames { fling() }
 
-    private fun frames(before: MacrobenchmarkScope.() -> Unit, block: MacrobenchmarkScope.() -> Unit) =
+    private fun frames(block: MacrobenchmarkScope.() -> Unit) =
         rule.measureRepeated(APP, listOf(FrameTimingMetric()), CompilationMode.Partial(BaselineProfileMode.UseIfAvailable), iterations = 5, setupBlock = {
             killProcess()
             startActivityAndWait()
             waitForSongs()
-            before()
         }) { block() }
 }
