@@ -44,8 +44,7 @@ class PlayerSettings(context: Context) {
     init {
         scope.launch {
             val saved = runCatching { store.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap()
-            mutablePresets.value = Sound.decodePresets(saved[PRESETS])
-            mutableSound.value = Sound.decode(saved)
+            import(saved)
             save(mutableSound.value!!, mutablePresets.value)
         }
     }
@@ -77,6 +76,13 @@ class PlayerSettings(context: Context) {
 
     fun setSleep(sleep: Sleep?) { mutableSleep.value = sleep }
     fun sleepIn(minutes: Int) = setSleep(Sleep.At(SystemClock.elapsedRealtime() + minutes * 60_000L))
+
+    /** Everything that is saved, for a backup. */
+    fun export(): Map<String, String> = (mutableSound.value ?: Sound()).encode() + (PRESETS to Sound.encode(mutablePresets.value))
+    fun import(saved: Map<String, String>) {
+        mutablePresets.value = Sound.decodePresets(saved[PRESETS])
+        mutableSound.value = Sound.decode(saved)
+    }
 
     private companion object { const val PRESETS = "eq.presets" }
 }
