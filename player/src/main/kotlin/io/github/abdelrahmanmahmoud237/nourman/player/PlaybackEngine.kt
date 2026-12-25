@@ -10,7 +10,9 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.sin
 
@@ -58,10 +60,16 @@ internal class PlaybackEngine(
     private var playing: Entry? = null
     private var successor: Successor? = null
     private var seeksSent = 0
+    private var target: Target? = null
+    // Opened when the control thread is done with the handle, so that it can be freed.
+    private val finished = CountDownLatch(1)
     private var filters = emptyList<SoundFilter>()
     private var volume = 1f
     private var mix = 1f
     private var fading: Runnable? = null
+
+    /** Where the last seek goes, in the file, and when it was sent. */
+    private class Target(val positionMs: Long, val at: Long)
 
     /** The source that was queued to follow a playlist entry. */
     private data class Successor(val after: Long, val sourceId: Long?)
@@ -182,6 +190,7 @@ internal class PlaybackEngine(
         onControl {
             seeksSent = seek
             val from = playing?.source?.startMs ?: 0
+            target = Target(from + positionMs, SystemClock.elapsedRealtime())
             Mpv.command(handle, arrayOf("seek", ((from + positionMs) / 1000.0).toString(), "absolute+exact"))
         }
     }
@@ -198,6 +207,7 @@ internal class PlaybackEngine(
             stopFading()
             Mpv.command(handle, arrayOf("quit"))
             handle = 0
+            finished.countDown()
         }
         controlThread.quitSafely()
     }
@@ -236,6 +246,9 @@ internal class PlaybackEngine(
             }
         }
         while (running) Mpv.poll(h, -1.0, sink)
+        // The quit command may still be returning on the control thread. Freeing the handle under it crashes the app.
+        control.post { handle = 0; finished.countDown() }
+        finished.await()
         Mpv.destroy(h)
     }
 
@@ -244,6 +257,7 @@ internal class PlaybackEngine(
             Mpv.EVENT_START_FILE -> {
                 val entry = entries[entryId] ?: return
                 playing = entry
+                target = null
                 publish(entry.generation) { listener.onStarted(entry.source.id, entryId) }
             }
             Mpv.EVENT_FILE_LOADED -> {
@@ -267,6 +281,8 @@ internal class PlaybackEngine(
         }
     }
 
+    private val askAgain = Runnable { if (handle != 0L) publishAnchor() }
+
     private fun publishAnchor() {
         val entry = playing ?: return
         // Until a seek is done the position may be the old one. PLAYBACK_RESTART follows and brings the new one.
@@ -274,6 +290,16 @@ internal class PlaybackEngine(
         val seek = seeksSent
         val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
         val moving = Mpv.getProperty(handle, "core-idle") == "no"
+        // mpv only notes a seek at first and still says it is not seeking. Then this is the position of the seek before.
+        target?.let {
+            val passed = SystemClock.elapsedRealtime() - it.at
+            if (passed > SEEK_WAIT_MS) target = null
+            else if (abs(position * 1000 - it.positionMs) > SEEK_NEAR_MS + 2 * passed) {
+                control.removeCallbacks(askAgain)
+                control.postDelayed(askAgain, SEEK_RETRY_MS)
+                return
+            }
+        }
         val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
         val anchor = Anchor(((position * 1000).toLong() - entry.source.startMs).coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
         // Another seek may have been asked for since. The position before it must not win over it.
@@ -307,6 +333,10 @@ internal class PlaybackEngine(
     companion object {
         private const val TAG = "nourman"
         private const val FADE_STEP_MS = 15L
+        /** A position this far from where a seek went is not believed, until the seek is this old. */
+        private const val SEEK_NEAR_MS = 300
+        private const val SEEK_WAIT_MS = 1000L
+        private const val SEEK_RETRY_MS = 50L
         val DEFAULT_OPTIONS = mapOf(
             "config" to "no",
             "terminal" to "no",
