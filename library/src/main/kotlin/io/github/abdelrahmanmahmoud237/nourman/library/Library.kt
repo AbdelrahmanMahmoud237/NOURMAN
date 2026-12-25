@@ -154,11 +154,32 @@ class Library(context: Context) {
     val permission get() = MediaStoreSource.permission
     fun hasPermission() = MediaStoreSource.hasPermission(app)
 
-    fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): Flow<PagingData<Song>> =
-        Pager(PAGES) { db.browse().songs(Query.songs(scope, orders, filter).toRoom()) }.flow
+    /** Page by page. [start] is where the list begins to load, if it is not at its top. */
+    fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter(), start: Int = 0): Flow<PagingData<Song>> =
+        Pager(PAGES, start.takeIf { it > 0 }) { db.browse().songs(Query.songs(scope, orders, filter).toRoom()) }.flow
 
-    fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter = Filter()): Flow<PagingData<Group>> =
-        Pager(PAGES) { db.browse().groups(Query.groups(kind, orders, filter).toRoom()) }.flow
+    fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter = Filter(), start: Int = 0): Flow<PagingData<Group>> =
+        Pager(PAGES, start.takeIf { it > 0 }) { db.browse().groups(Query.groups(kind, orders, filter).toRoom()) }.flow
+
+    /** Pictures of up to [limit] different albums in [scope]. */
+    fun covers(scope: Scope, limit: Int = 4): Flow<List<String>> = db.browse().covers(Query.covers(scope, limit).toRoom()).distinctUntilChanged()
+
+    /** The albums with songs in [within], the newest first. */
+    fun albums(within: Scope.In): Flow<List<Group>> =
+        db.browse().groupsNow(Query.groups(GroupKind.ALBUM, listOf(Order(GroupSort.YEAR, true), Order(GroupSort.NAME)), Filter(), 60, within).toRoom()).distinctUntilChanged()
+
+    /** How many songs of [scope] were heard at least once. */
+    fun heard(scope: Scope): Flow<Int> = db.browse().number(Query.heard(scope).toRoom()).distinctUntilChanged()
+
+    fun albumFacts(album: Long): Flow<AlbumFacts> = db.browse().albumFacts(album).distinctUntilChanged()
+
+    /** One group, or null if it has no songs any more. */
+    suspend fun group(kind: GroupKind, key: String): Group? = withContext(Dispatchers.IO) {
+        db.browse().groupList(Query.groups(kind, emptyList(), Filter(), 1, key = key).toRoom()).firstOrNull()
+    }
+
+    /** The first artist of a song, as a group to open. */
+    suspend fun artistOf(song: Long): Group? = db.browse().artistsOf(song).firstOrNull()?.let { group(GroupKind.ARTIST, "$it") }
 
     /** The same songs in the same order as [songs], for playing them. */
     suspend fun songList(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): List<Song> =
@@ -447,6 +468,7 @@ class Library(context: Context) {
         val ON_CHARGER = booleanPreferencesKey("analysis.charger")
         val VIBES_MADE = booleanPreferencesKey("vibes.made")
         val LYRICS_DELAY = intPreferencesKey("lyrics.delay")
-        val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420)
+        // A jump over more songs than that loads the new place at once, and not everything on the way.
+        val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420, jumpThreshold = 300)
     }
 }

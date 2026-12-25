@@ -160,6 +160,13 @@ internal interface BrowseDao {
     @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class, PageRow::class, VibeRow::class, VibeSong::class])
     fun groups(query: RoomRawQuery): PagingSource<Int, Group>
 
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, PlaylistEntry::class, PageRow::class, VibeSong::class])
+    fun covers(query: RoomRawQuery): Flow<List<String>>
+    @RawQuery(observedEntities = [TrackRow::class, PlaylistEntry::class, VibeSong::class])
+    fun number(query: RoomRawQuery): Flow<Int>
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PageRow::class])
+    fun groupsNow(query: RoomRawQuery): Flow<List<Group>>
+
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
 
     @RawQuery suspend fun songList(query: RoomRawQuery): List<Song>
@@ -170,6 +177,12 @@ internal interface BrowseDao {
 
     @Sql("SELECT COUNT(*) FROM tracks WHERE available")
     fun songCount(): Flow<Int>
+
+    @Sql("SELECT MAX(year) AS year, CASE WHEN COUNT(DISTINCT albumArtistId) = 1 THEN MIN(albumArtistId) END AS artist FROM tracks WHERE available AND albumId = :album")
+    fun albumFacts(album: Long): Flow<AlbumFacts>
+    /** The artists of a song in the order of their names in it. */
+    @Sql("SELECT x.artistId FROM track_artists x JOIN artists a ON a.id = x.artistId JOIN tracks t ON t.id = x.trackId WHERE x.trackId = :song ORDER BY INSTR(t.artist, a.name)")
+    suspend fun artistsOf(song: Long): List<Long>
 
     @Sql("UPDATE tracks SET plays = plays + 1, lastPlayed = :now WHERE id = :id")
     suspend fun countPlay(id: Long, now: Long)

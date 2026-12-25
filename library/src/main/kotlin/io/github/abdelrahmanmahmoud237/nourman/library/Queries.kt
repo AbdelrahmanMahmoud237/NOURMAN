@@ -30,6 +30,9 @@ data class SongDetails(
     val tempo: Int? = null, val energy: Int? = null, val loudness: Int? = null, val brightness: Int? = null, val dynamics: Int? = null,
 )
 
+/** What an album page tells beyond its [Group]. [artist] is the key of the one artist, or null if its songs have several. */
+data class AlbumFacts(val year: Int?, val artist: Long?)
+
 data class BrokenFile(val name: String, val folder: String, val problem: Problem)
 
 /** Which songs a list holds. */
@@ -163,7 +166,10 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             )
         }
 
-        fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null): Query {
+        /** [within] leaves only groups with songs in another one, such as the albums of an artist. [key] leaves only this one. */
+        fun groups(
+            kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null, within: Scope.In? = null, key: String? = null,
+        ): Query {
             if (kind == GroupKind.VIBE) return vibes(orders, filter)
             val args = mutableListOf<Any>()
             // Songs without the property form one group with an empty key, shown last by name.
@@ -189,6 +195,8 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             val where = mutableListOf("t.available")
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let { where += "$nameKey LIKE ? ESCAPE '\\'"; args += it }
+            if (within != null) where += inGroup(within, args)
+            if (key != null) { where += "CAST($id AS TEXT) = ?"; args += key }
             return Query(
                 "SELECT IFNULL(CAST($id AS TEXT), '') AS \"key\", $name AS name, $detail AS detail, COUNT(*) AS songs, " +
                     "SUM(t.durationMs) AS durationMs, $art AS art, $nameKey AS nameKey, MAX(t.year) AS year, MAX(t.added) AS added " +
@@ -197,13 +205,23 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             )
         }
 
+        /** The pictures of up to [limit] different albums in [scope], in the order of a playlist or else the newest first. */
+        fun covers(scope: Scope, limit: Int): Query {
+            val order = if (scope is Scope.Playlist) "e.position" else "-IFNULL(t.year, 0)"
+            val all = songs("$ART AS art, IFNULL(t.albumId, -t.id) AS album, $order AS place", scope, emptyList(), Filter())
+            return Query("SELECT art, MIN(place) FROM (${all.sql}) WHERE art IS NOT NULL GROUP BY album ORDER BY MIN(place), album LIMIT $limit", all.args)
+        }
+
+        /** How many songs of [scope] were played at least once. */
+        fun heard(scope: Scope): Query = songs("t.plays AS plays", scope, emptyList(), Filter()).let { Query("SELECT COUNT(*) FROM (${it.sql}) WHERE plays > 0", it.args) }
+
         private fun inGroup(scope: Scope.In, args: MutableList<Any>): String {
             val none = scope.key.isEmpty()
             if (!none) args += if (scope.kind == GroupKind.FOLDER) scope.key else scope.key.toLong()
             fun column(name: String) = if (none) "$name IS NULL" else "$name = ?"
             fun link(table: String, id: String) =
                 if (none) "NOT EXISTS (SELECT 1 FROM $table x WHERE x.trackId = t.id)"
-                else "EXISTS (SELECT 1 FROM $table x WHERE x.trackId = t.id AND x.$id = ?)"
+                else "t.id IN (SELECT x.trackId FROM $table x WHERE x.$id = ?)" // begins with the few songs of the group
             return when (scope.kind) {
                 GroupKind.ALBUM -> column("t.albumId")
                 GroupKind.ALBUM_ARTIST -> column("t.albumArtistId")
