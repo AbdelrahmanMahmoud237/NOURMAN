@@ -64,9 +64,10 @@ private const val FEW = 4
 /** One field for everything: titles, artists, albums and lines of lyrics. */
 @Composable
 internal fun SearchScreen(
-    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, modifier: Modifier, onPlay: (List<Song>, Int) -> Unit, onQueue: (Song, next: Boolean) -> Unit,
+    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, modifier: Modifier, onPlay: (List<Song>, Int) -> Unit, onAction: (Song, GestureAction) -> Unit,
     onLine: (List<LineResult>, Int) -> Unit,
 ) {
+    val actions = rememberSongActions(onAction)
     val results by model.results.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     var allSongs by rememberSaveable(ui.search) { mutableStateOf(false) }
@@ -79,7 +80,7 @@ internal fun SearchScreen(
         val found = results ?: return@Column Hint(R.string.search_help)
         if (found.isEmpty) return@Column Hint(R.string.search_nothing)
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
-            songs(found, allSongs, player, onPlay, onQueue) { allSongs = true }
+            songs(found, allSongs, player, onPlay, actions) { allSongs = true }
             if (found.lines.isNotEmpty()) heading(R.string.lyrics)
             items(found.lines.size, { "line ${found.lines[it].song.id}" }, { "line" }) { index -> LineRow(found.lines[index], found.text) { onLine(found.lines, index) } }
             groups(R.string.tab_artists, "artist", found.artists, found.text) { model.send(LibraryAction.OpenFound(Tab.ARTISTS, it)) }
@@ -89,17 +90,16 @@ internal fun SearchScreen(
 }
 
 private fun LazyListScope.songs(
-    found: SearchResults, all: Boolean, player: PlayerState, onPlay: (List<Song>, Int) -> Unit, onQueue: (Song, Boolean) -> Unit, onAll: () -> Unit,
+    found: SearchResults, all: Boolean, player: PlayerState, onPlay: (List<Song>, Int) -> Unit, actions: SongActionMaker, onAll: () -> Unit,
 ) {
     if (found.songs.isEmpty()) return
     heading(R.string.tab_songs)
     items(if (all) found.songs.size else minOf(FEW, found.songs.size), { "song ${found.songs[it].id}" }, { "song" }) { index ->
         val song = found.songs[index]
-        val next = RowAction(stringResource(R.string.play_next), Icons.PlayNext) { onQueue(song, true) }
-        val last = RowAction(stringResource(R.string.add_to_queue), Icons.AddToQueue) { onQueue(song, false) }
-        SwipeRow(next, last) {
+        val own = remember(song, actions) { actions.of(song) }
+        SwipeRow(own.toEnd, own.toStart) {
             Row(
-                Modifier.rowActions(next, last).fillMaxWidth().clickable { onPlay(found.songs, index) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                Modifier.rowActions(*own.all).fillMaxWidth().clickable { onPlay(found.songs, index) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -121,7 +121,7 @@ private fun LazyListScope.groups(title: Int, kind: String, groups: List<Group>, 
     heading(title)
     items(groups, { "$kind ${it.key}" }, { "group" }) { group ->
         Row(
-            Modifier.fillMaxWidth().clickable { onOpen(group) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().clickable { onOpen(group) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             if (kind == "album") Box(Modifier.size(44.dp)) { Cover(group.art, Covers.Size.SMALL) }
@@ -137,7 +137,7 @@ private fun LazyListScope.groups(title: Int, kind: String, groups: List<Group>, 
 @Composable
 private fun LineRow(result: LineResult, search: SearchText, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(if (result.startMs == null) R.string.play else R.string.play_from_here), onClick = onClick)
-        .lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        .lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp, vertical = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {

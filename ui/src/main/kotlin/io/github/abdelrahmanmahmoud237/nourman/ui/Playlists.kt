@@ -40,6 +40,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
+import io.github.abdelrahmanmahmoud237.nourman.theme.Glyph
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
@@ -59,7 +60,7 @@ internal fun PlaylistRow(playlist: Playlist, send: (LibraryAction) -> Unit) {
     Row(
         Modifier.rowActions(options).fillMaxWidth()
             .combinedClickable(onLongClickLabel = options.label, onLongClick = options.run) { send(LibraryAction.OpenPlaylist(playlist)) }
-            .lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+            .lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Icon(playlist.kind.icon, Nour.colors.muted)
@@ -132,8 +133,8 @@ internal fun LazyListScope.addTo(model: LibraryViewModel, ui: LibraryUi, playlis
 }
 
 @Composable
-private fun TargetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, depth: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).lineBelow().heightIn(min = 60.dp).padding(start = 20.dp + 24.dp * depth.coerceAtMost(5), end = 20.dp),
+private fun TargetRow(icon: Glyph, name: String, depth: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).lineBelow().heightIn(min = Nour.row).padding(start = 20.dp + 24.dp * depth.coerceAtMost(5), end = 20.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
 ) {
     Icon(icon, Nour.colors.muted)

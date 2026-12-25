@@ -31,20 +31,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app is always dark, whatever the system theme is.
+        // The app has its own colors, whatever the system theme is. The screen adjusts the bars to them.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         val app = application as NourmanApp
         connection = PlayerConnection(this, lifecycleScope)
         if (savedInstanceState == null) showPlayer(intent)
-        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, openPlayer) }
+        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, app.appearance, app.backup, openPlayer) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Permissions can change in the system settings while the app is in the background.
                 library.send(LibraryAction.PermissionChanged)
             }
         }
-        // Reading files competes with drawing the first screen, so it starts after that.
-        window.decorView.post { app.startLibrary() }
+        // Reading files competes with loading the first list, so it starts after that, or soon if there is no list.
+        fullyDrawnReporter.addOnReportDrawnListener(app::startLibrary)
+        window.decorView.postDelayed(app::startLibrary, 3000)
     }
 
     override fun onNewIntent(intent: Intent) {

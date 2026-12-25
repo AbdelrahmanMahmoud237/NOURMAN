@@ -23,7 +23,7 @@ data class Group(val key: String, val name: String?, val detail: String?, val so
 
 /** What the player shows about one song beyond its names. */
 data class SongDetails(
-    val albumId: Long?, val favorite: Boolean, val codec: String, val lossless: Boolean, val bits: Int, val sampleRate: Int, val bitrate: Int,
+    val albumId: Long?, val folder: String, val favorite: Boolean, val codec: String, val lossless: Boolean, val bits: Int, val sampleRate: Int, val bitrate: Int,
 )
 
 data class BrokenFile(val name: String, val folder: String, val problem: Problem)
@@ -60,12 +60,16 @@ data class Filter(val text: String = "", val losslessOnly: Boolean = false)
 /** Builds the browsing queries. Values from the user are always bound, never part of the SQL. */
 internal class Query private constructor(val sql: String, val args: List<Any>) {
     companion object {
-        private const val ART = "CASE WHEN f.art OR f.cover IS NOT NULL THEN t.id || '-' || (f.modified + f.coverModified) END"
-        private const val CERTAIN_ART = "CASE WHEN f.art = $HAS_ART OR f.cover IS NOT NULL THEN $ART END"
-        private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art, " +
+        private const val FILE_ART = "CASE WHEN f.art OR f.cover IS NOT NULL THEN t.id || '-' || (f.modified + f.coverModified) END"
+        private const val CERTAIN_ART = "CASE WHEN f.art = $HAS_ART OR f.cover IS NOT NULL THEN $FILE_ART END"
+        /** The user's picture for the song comes first, then the one for its album. */
+        private val ART = "COALESCE(${image("song", "t.id")}, ${image("album", "t.albumId")}, $FILE_ART)"
+        private val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art, " +
             "t.favorite, t.plays, t.lastPlayed, IFNULL((SELECT positionMs FROM left_at WHERE trackId = t.id), 0) AS leftAtMs, "
         private const val NO_ENTRY = "0 AS entry"
         private const val FROM = "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId"
+
+        private fun image(kind: String, key: String) = "(SELECT image FROM pages WHERE page = '$kind:' || $key)"
 
         fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) =
             songs(SONG + if (scope is Scope.Playlist) "e.id AS entry" else NO_ENTRY, scope, orders, filter)
@@ -140,7 +144,8 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             // Albums show their artist, unless their songs disagree on it.
             val detail = if (kind != GroupKind.ALBUM) "NULL"
                 else "CASE WHEN COUNT(DISTINCT t.albumArtistId) = 1 THEN (SELECT name FROM artists WHERE id = t.albumArtistId) END"
-            val art = if (kind == GroupKind.ALBUM) "COALESCE(MIN($CERTAIN_ART), MIN($ART))" else "NULL"
+            val art = if (kind == GroupKind.ALBUM) "COALESCE(${image("album", "g.id")}, MIN($CERTAIN_ART), MIN($FILE_ART))"
+                else if (kind == GroupKind.GENRE || kind == GroupKind.YEAR) "NULL" else image(if (kind == GroupKind.FOLDER) "folder" else "artist", id)
             val where = mutableListOf("t.available")
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let { where += "$nameKey LIKE ? ESCAPE '\\'"; args += it }

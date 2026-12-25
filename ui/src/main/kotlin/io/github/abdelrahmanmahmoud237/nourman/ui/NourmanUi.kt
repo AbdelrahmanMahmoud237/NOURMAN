@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,23 +33,45 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
+import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
+import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal val NavHeight = 56.dp
 internal val MiniHeight = 64.dp
 
 /** The whole app: the library at the back, the player as a sheet over it, and the queue and the lyrics as sheets over the player. */
 @Composable
-fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings, openPlayer: Int) {
+fun NourmanUi(
+    model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings,
+    appearance: Appearance, backup: Backup, openPlayer: Int,
+) {
+    val custom by appearance.custom.collectAsStateWithLifecycle()
     val state by connection.state.collectAsStateWithLifecycle()
     val progress = rememberProgress(connection, state)
     val player = rememberSheetState()
     val queue = rememberSheetState()
     val lyrics = rememberSheetState()
     val sound = rememberSheetState()
+    val design = rememberSheetState()
+    // What the design sheet changes: the app, or the last of these pages.
+    var target by remember { mutableStateOf(Target()) }
+    val listPages by remember(model) { model.state.map { it.pages }.distinctUntilChanged() }.collectAsState(emptyList())
+    // Between two songs the pages of the last one stay, so that the look only changes where it has to.
+    var songPages by remember { mutableStateOf(emptyList<Page>()) }
+    LaunchedEffect(state.current?.songId) {
+        val song = state.current?.songId
+        if (song == null) songPages = emptyList() else model.details(song).collect { songPages = pages(song, it) }
+    }
+    val listTheme by rememberTheme(appearance, listPages)
+    val songTheme by rememberTheme(appearance, songPages)
     val sleep by settings.sleep.collectAsStateWithLifecycle()
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
     // The keyboard of the search must not cover the player.
@@ -56,17 +80,29 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
     LaunchedEffect(player.isOpen) { if (player.isOpen) away.requestFocus() }
     // Each notification tap raises the number.
     LaunchedEffect(openPlayer) { if (openPlayer > 0) player.open() }
-    CompositionLocalProvider(LocalCovers provides covers) {
-        NourTheme {
+    // Reading the look takes a moment after the app starts. Showing another one first would be a flash.
+    val behind = listTheme ?: return
+    val front = songTheme ?: return
+    SystemBars(if (design.isOpen || sound.isOpen || !player.isOpen) behind.look else front.look)
+    CompositionLocalProvider(LocalCovers provides covers, LocalCustom provides (custom ?: return)) {
+        Themed(behind) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.focusRequester(away).focusTarget())
-                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen }) { LibraryScreen(model, connection, state, sound::open) { player.open(); lyrics.open() } }
-                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen }) {
-                    Player(model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null)
+                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen && !design.restsOpen }) { LibraryScreen(
+                    model, connection, state, sound::open, onDesign = { target = it; design.open() },
+                ) { player.open(); lyrics.open() } }
+                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen }) {
+                    Player(model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front) {
+                        target = Target(songPages, state.current?.title)
+                        design.open()
+                    }
                 }
                 if (!sound.restsClosed) Box(
                     Modifier.fillMaxSize().onSizeChanged { sound.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sound.fraction) * sound.travel },
                 ) { SoundScreen(settings, sound) }
+                if (!design.restsClosed) Box(
+                    Modifier.fillMaxSize().onSizeChanged { design.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - design.fraction) * design.travel },
+                ) { CustomizeScreen(appearance, backup, connection, target, design) }
             }
             BackHandler(player.isOpen) { player.close() }
             BackHandler(queue.isOpen) { queue.close() }
@@ -74,6 +110,7 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
             val editor by words.editor.collectAsStateWithLifecycle()
             BackHandler(lyrics.isOpen && editor == null) { lyrics.close() }
             BackHandler(sound.isOpen) { sound.close() }
+            BackHandler(design.isOpen) { design.close() }
         }
     }
 }
@@ -81,7 +118,7 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean,
+    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, theme: Theme, onDesign: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -101,7 +138,7 @@ private fun Player(
         },
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps)
+            Themed(theme) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign) }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
@@ -111,10 +148,23 @@ private fun Player(
         }
         if (!queue.restsClosed) Box(
             Modifier.fillMaxSize().graphicsLayer { translationY = (1 - queue.fraction) * queue.travel },
-        ) { QueueScreen(connection, state, queue) }
+        ) { Themed(theme) { QueueScreen(connection, state, queue) } }
         if (!lyrics.restsClosed) Box(
             Modifier.fillMaxSize().graphicsLayer { translationY = (1 - lyrics.fraction) * lyrics.travel },
-        ) { LyricsScreen(connection, words, state, progress, lyrics) }
+        ) { Themed(theme) { LyricsScreen(connection, words, state, progress, lyrics) } }
+    }
+}
+
+@Composable
+private fun Themed(theme: Theme, content: @Composable () -> Unit) = NourTheme(theme.look, theme.type, theme.picture, content)
+
+/** The clock and the navigation keys must be readable on what lies under them. */
+@Composable
+private fun SystemBars(look: Look) {
+    val window = LocalActivity.current?.window ?: return
+    val light = Contrast.luminance(look.surface) > 0.3
+    LaunchedEffect(window, light) {
+        WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
     }
 }
 

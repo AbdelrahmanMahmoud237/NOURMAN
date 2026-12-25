@@ -5,12 +5,15 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -18,21 +21,25 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** The Eclipse colors: moonlit grays, with one coral accent for whatever is playing or changing. */
+/** The colors of a [Look]. By default those of Eclipse: moonlit grays, with one coral accent for whatever is playing or changing. */
 @Immutable
-data class Palette(
-    val surface: Color = Color(0xFF08090A),
-    val raised: Color = Color(0xFF0F1113),
-    val line: Color = Color(0xFF2A2E33),
-    val text: Color = Color(0xFFF2F3F4),
-    val muted: Color = Color(0xFFA0A5AC),
-    val accent: Color = Color(0xFFFF6B57),
-    val fog: Color = Color(0xFFCDD4DE),
-    val brandGray: Color = Color(0xFF8A8D91),
-)
+class Palette(look: Look = Look()) {
+    val surface = Color(look.surface)
+    val raised = Color(look.raised)
+    val line = Color(look.line)
+    val text = Color(look.text)
+    val muted = Color(look.muted)
+    val accent = Color(look.accent)
+    val fog = Color(look.fogColor)
+    val brandGray = Color(0xFF8A8D91)
+    /** The shadow of the eclipse, a little darker than the surface. */
+    val shadow = Color(mix(look.surface, 0xFF000000.toInt(), 0.35f))
+}
 
 @OptIn(ExperimentalTextApi::class)
 private fun grotesk(weight: Int) = Font(
@@ -60,12 +67,27 @@ data class Typography(
     val small: TextStyle = TextStyle(fontFamily = Grotesk, fontSize = 14.sp, lineHeight = 19.sp),
     // Values with units, such as "1 kHz" or "+3", keep their order in right-to-left layouts, unless the unit is written that way.
     val mono: TextStyle = TextStyle(fontFamily = DmMono, fontSize = 14.sp, lineHeight = 19.sp, textDirection = TextDirection.ContentOrLtr),
-)
+) {
+    /** The same sizes in another font, given in three weights: 300, 400 and 600. Numbers stay as they are. */
+    fun with(light: FontFamily, normal: FontFamily, strong: FontFamily) = copy(
+        display.copy(fontFamily = light), brand.copy(fontFamily = strong), large.copy(fontFamily = normal), body.copy(fontFamily = normal), small.copy(fontFamily = normal),
+    )
+}
 
-private val LocalPalette = staticCompositionLocalOf { Palette() }
+private val LocalLook = staticCompositionLocalOf { Look() }
+private val LocalPicture = staticCompositionLocalOf<ImageBitmap?> { null }
+internal val LocalPalette = staticCompositionLocalOf { Palette() }
+private val Shapes = Look.CORNERS.map { RoundedCornerShape(it.dp) }
 private val LocalTypography = staticCompositionLocalOf { Typography() }
 
 object Nour {
+    val look: Look @Composable @ReadOnlyComposable get() = LocalLook.current
+    /** The background picture of [look], once it is loaded. */
+    val picture: ImageBitmap? @Composable @ReadOnlyComposable get() = LocalPicture.current
+    /** The corners of everything that has an outline: square, or just broken. */
+    val shape: RoundedCornerShape @Composable @ReadOnlyComposable get() = Shapes[LocalLook.current.corner]
+    /** The least height of a row in a list. */
+    val row: Dp @Composable @ReadOnlyComposable get() = when (LocalLook.current.density) { Density.COMPACT -> 50.dp; Density.NORMAL -> 60.dp; Density.ROOMY -> 74.dp }
     val colors: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
     val type: Typography @Composable @ReadOnlyComposable get() = LocalTypography.current
 
@@ -74,8 +96,9 @@ object Nour {
 }
 
 @Composable
-fun NourTheme(palette: Palette = Palette(), typography: Typography = Typography(), content: @Composable () -> Unit) {
+fun NourTheme(look: Look = Look(), typography: Typography = Typography(), picture: ImageBitmap? = null, content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalPalette provides palette, LocalTypography provides typography, LocalIndication provides TouchIndication, content = content,
+        LocalLook provides look, LocalPicture provides picture, LocalPalette provides remember(look) { Palette(look) },
+        LocalTypography provides typography, LocalIndication provides TouchIndication, content = content,
     )
 }

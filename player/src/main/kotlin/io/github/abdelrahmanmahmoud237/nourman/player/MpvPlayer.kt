@@ -36,7 +36,7 @@ class MpvPlayer internal constructor(private val context: Context, private val e
 
     constructor(context: Context) : this(context, emptyMap())
 
-    private class Item(val id: Long, val media: MediaItem, var durationMs: Long? = null) {
+    private class Item(val id: Long, var media: MediaItem, var durationMs: Long? = null) {
         val facts by lazy(LazyThreadSafetyMode.NONE) { ShuffleFacts.unpack(media.requestMetadata.extras?.getLong(EXTRA_FACTS) ?: 0) }
     }
 
@@ -550,6 +550,15 @@ class MpvPlayer internal constructor(private val context: Context, private val e
             removedCurrent -> loadCurrent(C.TIME_UNSET.orBegin())
             else -> pushNext()
         }
+        return done()
+    }
+
+    /** The same songs with other names or covers do not disturb what plays. */
+    override fun handleReplaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
+        val old = queue.items.subList(fromIndex, toIndex)
+        if (old.map { it.media.mediaId } != mediaItems.map { it.mediaId }) return super.handleReplaceMediaItems(fromIndex, toIndex, mediaItems)
+        old.forEachIndexed { i, item -> item.media = mediaItems[i] }
+        queueChanged()
         return done()
     }
 
