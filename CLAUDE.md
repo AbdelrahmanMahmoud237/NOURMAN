@@ -118,7 +118,8 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Write lyrics in batches: each transaction makes the lists on screen look again.
 - `Editor.songId` is fixed when the editor opens, because another song can begin meanwhile.
 - To close the keyboard, move the focus somewhere else. Android 8 gives a cleared focus straight back to the first text field.
-- Measured on the emulator with 10,000 songs that all have lyrics (release build): search 29 to 92 ms (median), but 200 to 320 ms for the first searches after a cold start. Look at that again with Baseline Profiles in Phase 8.
+- Measured in Phase 8 on the Android 8 emulator, 10,000 songs that all have lyrics, release build, with other programs running: search 60 ms (median, 3 of 43 above 150), the first searches after a cold start 116 ms (54 to 229).
+- `SearchText.find(text)` leaves out lines before their times are read. A test with random texts compares it with the search in all lines.
 - To test right-to-left on the emulator, set both `persist.sys.locale` and the system setting `system_locales` to `ar-EG`, wait 5 seconds, then `stop; start`.
 
 ## When things fail
@@ -131,11 +132,14 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 ## Low-power mode and accessibility
 - `Nour.calm` is true in low-power mode. New motion must ask it (`Nour.settle()` does) and new textures belong into `Look.calm()`.
 - `Audit.kt` in the tests of `:ui` checks names and real sizes of all controls. Call it for every new screen. It must use `node.size`: `touchBoundsInRoot` is enlarged by Compose, also over neighbors.
+- Scans run on threads of their own with a lower priority, so that they never slow the screen. The first search of a process happens when the panel opens, before anybody types.
 - Look at new screens with `wm size 640x1136`, `wm density 320` and `font_scale 2.0`.
 
 ## Release
 - See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.
 - The Baseline Profile in `app/src/main/generated/baselineProfiles` is source. CI makes a new one per pull request (artifact `baseline-profile`), because it needs Android 13. Look at it before committing it.
+- After installing, Android compiles by the profile only later (at night, on the charger). To measure what it does: start once, wait, stop, then `cmd package compile -m speed-profile -f <app>`.
+- When comparing two builds, install them in turns and look at medians: other programs on the PC change the numbers more than most code does.
 - CI builds the release twice in different folders and compares the APKs. No dates, random values or paths may get in; own native libraries have no build ID for that reason.
 
 ## Workflow
