@@ -118,6 +118,7 @@ internal fun NoticeText(notice: Notice?, modifier: Modifier) {
         Notice.FILE_UNREADABLE -> R.string.lyrics_unreadable
         Notice.EXPORTED -> R.string.exported
         Notice.EXPORT_FAILED -> R.string.export_failed
+        Notice.NOT_SAVED -> R.string.not_saved
         null -> return Spacer(modifier)
     }
     Text(stringResource(text), modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.small, Nour.colors.muted, lines = 2)

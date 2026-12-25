@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
@@ -90,7 +91,7 @@ class VibeScreenTest {
             }
         }
         rule.runOnUiThread {
-            model = LibraryViewModel(Host(context))
+            model = LibraryViewModel(Host(context), SavedStateHandle())
             connection = PlayerConnection(context, scope)
         }
         rule.setContent {

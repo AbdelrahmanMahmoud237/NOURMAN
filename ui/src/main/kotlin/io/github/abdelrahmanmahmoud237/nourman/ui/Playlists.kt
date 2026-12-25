@@ -107,14 +107,19 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
         is ListNotice.Favored -> pluralStringResource(R.plurals.added_to, notice.songs, notice.songs, stringResource(R.string.tab_favorites))
         is ListNotice.Removed -> pluralStringResource(R.plurals.taken_out, notice.entries.count, notice.entries.count)
         is ListNotice.Exported -> stringResource(if (notice.done) R.string.exported else R.string.export_failed)
+        ListNotice.NotSaved -> stringResource(R.string.not_saved)
+        ListNotice.StartedOver -> stringResource(R.string.started_over)
         is ListNotice.Imported -> notice.playlist?.let { made ->
             if (made.found == 0) stringResource(R.string.import_none)
             else pluralStringResource(R.plurals.import_found, made.found, made.found, made.name) +
                 if (list) " " + pluralStringResource(R.plurals.import_missing, made.missing.size, made.missing.size) else ""
         } ?: stringResource(R.string.playlist_unreadable)
     }
-    NoticeBar(text, notice, { send(LibraryAction.ForgetNotice) }, if (undo) stringResource(R.string.undo) else if (list) stringResource(R.string.show) else null) {
-        send(if (undo) LibraryAction.UndoRemove else LibraryAction.Show(Panel.MISSING))
+    // Whoever lost playlists must get to know it, also when they look at the phone later.
+    val lost = notice == ListNotice.StartedOver
+    val action = if (undo) R.string.undo else if (list) R.string.show else if (lost) R.string.close else null
+    NoticeBar(text, notice, { send(LibraryAction.ForgetNotice) }, action?.let { stringResource(it) }, stays = lost) {
+        send(if (undo) LibraryAction.UndoRemove else if (lost) LibraryAction.ForgetNotice else LibraryAction.Show(Panel.MISSING))
     }
 }
 

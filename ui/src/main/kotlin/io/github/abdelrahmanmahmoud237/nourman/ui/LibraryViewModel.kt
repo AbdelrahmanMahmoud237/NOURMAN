@@ -3,7 +3,9 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
@@ -32,6 +34,8 @@ import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import io.github.abdelrahmanmahmoud237.nourman.library.SongVibes
 import io.github.abdelrahmanmahmoud237.nourman.library.Vibe
 import io.github.abdelrahmanmahmoud237.nourman.library.VibeChoice
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -68,6 +72,10 @@ sealed interface ListNotice {
     /** Null if the file could not be read. */
     data class Imported(val playlist: ImportedPlaylist?) : ListNotice
     data class Exported(val done: Boolean) : ListNotice
+    /** Something could not be written down, most likely because the phone is full. */
+    data object NotSaved : ListNotice
+    /** The library was broken and is being built anew. */
+    data object StartedOver : ListNotice
 }
 
 /** A playlist that is being made or renamed. [songs] go into it at once. A smart one also has [rules], and so does a [vibe]. */
@@ -183,9 +191,10 @@ sealed interface LibraryAction {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+class LibraryViewModel(application: Application, saved: SavedStateHandle) : AndroidViewModel(application) {
     private val library = (application as LibraryHost).library
-    private val mutableState = MutableStateFlow(LibraryUi(hasPermission = library.hasPermission()))
+    private val restored = saved.get<Bundle>(SAVED)?.let { LibraryUi().restored(it) }
+    private val mutableState = MutableStateFlow((restored?.first ?: LibraryUi()).copy(hasPermission = library.hasPermission()))
     val state: StateFlow<LibraryUi> = mutableState
     val scan: StateFlow<ScanState> = library.scanState
     val broken: Flow<List<BrokenFile>> by lazy { library.brokenFiles() }
@@ -222,6 +231,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         library.search(text)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /**
+     * The first search is slow, because the index is not in memory yet and the code not compiled.
+     * So the app searches for something once when the search opens, before anybody has typed.
+     */
+    private var searched = false
+
     suspend fun findSongs(text: String): List<Song> = if (text.isBlank()) emptyList() else library.search(text).songs.take(6)
 
     val importState: StateFlow<ImportState> = library.importState
@@ -232,10 +247,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     /** All playlists and folders, read when they are first needed. */
     val playlists: StateFlow<List<Playlist>?> = mutablePlaylists
 
+    /** For everything that saves: a full disk is told to the user instead of ending the app. */
+    private fun launch(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(Storage.handler, block = block)
+
     init {
+        saved.setSavedStateProvider(SAVED) { state.value.toBundle() }
+        viewModelScope.launch {
+            var before = Storage.failures.value
+            Storage.failures.collect { now -> if (now > before) mutableState.update { it.copy(notice = ListNotice.NotSaved) }; before = now }
+        }
+        viewModelScope.launch { library.startedOver.first { it }; mutableState.update { it.copy(notice = ListNotice.StartedOver) } }
+        restored?.second?.let { place ->
+            viewModelScope.launch {
+                val byId = library.playlists.first().associateBy { it.id }
+                mutableState.update { ui -> if (ui.trail.isEmpty()) ui.copy(trail = generateSequence(byId[place]) { byId[it.parentId] }.toList().asReversed()) else ui }
+            }
+        }
         viewModelScope.launch {
             // The app opens with the first list of the bar.
-            var first = true
+            var first = restored == null
             (application as AppearanceHost).appearance.custom.filterNotNull().map { it.bar }.distinctUntilChanged().collect { bar ->
                 val start = first
                 first = false
@@ -266,7 +296,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     suspend fun count(rules: Rules): Int = library.count(rules)
     suspend fun playlistSongs(id: Long): List<Song> = library.playlistSongs(id)
 
-    private fun save(draft: Draft) = viewModelScope.launch {
+    private fun save(draft: Draft) = launch {
         val name = draft.name.trim().ifEmpty { return@launch }
         val smart = draft.kind == PlaylistKind.SMART
         if (draft.vibe) {
@@ -300,8 +330,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             is LibraryAction.ImportLyrics -> library.importLyrics(action.files)
             is LibraryAction.ImportLyricsFolder -> library.importLyrics(action.tree)
             LibraryAction.CancelImport -> library.cancelImport()
-            is LibraryAction.DecideImport -> viewModelScope.launch { library.decideImport(action.import, action.song) }
-            LibraryAction.DiscardImports -> viewModelScope.launch { library.discardImports() }
+            is LibraryAction.DecideImport -> launch { library.decideImport(action.import, action.song) }
+            LibraryAction.DiscardImports -> launch { library.discardImports() }
             is LibraryAction.OpenPlaylist -> mutableState.update {
                 it.copy(trail = it.trail + action.playlist, filter = Filter(), filtering = false, selected = emptySet())
             }
@@ -311,47 +341,47 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             is LibraryAction.ChangeDraft -> mutableState.update { it.copy(draft = action.draft) }
             LibraryAction.SaveDraft -> state.value.draft?.let(::save)
             is LibraryAction.ShowOptions -> mutableState.update { it.copy(options = action.playlist, panel = Panel.OPTIONS) }
-            is LibraryAction.RenamePlaylist -> viewModelScope.launch { library.renamePlaylist(action.id, action.name.trim().ifEmpty { return@launch }) }
-            is LibraryAction.MovePlaylist -> viewModelScope.launch { library.movePlaylist(action.id, action.folder) }
+            is LibraryAction.RenamePlaylist -> launch { library.renamePlaylist(action.id, action.name.trim().ifEmpty { return@launch }) }
+            is LibraryAction.MovePlaylist -> launch { library.movePlaylist(action.id, action.folder) }
             is LibraryAction.DeletePlaylist -> {
                 mutableState.update { it.copy(panel = null, options = null) }
-                viewModelScope.launch { library.deletePlaylist(action.id) }
+                launch { library.deletePlaylist(action.id) }
             }
-            is LibraryAction.ImportPlaylist -> viewModelScope.launch {
+            is LibraryAction.ImportPlaylist -> launch {
                 val outcome = library.importPlaylist(action.file, state.value.place?.id)
                 mutableState.update { it.copy(notice = ListNotice.Imported(outcome)) }
             }
-            is LibraryAction.ExportPlaylist -> viewModelScope.launch {
+            is LibraryAction.ExportPlaylist -> launch {
                 val done = library.exportPlaylist(action.id, action.file)
                 mutableState.update { it.copy(notice = ListNotice.Exported(done), panel = null, options = null) }
             }
-            LibraryAction.AddSelected -> viewModelScope.launch {
+            LibraryAction.AddSelected -> launch {
                 val selected = state.value.selected
                 val songs = currentSongs().filter { it.key in selected }.map { it.id }
                 mutableState.update { it.copy(adding = songs, panel = Panel.ADD_TO) }
             }
             is LibraryAction.AddSong -> mutableState.update { it.copy(adding = listOf(action.song), panel = Panel.ADD_TO) }
-            is LibraryAction.AddTo -> viewModelScope.launch {
+            is LibraryAction.AddTo -> launch {
                 val songs = state.value.adding
                 if (action.playlist == null) library.setFavorite(songs, true) else library.addToPlaylist(action.playlist.id, songs)
                 val notice = if (action.playlist == null) ListNotice.Favored(songs.size) else ListNotice.Added(songs.size, action.playlist.name)
                 mutableState.update { it.copy(adding = emptyList(), panel = if (it.opened == null && it.search.isNotEmpty()) Panel.SEARCH else null, selected = emptySet(), notice = notice) }
             }
             is LibraryAction.ShowVibes -> mutableState.update { it.copy(adding = action.songs ?: it.adding, panel = Panel.VIBES) }
-            is LibraryAction.ChooseVibe -> viewModelScope.launch { library.chooseVibe(action.vibe, action.songs, action.choice) }
+            is LibraryAction.ChooseVibe -> launch { library.chooseVibe(action.vibe, action.songs, action.choice) }
             is LibraryAction.DeleteVibe -> {
                 mutableState.update { it.copy(panel = null, draft = null, opened = null) }
-                viewModelScope.launch { library.deleteVibe(action.id) }
+                launch { library.deleteVibe(action.id) }
             }
-            LibraryAction.RestoreVibes -> viewModelScope.launch { library.addDefaultVibes() }
+            LibraryAction.RestoreVibes -> launch { library.addDefaultVibes() }
             is LibraryAction.Analyze -> if (action.on) library.startAnalysis(action.first) else library.stopAnalysis()
-            is LibraryAction.AnalyzeOnCharger -> viewModelScope.launch { library.setAnalyzesOnCharger(action.on) }
-            is LibraryAction.RemoveEntries -> viewModelScope.launch {
+            is LibraryAction.AnalyzeOnCharger -> launch { library.setAnalyzesOnCharger(action.on) }
+            is LibraryAction.RemoveEntries -> launch {
                 val removed = library.removeFromPlaylist(action.entries)
                 mutableState.update { it.copy(selected = it.selected - action.entries, notice = ListNotice.Removed(removed)) }
             }
-            is LibraryAction.MoveEntry -> viewModelScope.launch { library.moveInPlaylist(action.entry, action.after) }
-            LibraryAction.UndoRemove -> viewModelScope.launch {
+            is LibraryAction.MoveEntry -> launch { library.moveInPlaylist(action.entry, action.after) }
+            LibraryAction.UndoRemove -> launch {
                 (state.value.notice as? ListNotice.Removed)?.let { library.putBack(it.entries) }
                 mutableState.update { it.copy(notice = null) }
             }
@@ -360,24 +390,27 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             LibraryAction.ToggleFilter -> mutableState.update {
                 it.copy(filtering = !it.filtering, filter = if (it.filtering) Filter() else it.filter, selected = emptySet())
             }
-            is LibraryAction.SetFavorite -> viewModelScope.launch { library.setFavorite(action.songs, action.favorite) }
-            is LibraryAction.SetColumns -> viewModelScope.launch { library.setGridColumns(action.columns) }
-            is LibraryAction.Show -> mutableState.update {
-                it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+            is LibraryAction.SetFavorite -> launch { library.setFavorite(action.songs, action.favorite) }
+            is LibraryAction.SetColumns -> launch { library.setGridColumns(action.columns) }
+            is LibraryAction.Show -> {
+                if (action.panel == Panel.SEARCH && !searched) { searched = true; launch { library.search("the") } }
+                mutableState.update {
+                    it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+                }
             }
             is LibraryAction.ToggleSelected -> mutableState.update {
                 it.copy(selected = if (action.row in it.selected) it.selected - action.row else it.selected + action.row)
             }
-            LibraryAction.SelectAll -> viewModelScope.launch {
+            LibraryAction.SelectAll -> launch {
                 val all = currentSongs().mapTo(LinkedHashSet()) { it.key }
                 mutableState.update { it.copy(selected = all) }
             }
             LibraryAction.ClearSelection -> mutableState.update { it.copy(selected = emptySet()) }
-            is LibraryAction.SortSongs -> viewModelScope.launch {
+            is LibraryAction.SortSongs -> launch {
                 val scope = state.value.songs ?: return@launch
                 library.setSongOrders(scope, next(library.songOrders(scope).first(), action.by))
             }
-            is LibraryAction.SortGroups -> viewModelScope.launch {
+            is LibraryAction.SortGroups -> launch {
                 val kind = state.value.tab.kind ?: return@launch
                 library.setGroupOrders(kind, next(library.groupOrders(kind).first(), action.by))
             }
@@ -407,5 +440,5 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Short enough to feel immediate, long enough not to search for every letter of a fast typist. */
-    private companion object { const val TYPING_MS = 30L }
+    private companion object { const val TYPING_MS = 30L; const val SAVED = "library" }
 }

@@ -15,13 +15,19 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Sync
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.mix
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -58,7 +64,7 @@ data class Editor(
     val changed get() = draft.lyrics.lines != original.lines && !(draft.lyrics.isEmpty && original.isEmpty)
 }
 
-enum class Notice { FONT_UNREADABLE, FILE_UNREADABLE, EXPORTED, EXPORT_FAILED }
+enum class Notice { FONT_UNREADABLE, FILE_UNREADABLE, EXPORTED, EXPORT_FAILED, NOT_SAVED }
 
 sealed interface LyricsAction {
     /** The song that plays now. */
@@ -122,7 +128,25 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
     private var lastTyped = 0L
     private var typing = 0
 
-    init { viewModelScope.launch { mutableFonts.value = fontStore.imported() } }
+    private val unsaved = UnsavedLyrics(File(application.noBackupFilesDir, "unsaved-lyrics.json"))
+
+    init {
+        viewModelScope.launch { mutableFonts.value = fontStore.imported() }
+        viewModelScope.launch(Dispatchers.IO) {
+            unsaved.read()?.let {
+                // In a library that was built anew the number belongs to another song.
+                if (title(it.songId) != null && !library.startedOver.value) mutableEditor.compareAndSet(null, it)
+            }
+            @OptIn(FlowPreview::class)
+            editor.debounce(400).collect(unsaved::write)
+        }
+    }
+
+    suspend fun title(songId: Long): String? = library.songsById(listOf(songId)).firstOrNull()?.title
+
+    /** For everything that saves: a full disk is told to the user instead of ending the app. */
+    private fun launch(block: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(Storage.handler, block = block)
+
 
     fun send(action: LyricsAction) {
         when (action) {
@@ -149,12 +173,18 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
             LyricsAction.Redo -> edit { it.copy(history = it.history.redo()) }
             LyricsAction.Save -> editor.value?.let { editor ->
                 mutableEditor.value = null
-                if (editor.changed) viewModelScope.launch { library.saveLyrics(editor.songId, editor.draft.lyrics) }
+                if (editor.changed) launch {
+                    // The editor comes back with everything in it, so that nothing typed is lost.
+                    if (!Storage.attempt { library.saveLyrics(editor.songId, editor.draft.lyrics) }) {
+                        mutableEditor.compareAndSet(null, editor)
+                        mutableNotice.value = Notice.NOT_SAVED
+                    }
+                }
             }
             LyricsAction.Leave -> mutableEditor.update { if (it?.changed == true) it.copy(leaving = true, restoring = false) else null }
             LyricsAction.StayInEditor -> edit { it.copy(leaving = false, restoring = false) }
             LyricsAction.Discard -> mutableEditor.value = null
-            is LyricsAction.ImportFile -> viewModelScope.launch {
+            is LyricsAction.ImportFile -> launch {
                 val lyrics = LyricsFiles.read(getApplication(), action.uri)?.let(Lrc::parse)
                 if (lyrics == null || lyrics.isEmpty) mutableNotice.value = Notice.FILE_UNREADABLE
                 else {
@@ -162,7 +192,7 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
                     change(null) { Draft.of(lyrics) }
                 }
             }
-            is LyricsAction.Export -> viewModelScope.launch {
+            is LyricsAction.Export -> launch {
                 val content = editor.value?.let { it.songId to it.draft.lyrics }
                     ?: state.value.let { ui -> ui.songId?.let { id -> ui.lyrics?.let { id to it.lyrics } } } ?: return@launch
                 val done = LyricsFiles.write(getApplication(), action.uri, library.lyricsFile(content.first, content.second))
@@ -172,26 +202,26 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
                 if (editor.value?.restoring == false) return edit { it.copy(restoring = true, leaving = false) }
                 val id = editor.value?.songId ?: state.value.songId ?: return
                 mutableEditor.value = null
-                viewModelScope.launch { library.saveLyrics(id, null) }
+                launch { library.saveLyrics(id, null) }
             }
-            is LyricsAction.SetLook -> viewModelScope.launch {
+            is LyricsAction.SetLook -> launch {
                 if (action.thisSong) state.value.let { ui -> ui.songId?.let { library.setLyricsLook(it, action.style.changesFrom(ui.general)) } }
                 else library.setLyricsLook(action.style.changesFrom(basis.value))
             }
-            is LyricsAction.ResetLook -> viewModelScope.launch {
+            is LyricsAction.ResetLook -> launch {
                 if (action.thisSong) state.value.songId?.let { library.setLyricsLook(it, emptyMap()) } else library.setLyricsLook(emptyMap())
             }
-            is LyricsAction.ImportFont -> viewModelScope.launch {
+            is LyricsAction.ImportFont -> launch {
                 val font = fontStore.import(action.uri)
                 mutableFonts.value = fontStore.imported()
                 if (font == null) mutableNotice.value = Notice.FONT_UNREADABLE
                 else state.value.let { ui -> send(LyricsAction.SetLook((if (action.thisSong) ui.look?.style ?: ui.general else ui.general).copy(font = font), action.thisSong)) }
             }
-            is LyricsAction.RemoveFont -> viewModelScope.launch {
+            is LyricsAction.RemoveFont -> launch {
                 fontStore.remove(action.font)
                 mutableFonts.value = fontStore.imported()
             }
-            is LyricsAction.SetDelay -> viewModelScope.launch { library.setLyricsDelay(action.ms) }
+            is LyricsAction.SetDelay -> launch { library.setLyricsDelay(action.ms) }
             LyricsAction.ForgetNotice -> mutableNotice.value = null
         }
     }

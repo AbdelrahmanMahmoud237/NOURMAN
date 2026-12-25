@@ -95,7 +95,7 @@ private fun Waiting(model: LibraryViewModel, file: ImportedLyrics, list: LazyLis
         BasicText(file.firstLines, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp), Nour.type.small.copy(color = Nour.colors.muted), maxLines = 2)
         if (searching) {
             // To the top, so that the keyboard leaves room for the results.
-            LaunchedEffect(Unit) { list.layoutInfo.visibleItemsInfo.find { it.key == file.id }?.let { list.animateScrollToItem(it.index) } }
+            LaunchedEffect(Unit) { list.layoutInfo.visibleItemsInfo.find { it.key == file.id }?.let { if (Nour.calm) list.scrollToItem(it.index) else list.animateScrollToItem(it.index) } }
             var text by rememberSaveable(file.id) { mutableStateOf("") }
             var found by remember { mutableStateOf(emptyList<Song>()) }
             LaunchedEffect(text) { if (text.isNotEmpty()) delay(120); found = model.findSongs(text) }

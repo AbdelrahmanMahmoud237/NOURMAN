@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -159,7 +161,7 @@ internal fun Choice(label: String, active: Boolean, onClick: () -> Unit) {
     val colors = Nour.colors
     Box(
         Modifier.border(1.dp, if (active) colors.text else colors.line, Nour.shape).clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { selected = active }.height(48.dp).padding(horizontal = 14.dp), Alignment.Center,
+            .semantics { selected = active }.height(48.dp).widthIn(min = 48.dp).padding(horizontal = 14.dp), Alignment.Center,
     ) { Text(label, style = Nour.type.small, color = if (active) colors.text else colors.muted) }
 }
 
@@ -240,8 +242,8 @@ internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) 
             for (color in choices) {
                 val code = "#" + hex(color)
                 Box(
-                    Modifier.size(48.dp).border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, Nour.shape).padding(5.dp)
-                        .background(Color(color)).clickable(role = Role.RadioButton) { onChange(color) }.semantics { contentDescription = code; selected = color == value },
+                    Modifier.size(48.dp).clickable(role = Role.RadioButton) { onChange(color) }.semantics { contentDescription = code; selected = color == value }
+                        .border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, Nour.shape).padding(5.dp).background(Color(color)),
                 )
             }
             var text by remember(value) { mutableStateOf(hex(value)) }
@@ -249,15 +251,15 @@ internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) 
             Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(16.dp).background(Color(value)))
                 // A color code reads from left to right in every language.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("#", style = Nour.type.mono, color = outline.muted)
                     BasicTextField(
                         text, {
                             text = it.trim().removePrefix("#").filter { c -> c.isDigit() || c.uppercaseChar() in 'A'..'F' }.take(6).uppercase(Locale.ROOT)
                             if (text.length == 6) text.toInt(16).or(0xFF shl 24).let { color -> if (color != value) onChange(color) }
                         },
-                        Modifier.width(64.dp).semantics { contentDescription = label }, textStyle = Nour.type.mono.copy(color = outline.text), singleLine = true,
-                        cursorBrush = SolidColor(outline.accent),
+                        Modifier.width(64.dp * LocalDensity.current.fontScale).height(48.dp).semantics { contentDescription = label }, textStyle = Nour.type.mono.copy(color = outline.text), singleLine = true,
+                        cursorBrush = SolidColor(outline.accent), decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) { field() } },
                     )
                 } }
             }

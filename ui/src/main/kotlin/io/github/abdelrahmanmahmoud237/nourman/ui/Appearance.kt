@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.PowerManager
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -20,6 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -30,9 +35,12 @@ import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PageStyle
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
+import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Typography
+import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +64,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Context.appearance by preferencesDataStore("appearance")
+private val Context.appearance by preferencesDataStore("appearance", Storage.startOver)
 
 /** Implemented by the application, so that everything shares the one [Appearance] of the process. */
 interface AppearanceHost { val appearance: Appearance }
@@ -68,7 +76,7 @@ data class Theme(val look: Look, val type: Typography = Typography(), val pictur
 /** How the app looks and is arranged, and what single pages change about it. One per process. */
 class Appearance(context: Context, private val library: Library) {
     private val app = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Storage.handler)
     internal val fonts = LyricsFonts(app)
     private val mutableCustom = MutableStateFlow<Custom?>(null)
     /** Null until it was read, which takes a moment after the app starts. */
@@ -85,10 +93,28 @@ class Appearance(context: Context, private val library: Library) {
     private val pictures = LruCache<String, ImageBitmap>(2)
     private var type = Look.FONTS[0] to Typography()
 
+    private val power = app.getSystemService(PowerManager::class.java)
+    private val saver = MutableStateFlow(power.isPowerSaveMode)
+    private val calm = MutableStateFlow(false)
+    /** Whether low-power mode is on right now. [Nour.calm] says the same to everything that moves. */
+    val isCalm: StateFlow<Boolean> = calm
+    private fun setCalm(mode: LowPower, saver: Boolean) {
+        val now = when (mode) { LowPower.AUTO -> saver; LowPower.ON -> true; LowPower.OFF -> false }
+        Nour.calm = now
+        calm.value = now
+    }
+
     init {
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { saver.value = power.isPowerSaveMode }
+        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        scope.launch { combine(mutableCustom.filterNotNull().map { it.lowPower }, saver, ::Pair).collect { (mode, saver) -> setCalm(mode, saver) } }
         scope.launch {
             val saved = runCatching { app.appearance.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap()
-            mutableCustom.value = Custom.decode(saved)
+            val custom = Custom.decode(saved)
+            // Before the first picture of the app is drawn.
+            setCalm(custom.lowPower, saver.value)
+            mutableCustom.value = custom
             save(mutableCustom.value!!)
         }
     }
@@ -99,7 +125,7 @@ class Appearance(context: Context, private val library: Library) {
         mutableCustom.filterNotNull().debounce(WAIT_MS).collect { now ->
             if (now == last) return@collect
             last = now
-            app.appearance.edit { settings -> now.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value } }
+            Storage.attempt { app.appearance.edit { settings -> now.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value } } }
         }
     }
 
@@ -112,9 +138,14 @@ class Appearance(context: Context, private val library: Library) {
         writing[page] = scope.launch { delay(WAIT_MS); library.setPageLook(page, look) }
     }
 
-    /** What the last of [pages] looks like: the general look, with the changes of each page on top of those before. */
+    /**
+     * What the last of [pages] looks like: the general look, with the changes of each page on top of those before.
+     * Low-power mode does not change it while it is [designing].
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun theme(pages: List<Page>): Flow<Theme> = look(pages).mapLatest { look ->
+    fun theme(pages: List<Page>, designing: Boolean = false): Flow<Theme> = combine(look(pages), isCalm) { look, calm ->
+        if (calm && !designing) look.calm() else look
+    }.distinctUntilChanged().mapLatest { look ->
         Theme(look, type(look.font), look.image?.takeIf { look.backdrop == Backdrop.IMAGE }?.let { picture(it) })
     }
 
@@ -215,9 +246,9 @@ val LocalCustom = staticCompositionLocalOf { Custom() }
 
 /** The theme for [pages]. It stays as it is until the next one is loaded, and is null only until the first one is. */
 @Composable
-fun rememberTheme(appearance: Appearance, pages: List<Page>): State<Theme?> {
+fun rememberTheme(appearance: Appearance, pages: List<Page>, designing: Boolean = false): State<Theme?> {
     val theme = remember(appearance) { mutableStateOf<Theme?>(null) }
-    LaunchedEffect(appearance, pages) { appearance.theme(pages).collect { theme.value = it } }
+    LaunchedEffect(appearance, pages) { appearance.theme(pages, designing).collect { theme.value = it } }
     return theme
 }
 

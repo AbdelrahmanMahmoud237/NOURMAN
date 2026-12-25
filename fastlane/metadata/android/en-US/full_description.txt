@@ -1,0 +1,26 @@
+NOURMAN plays the music files on your phone. It has no network permission, no analytics and no ads.
+
+<b>Plays nearly everything</b>
+MP3, AAC, FLAC, ALAC, Opus, Vorbis, WavPack, Monkey's Audio, WMA, DSD, tracker modules and more, through mpv and FFmpeg. CUE sheets split an album into its songs.
+
+<b>Library</b>
+Browse by song, album, artist, genre, folder, year and more. Files that move keep their place in playlists, their favorites and their lyrics.
+
+<b>Player</b>
+While a song plays, a shadow crosses its cover like an eclipse. Every gesture follows your finger, and each one also has a button and a screen reader action.
+
+<b>Lyrics</b>
+Synced by line or by word, from tags, LRC files or your own editing. Search finds every line of them.
+
+<b>Sound</b>
+Gapless playback, crossfade, equalizer with ten bands plus free bands, ReplayGain, speed and pitch, sleep timer.
+
+<b>Playlists and vibes</b>
+Playlists by hand or by rules, in folders, with M3U import and export. The app can estimate tempo and energy on the phone and sort songs into vibes. These are estimates and can be wrong.
+
+<b>Your look</b>
+Colors, gradients, pictures, fonts, corners, layout and gestures. A warning appears when text gets hard to read.
+
+Works from right to left, too. A low-power mode leaves out textures and movement.
+
+The app never changes your music files. It therefore cannot edit their tags.

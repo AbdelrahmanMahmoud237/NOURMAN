@@ -93,7 +93,7 @@ data class Rules(
     /** The rules that count. */
     internal val list get() = rules.filter { it.isComplete }
 
-    internal fun encode(): String = (
+    fun encode(): String = (
         listOf(listOf(if (all) "ALL" else "ANY", sort.name, if (descending) "DESC" else "ASC", limit?.toString().orEmpty())) +
             rules.map { listOf(it.field.name, it.test.name, it.value.replace(Regex("[\\t\\r\\n]"), " ")) }
         ).joinToString("\n") { it.joinToString("\t") }
@@ -103,7 +103,7 @@ data class Rules(
         val SORTS = SongSort.entries - SongSort.POSITION
         const val MAX_LIMIT = 10_000
 
-        internal fun decode(text: String?): Rules {
+        fun decode(text: String?): Rules {
             val lines = text.orEmpty().split('\n').map { it.split('\t') }
             val head = lines[0]
             return Rules(

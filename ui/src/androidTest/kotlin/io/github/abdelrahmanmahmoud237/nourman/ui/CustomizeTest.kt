@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -37,6 +38,8 @@ import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.LookPreset
+import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,6 +109,28 @@ class CustomizeTest {
         assertEquals(Custom.PRESETS.first { it.id == "tide" }.changes, now.look)
         press(text(R.string.undo))
         assertEquals(emptyMap<String, String>(), now.look)
+    }
+
+    @Test fun everyPartIsAccessible() {
+        show()
+        for (part in listOf(R.string.part_look, R.string.part_layout, R.string.part_gestures, R.string.part_backup)) {
+            tap(part)
+            rule.audit(text(part))
+        }
+    }
+
+    @Test fun lowPowerModeLeavesOutTexturesAndMovement() {
+        show()
+        rule.onNode(hasText(text(R.string.on)) and isSelectable()).performClick()
+        until("everything is calm") { Nour.calm }
+        assertEquals(LowPower.ON, now.lowPower)
+        assertEquals(0, Nour.settle<Float>().durationMillis)
+        val (shown, edited) = on { appearance.theme(emptyList()).first().look to appearance.theme(emptyList(), designing = true).first().look }
+        assertEquals(Look().calm(), shown)
+        assertEquals("what is being designed stays visible", Look(), edited)
+        rule.onNode(hasText(text(R.string.off)) and isSelectable()).performClick()
+        until("everything moves again") { !Nour.calm }
+        assertEquals(Look(), on { appearance.theme(emptyList()).first().look })
     }
 
     @Test fun warnsAboutUnreadableTextAndRepairsIt() {

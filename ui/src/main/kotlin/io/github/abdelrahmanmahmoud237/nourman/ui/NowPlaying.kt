@@ -64,13 +64,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -116,7 +119,7 @@ fun rememberProgress(connection: PlayerConnection, state: PlayerState): Progress
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 position.longValue = connection.positionMs()
-                if (state.isPlaying) delay(250) else awaitCancellation()
+                if (state.isPlaying) delay(if (Nour.calm) 1000 else 250) else awaitCancellation()
             }
         }
     }
@@ -255,7 +258,7 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
     fun jump(ahead: Boolean) {
         forward = ahead
         connection.send(PlayerAction.SeekBy(if (ahead) 10_000 else -10_000))
-        scope.launch { flash.snapTo(1f); flash.animateTo(0f, tween(700)) }
+        scope.launch { flash.snapTo(1f); if (Nour.calm) { delay(500); flash.snapTo(0f) } else flash.animateTo(0f, tween(700)) }
     }
     fun run(action: GestureAction) = when (action) {
         GestureAction.SEEK_BACK -> jump(false)
@@ -366,7 +369,8 @@ private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> U
             }
             Text(
                 state.error?.let { stringResource(R.string.playback_failed, it) } ?: state.current?.artist ?: stringResource(R.string.unknown_artist),
-                Modifier.padding(top = 6.dp), Nour.type.large, if (state.error != null) Nour.colors.accent else Nour.colors.muted,
+                Modifier.padding(top = 6.dp).semantics { if (state.error != null) liveRegion = LiveRegionMode.Polite }, Nour.type.large,
+                if (state.error != null) Nour.colors.accent else Nour.colors.muted, lines = if (state.error != null) 2 else 1,
             )
         }
         if (details != null) IconButton(
@@ -433,10 +437,10 @@ internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) 
                     drawRect(colors.accent, Offset((x - 1.dp.toPx()).coerceIn(0f, size.width - 2.dp.toPx()), y - knob / 2), Size(2.dp.toPx(), knob))
                 },
             )
-            Box(Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(time(position * 1000), style = Nour.type.mono)
-                if (details != null) Text(format(details), Modifier.align(Alignment.Center), Nour.type.mono, colors.muted)
-                Text(length?.let(::time) ?: "--:--", Modifier.align(Alignment.CenterEnd), Nour.type.mono, colors.muted)
+                Text(details?.let { format(it) }.orEmpty(), Modifier.weight(1f), Nour.type.mono.copy(textAlign = TextAlign.Center), colors.muted)
+                Text(length?.let(::time) ?: "--:--", style = Nour.type.mono, color = colors.muted)
             }
         }
     }
@@ -511,7 +515,7 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
                 style = Nour.type.small, color = Nour.colors.muted,
             )
         }
-        Text(stringResource(R.string.number_of, state.currentIndex + 1, state.count), style = Nour.type.mono, color = Nour.colors.muted)
+        Text(stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), style = Nour.type.mono, color = Nour.colors.muted)
         Icon(Icons.Up)
     }
 }

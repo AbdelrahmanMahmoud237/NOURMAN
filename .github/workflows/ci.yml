@@ -123,3 +123,95 @@ jobs:
           path: |
             */build/reports/androidTests
             */build/outputs/androidTest-results
+
+  # The same source must give the same files in any folder. F-Droid checks the same before it accepts our signature.
+  reproducible:
+    needs: [native, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: another/place/nourman
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { path: another/place/nourman }
+      - uses: actions/setup-java@v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: apk, path: first }
+      - uses: actions/download-artifact@v8.0.2
+        with: { pattern: native-*, path: natives }
+      - name: Build the app again, without any cache
+        run: |
+          mkdir -p native/prebuilt
+          for dir in "$GITHUB_WORKSPACE"/natives/native-*; do mv "$dir" "native/prebuilt/${dir##*/native-}"; done
+          ./gradlew assembleRelease --no-build-cache
+      - name: Compare the two apps
+        run: |
+          first=$(find "$GITHUB_WORKSPACE/first" -name '*release*.apk') second=$(find app/build/outputs/apk/release -name '*.apk')
+          sha256sum "$first" "$second"
+          cmp "$first" "$second" || {
+            mkdir -p /tmp/a /tmp/b; unzip -q "$first" -d /tmp/a; unzip -q "$second" -d /tmp/b; diff -rq /tmp/a /tmp/b; exit 1; }
+      - id: checked
+        uses: actions/cache@v6.1.0
+        with:
+          path: another/place/nourman/native-checked
+          key: native-checked-${{ hashFiles('another/place/nourman/native/build.sh', 'another/place/nourman/native/versions.sh') }}
+      - name: Build libmpv and FFmpeg again and compare
+        if: steps.checked.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy nasm ninja-build pkg-config python3-pip
+          pip install --break-system-packages meson==1.13.1
+          . native/versions.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_REVISION" >/dev/null
+          mv native/prebuilt/x86_64 first-x86_64
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_REVISION" native/build.sh x86_64
+          for lib in first-x86_64/lib/*.so; do
+            cmp "$lib" "native/prebuilt/x86_64/lib/${lib##*/}" || {
+              diff <(strings "$lib") <(strings "native/prebuilt/x86_64/lib/${lib##*/}") | head -20; failed=1; }
+          done
+          [ -z "${failed:-}" ]
+          touch native-checked
+
+  # Makes the Baseline Profile and measures start and scrolling. An emulator's numbers are only good for comparing.
+  profile:
+    needs: [native, fixtures]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - uses: ./.github/actions/native
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: fixtures, path: testdata/generated }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: |
+            ./gradlew :app:generateBaselineProfile -Pnourman.abis=x86_64
+            ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest -Pnourman.abis=x86_64
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: baseline-profile
+          path: app/src/main/generated/baselineProfiles
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: benchmarks
+          path: |
+            benchmark/build/reports/androidTests
+            benchmark/build/outputs/androidTest-results
+            benchmark/build/outputs/connected_android_test_additional_output/**/*.json
