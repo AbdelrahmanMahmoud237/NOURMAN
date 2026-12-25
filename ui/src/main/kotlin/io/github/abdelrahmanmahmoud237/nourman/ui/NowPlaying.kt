@@ -515,7 +515,7 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
                 style = Nour.type.small, color = Nour.colors.muted,
             )
         }
-        Text(stringResource(R.string.number_of, state.currentIndex + 1, state.count), style = Nour.type.mono, color = Nour.colors.muted)
+        Text(stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), style = Nour.type.mono, color = Nour.colors.muted)
         Icon(Icons.Up)
     }
 }

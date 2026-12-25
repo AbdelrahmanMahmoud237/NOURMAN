@@ -170,7 +170,7 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
         ) {
             Text(stringResource(R.string.queue), Modifier.semantics { heading() }, Nour.type.display)
             if (state.count > 0) Text(
-                stringResource(R.string.number_of, state.currentIndex + 1, state.count), Modifier.padding(bottom = 8.dp), Nour.type.mono,
+                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp), Nour.type.mono,
                 Nour.colors.muted,
             )
         }
