@@ -30,6 +30,11 @@ internal data class FileRow(
     val cue: String?,
     val problem: Problem?,
     val missing: Boolean = false,
+    /** The file may hold a picture. */
+    @ColumnInfo(defaultValue = "0") val art: Boolean = false,
+    /** A picture next to the file, such as `cover.jpg`, and when it was changed. */
+    val cover: String? = null,
+    @ColumnInfo(defaultValue = "0") val coverModified: Long = 0,
 )
 
 /** A song. Its id is permanent: playlists, lyrics, art and statistics refer to it. */
@@ -70,6 +75,7 @@ internal data class TrackRow(
     val added: Long,
     @ColumnInfo(defaultValue = "0") val plays: Int = 0,
     val lastPlayed: Long? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 @Entity("artists", indices = [Index("key", unique = true)])

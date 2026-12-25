@@ -6,4 +6,7 @@ internal object TagLib {
 
     /** Returns key, value, key, value... with technical keys starting with `~`, or null for unknown files. */
     @JvmStatic external fun read(fd: Int, name: String): Array<String>?
+
+    /** Returns the front cover inside a file, or any other picture if it has none. */
+    @JvmStatic external fun picture(fd: Int, name: String): ByteArray?
 }
