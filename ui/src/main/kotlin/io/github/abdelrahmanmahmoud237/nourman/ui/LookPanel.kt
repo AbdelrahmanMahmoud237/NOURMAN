@@ -164,7 +164,7 @@ internal fun Choice(label: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Choices(title: Int, content: @Composable () -> Unit) = Column(
+internal fun Choices(title: Int, content: @Composable () -> Unit) = Column(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), Arrangement.spacedBy(8.dp),
 ) {
     Text(stringResource(title), Modifier.semantics { heading() }, Nour.type.small, Nour.colors.muted)
@@ -173,24 +173,29 @@ private fun Choices(title: Int, content: @Composable () -> Unit) = Column(
 
 /** A value between two ends. The mark stays under the finger, and the buttons move it by single steps. */
 @Composable
-internal fun Slider(title: Int, value: Int, range: IntRange, step: Int, unit: String, onChange: (Int) -> Unit) {
-    val label = stringResource(title)
+internal fun Slider(title: Int, value: Int, range: IntRange, step: Int, unit: String, onChange: (Int) -> Unit) =
+    Slider(stringResource(title), value, range, step, { "$it $unit".trim() }, onChange)
+
+/** [text] writes a value out. */
+@Composable
+internal fun Slider(label: String, value: Int, range: IntRange, step: Int, text: @Composable (Int) -> String, onChange: (Int) -> Unit) {
     val change by rememberUpdatedState(onChange)
     var held by remember { mutableFloatStateOf(-1f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     fun at(fraction: Float) = (range.first + ((range.last - range.first) * fraction / step).roundToInt() * step).coerceIn(range)
     val shown = if (held >= 0) at(held) else value
+    val written = text(shown)
     val colors = Nour.colors
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp)) {
         Row(Modifier.padding(end = 12.dp)) {
             Text(label, Modifier.weight(1f), Nour.type.small, colors.muted)
-            Text("$shown $unit".trim(), style = Nour.type.mono)
+            Text(written, style = Nour.type.mono)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.weight(1f).height(48.dp).semantics {
                     contentDescription = label
-                    stateDescription = "$shown $unit"
+                    stateDescription = written
                     progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), range.first.toFloat()..range.last.toFloat(), (range.last - range.first) / step - 1)
                     setProgress { change((it.roundToInt()).coerceIn(range)); true }
                 }.pointerInput(range) {

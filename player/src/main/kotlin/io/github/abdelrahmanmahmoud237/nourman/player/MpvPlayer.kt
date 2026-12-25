@@ -19,7 +19,9 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.math.abs
+import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Presents [PlaybackEngine] as a Media3 player. Main thread only.
@@ -298,6 +300,8 @@ class MpvPlayer internal constructor(private val context: Context, private val e
     // Sleeping.
 
     var onSlept: (() -> Unit)? = null
+    /** Another app or device changed the speed in percent or the pitch in half tones. */
+    var onParameters: ((speed: Int, pitch: Int) -> Unit)? = null
     private var fadingToSleep = false
     private val fallAsleep = Runnable {
         val at = (sleep as? Sleep.At)?.atMs ?: return@Runnable
@@ -577,6 +581,7 @@ class MpvPlayer internal constructor(private val context: Context, private val e
         parameters = PlaybackParameters(
             playbackParameters.speed.coerceIn(0.25f, 4f), playbackParameters.pitch.coerceIn(0.25f, 4f),
         )
+        onParameters?.invoke((parameters.speed * 100).roundToInt(), (12 * log2(parameters.pitch)).roundToInt())
         for (deck in listOfNotNull(active, spare)) { deck.engine.setSpeed(parameters.speed); deck.engine.setPitch(parameters.pitch) }
         planMix()
         return done()

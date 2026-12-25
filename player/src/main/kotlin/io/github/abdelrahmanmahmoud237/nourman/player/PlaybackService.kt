@@ -91,6 +91,9 @@ class PlaybackService : MediaSessionService() {
         val settings = host.playerSettings
         player.onRemember = host::onLeftAt
         player.onSlept = { settings.setSleep(null) }
+        player.onParameters = { speed, pitch ->
+            settings.update { it.copy(speed = speed.coerceIn(Sound.SPEEDS), pitch = pitch.coerceIn(Sound.PITCHES)) }
+        }
         scope.launch { settings.sound.filterNotNull().collect(player::apply) }
         scope.launch { settings.sleep.collect { player.sleep = it } }
         store = QueueStore(File(noBackupFilesDir, "queue"), player, scope, host::findItems)

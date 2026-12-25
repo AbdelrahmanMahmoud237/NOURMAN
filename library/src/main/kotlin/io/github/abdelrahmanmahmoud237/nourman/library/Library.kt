@@ -137,6 +137,11 @@ class Library(context: Context) {
     suspend fun songList(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): List<Song> =
         withContext(Dispatchers.IO) { db.browse().songList(Query.songs(scope, orders, filter).toRoom()) }
 
+    /** How many songs [rules] find now. */
+    suspend fun count(rules: Rules): Int = withContext(Dispatchers.IO) {
+        db.browse().ids(Query.songIds(Scope.Smart(0, rules), emptyList(), Filter()).toRoom()).size
+    }
+
     /** Everything that has the words of [text] in its names or lyrics. */
     suspend fun search(text: String): SearchResults = lyrics.search(text)
 

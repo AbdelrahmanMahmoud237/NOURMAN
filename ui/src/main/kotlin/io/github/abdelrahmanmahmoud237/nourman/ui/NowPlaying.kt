@@ -149,11 +149,11 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 @Composable
 fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
-    words: LyricsUi, lyrics: SheetState,
+    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
-    val art = @Composable { Artwork(connection, state, progress, sheet, queue::open, lyrics::open) }
+    val art = @Composable { Artwork(connection, state, progress, sheet, sleeps, sound::open, queue::open, lyrics::open) }
     val controls = @Composable {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
             Names(state, details) { model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
@@ -190,7 +190,7 @@ fun NowPlaying(
 }
 
 @Composable
-private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, onQueue: () -> Unit, onLyrics: () -> Unit) {
+private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onQueue: () -> Unit, onLyrics: () -> Unit) {
     val pager = rememberQueuePager(state, connection::send)
     val scope = rememberCoroutineScope()
     val flash = remember { Animatable(0f) }
@@ -220,11 +220,15 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
             )
         }
         // Keeps the buttons and the clock readable on bright covers.
-        val shade = remember { Brush.verticalGradient(listOf(Color(0x99050607), Color.Transparent)) }
-        Box(Modifier.fillMaxWidth().height(110.dp).background(shade))
+        val shade = remember { Brush.verticalGradient(0f to Color(0xA6050607), 0.7f to Color(0x80050607), 1f to Color.Transparent) }
+        Box(Modifier.fillMaxWidth().height(128.dp).background(shade))
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
             IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
             Box(Modifier.weight(1f))
+            IconButton(
+                Icons.Sound, stringResource(R.string.sound_and_sleep), tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
+                state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
+            )
             IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
             IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
         }
