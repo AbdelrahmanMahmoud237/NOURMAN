@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.TextFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,9 +69,9 @@ class TextTest {
     }
 
     @Test fun decodesOldAndNewCueFiles() {
-        assertEquals("é نور", CueSheet.decode("é نور".toByteArray()))
-        assertEquals("é", CueSheet.decode(byteArrayOf(0xE9.toByte())))
-        assertEquals("نور", CueSheet.decode(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "نور".toByteArray(Charsets.UTF_16LE)))
+        assertEquals("é نور", TextFile.decode("é نور".toByteArray()))
+        assertEquals("TITLE é", TextFile.decode("TITLE ".toByteArray() + 0xE9.toByte()))
+        assertEquals("نور", TextFile.decode(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "نور".toByteArray(Charsets.UTF_16LE)))
     }
 
     @Test fun mergesTagSources() {

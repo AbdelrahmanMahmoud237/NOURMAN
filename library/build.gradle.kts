@@ -27,6 +27,7 @@ android {
 room3 { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
+    api(project(":lyrics"))
     implementation(project(":player"))
     implementation(libs.androidx.core)
     implementation(libs.coroutines.android)

@@ -23,8 +23,9 @@ object AudioFormats {
     internal fun coverRank(name: String): Int? =
         COVER.matchEntire(name.lowercase(Locale.ROOT))?.let { COVER_ORDER.indexOf(it.groupValues[1]) }
 
-    internal fun isWanted(name: String) = isAudio(name) || isCue(name) || coverRank(name) != null
+    internal fun isWanted(name: String) = isAudio(name) || isCue(name) || isLyrics(name) || coverRank(name) != null
     internal fun isCue(name: String) = extension(name) == "cue"
+    internal fun isLyrics(name: String) = extension(name) == "lrc" || extension(name) == "txt"
 
     /** Folds the many PCM and DSD variants FFmpeg names into one each. */
     internal fun codec(raw: String): String = when {
