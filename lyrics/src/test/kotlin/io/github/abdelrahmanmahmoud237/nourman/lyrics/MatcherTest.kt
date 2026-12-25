@@ -44,6 +44,9 @@ class MatcherTest {
         unsure(3, "track03.lrc")
         unsure(8, "01 Intro.lrc")
         unsure(null, "Something else.lrc")
+        unsure(6, "Nadir - Glass Letters 2024 demo.lrc")
+        unsure(1, "Paper Moons in the rain.lrc")
+        unsure(null, "Harbour lights.lrc") // one common word is no reason to ask
         unsure(null, "2.lrc")
     }
 

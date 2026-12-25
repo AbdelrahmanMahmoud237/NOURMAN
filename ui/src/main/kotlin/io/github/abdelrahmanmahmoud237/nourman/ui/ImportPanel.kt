@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -45,19 +46,19 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import kotlinx.coroutines.delay
 
 /** Imports lyrics files and asks about those that could belong to more than one song, or to none. */
-internal fun LazyListScope.lyricsImport(model: LibraryViewModel, waiting: List<ImportedLyrics>) {
-    item { ImportButtons(model) }
+internal fun LazyListScope.lyricsImport(model: LibraryViewModel, waiting: List<ImportedLyrics>, list: LazyListState) {
+    item { ImportButtons(model, waiting.size) }
     if (waiting.isNotEmpty()) item {
         Text(stringResource(R.string.which_song), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp).semantics { heading() }, Nour.type.large)
     }
-    items(waiting, { it.id }) { file -> Waiting(model, file, Modifier.animateItem(null, Nour.settle(), null)) }
+    items(waiting, { it.id }) { file -> Waiting(model, file, list, Modifier.animateItem(null, Nour.settle(), null)) }
     if (waiting.size > 1) item {
         TextButton(pluralStringResource(R.plurals.discard_files, waiting.size, waiting.size), Modifier.padding(20.dp)) { model.send(LibraryAction.DiscardImports) }
     }
 }
 
 @Composable
-private fun ImportButtons(model: LibraryViewModel) {
+private fun ImportButtons(model: LibraryViewModel, waiting: Int) {
     val state by model.importState.collectAsStateWithLifecycle()
     val folder = rememberLauncherForActivityResult(OpenDocumentTree()) { it?.let { tree -> model.send(LibraryAction.ImportLyricsFolder(tree)) } }
     val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) model.send(LibraryAction.ImportLyrics(it)) }
@@ -75,7 +76,7 @@ private fun ImportButtons(model: LibraryViewModel) {
                 now.added?.let { added ->
                     val parts = listOfNotNull(
                         pluralStringResource(R.plurals.import_added, added, added),
-                        now.uncertain.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_uncertain, it, it) },
+                        waiting.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_uncertain, it, it) },
                         now.unreadable.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_unreadable, it, it) },
                     )
                     BasicText(parts.joinToString(" "), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.text))
@@ -86,12 +87,14 @@ private fun ImportButtons(model: LibraryViewModel) {
 }
 
 @Composable
-private fun Waiting(model: LibraryViewModel, file: ImportedLyrics, modifier: Modifier) {
+private fun Waiting(model: LibraryViewModel, file: ImportedLyrics, list: LazyListState, modifier: Modifier) {
     var searching by rememberSaveable(file.id) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().lineAbove().padding(top = 14.dp, bottom = 14.dp)) {
         Text(file.name, Modifier.padding(horizontal = 20.dp), Nour.type.mono, lines = 2)
         BasicText(file.firstLines, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp), Nour.type.small.copy(color = Nour.colors.muted), maxLines = 2)
         if (searching) {
+            // To the top, so that the keyboard leaves room for the results.
+            LaunchedEffect(Unit) { list.layoutInfo.visibleItemsInfo.find { it.key == file.id }?.let { list.animateScrollToItem(it.index) } }
             var text by rememberSaveable(file.id) { mutableStateOf("") }
             var found by remember { mutableStateOf(emptyList<Song>()) }
             LaunchedEffect(text) { if (text.isNotEmpty()) delay(120); found = model.findSongs(text) }

@@ -16,10 +16,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -62,7 +66,8 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
     val broken by model.broken.collectAsState(emptyList())
     val waiting by model.imports.collectAsState(emptyList())
     val open by model.importCount.collectAsState(0)
-    LazyColumn(modifier.fillMaxWidth()) {
+    val list = rememberLazyListState()
+    LazyColumn(modifier.fillMaxWidth(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
         when (ui.panel) {
             Panel.SORT -> {
                 heading(model, R.string.sort, R.string.sort_help)
@@ -105,7 +110,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
             }
             Panel.LYRICS -> {
                 heading(model, R.string.import_lyrics, R.string.import_lyrics_help)
-                lyricsImport(model, waiting)
+                lyricsImport(model, waiting, list)
             }
             Panel.SEARCH, null -> Unit
         }

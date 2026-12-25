@@ -48,6 +48,8 @@ class Matcher(songs: List<SongFacts>, private val fold: (String) -> String) {
                 // The file may say "(Remastered)". A song that says "(Live)" when the file does not is less likely.
                 song.bare in bareTitles -> if (song.bare == song.title) 50 else 40
                 bareTitles.any { similar(it, song.bare) } -> 40
+                // Good enough to ask about, never enough to be sure.
+                bareTitles.any { within(it, song.bare) } -> 20
                 else -> 0
             }
             if (score == 0) return 0
@@ -68,9 +70,11 @@ class Matcher(songs: List<SongFacts>, private val fold: (String) -> String) {
         bareTitles.forEach { title -> byTitle[title]?.let(near::addAll) }
         if (near.isEmpty()) for (title in bareTitles) {
             // Only the rarest words are looked up, because "the" is in every other title.
-            title.split(' ').mapNotNull { byWord[it] }.sortedBy { it.size }.take(2).forEach { near += it.take(300) }
+            val rare = title.split(' ').mapNotNull { byWord[it] }.sortedBy { it.size }.take(2)
+            rare.forEach { songs -> near += songs.asSequence().filter { within(title, it.bare) }.take(50) }
+            rare.forEach { near += it.take(300) }
         }
-        val ranked = near.map { it to score(it) }.filter { it.second >= 35 }.sortedByDescending { it.second }
+        val ranked = near.map { it to score(it) }.filter { it.second >= WORTH_ASKING }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return Match(emptyList(), false)
         val twins = ranked.filter { (song, points) ->
             best.second - points < CLEAR && song.title == best.first.title && song.artist == best.first.artist &&
@@ -88,11 +92,15 @@ class Matcher(songs: List<SongFacts>, private val fold: (String) -> String) {
     /** Without "(Remastered)", "feat. Somebody" and the like. A title made only of that keeps it. */
     private fun bare(text: String) = plain(fold(text).replace(BRACKETS, " ").replace(GUESTS, "")).ifEmpty { plain(text) }
 
+    /** One title is a part of the other. A single word says too little. */
+    private fun within(a: String, b: String) = if (a.length < b.length) ' ' in a && contains(b, a) else ' ' in b && contains(a, b)
+
     private fun contains(whole: String, part: String) = " $whole ".contains(" $part ")
 
     private companion object {
         const val SURE = 90
         const val CLEAR = 15
+        const val WORTH_ASKING = 20
         val NUMBER = Regex("^\\s*\\d{1,3}(?:-\\d{1,3})?(?:\\s*[.)\\-]\\s*|\\s+)(?=\\S)")
         val DASH = Regex("\\s+[-–—]\\s+")
         val SYMBOLS = Regex("[^\\p{L}\\p{M}\\p{N}]+")

@@ -69,6 +69,59 @@ class LyricsTest {
         assertEquals(2500L, store.search("القمر").lines.single().startMs)
     }
 
+    private fun little(value: Int) = ByteArray(4) { (value shr it * 8).toByte() }
+    private fun big(value: Int) = ByteBuffer.allocate(4).putInt(value).array()
+    private fun box(name: String, body: ByteArray) = big(body.size + 8) + name.toByteArray(Charsets.ISO_8859_1) + body
+
+    /** Adds a comment block right after the first block, which describes the sound. */
+    private fun flac(field: String): ByteArray {
+        val audio = asset("flac.flac")
+        val comment = field.toByteArray().let { little(1) + "x".toByteArray() + little(1) + little(it.size) + it }
+        return audio.copyOf(42) + byteArrayOf(4) + big(comment.size).copyOfRange(1, 4) + comment + audio.copyOfRange(42, audio.size).withoutComments()
+    }
+
+    private fun ByteArray.withoutComments(): ByteArray {
+        var at = 0
+        var out = ByteArray(0)
+        do {
+            val last = this[at].toInt() and 128 != 0
+            val end = at + 4 + ByteBuffer.wrap(byteArrayOf(0) + copyOfRange(at + 1, at + 4)).getInt()
+            // Padding instead of the comment, so that the last block stays the last.
+            out += (if (this[at].toInt() and 127 == 4) byteArrayOf((if (last) 129 else 1).toByte()) else byteArrayOf(this[at])) + copyOfRange(at + 1, end)
+            at = end
+        } while (!last)
+        return out + copyOfRange(at, size)
+    }
+
+    /** An APE tag goes to the end of the file. */
+    private fun ape(value: String): ByteArray {
+        val item = value.toByteArray().let { little(it.size) + little(0) + "Lyrics".toByteArray() + byteArrayOf(0) + it }
+        return asset("ape.ape") + item + "APETAGEX".toByteArray() + little(2000) + little(item.size + 32) + little(1) + little(0) + ByteArray(8)
+    }
+
+    /** The description is the last part of the file, so nothing else moves. */
+    private fun m4a(value: String): ByteArray {
+        val file = asset("aac.m4a")
+        val start = file.decodeToString(Charsets.ISO_8859_1).lastIndexOf("moov") - 4
+        val old = file.copyOfRange(start + 8, file.size)
+        val udta = old.decodeToString(Charsets.ISO_8859_1).lastIndexOf("udta").let { if (it < 0) old.size else it - 4 }
+        val item = box("\u00a9lyr", box("data", big(1) + big(0) + value.toByteArray()))
+        val handler = box("hdlr", ByteArray(8) + "mdirappl".toByteArray() + ByteArray(9))
+        return file.copyOf(start) + box("moov", old.copyOf(udta) + box("udta", box("meta", ByteArray(4) + handler + box("ilst", item))))
+    }
+
+    private fun ByteArray.decodeToString(charset: Charset) = String(this, charset)
+
+    @Test fun readsLyricsOfOtherFormats() = runBlocking {
+        folder.write("a.flac", flac("LYRICS=[00:01.00]قمر"))
+        folder.write("b.flac", flac("UNSYNCEDLYRICS=Plain"))
+        folder.write("c.ape", ape("Monkey"))
+        folder.write("d.m4a", m4a("Apple\nTwo"))
+        scanner.scan()
+        assertEquals(listOf("قمر", "Plain", "Monkey", "Apple\nTwo"), songs().map { shown(it.id)?.lyrics?.text })
+        assertEquals(1000L, shown(songs()[0].id)?.lyrics?.lines?.single()?.startMs)
+    }
+
     @Test fun readsLyricsNextToFiles() = runBlocking {
         folder.write("one/Song.mp3", mp3(plain("Inside")))
         folder.write("one/song.LRC", "[00:01.00]Beside".toByteArray())
