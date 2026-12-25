@@ -342,7 +342,7 @@ private fun SelectionBar(ui: LibraryUi, send: (LibraryAction) -> Unit, queue: (n
     ) {
         IconButton(Icons.Close, stringResource(R.string.clear_selection), Modifier.weight(1f)) { send(LibraryAction.ClearSelection) }
         val spoken = pluralStringResource(R.plurals.selected, count, count)
-        Text("$count", Modifier.weight(1f).semantics { contentDescription = spoken }, Nour.type.mono)
+        Box(Modifier.weight(1f)) { Text("$count", Modifier.semantics { contentDescription = spoken }, Nour.type.mono) }
         IconButton(Icons.Play, stringResource(R.string.play), Modifier.weight(1f)) { queue(null) }
         IconButton(Icons.PlayNext, stringResource(R.string.play_next), Modifier.weight(1f)) { queue(true) }
         IconButton(Icons.AddToQueue, stringResource(R.string.add_to_queue), Modifier.weight(1f)) { queue(false) }

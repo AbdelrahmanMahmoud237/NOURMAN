@@ -23,6 +23,7 @@
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
 - The user chose mockup B, **Eclipse** (Phase 3). Values live in `Palette` and `Typography` in `:theme`; screens never hard-code colors or fonts. Accent is coral `#FF6B57`, only for what plays or changes.
 - The eclipse: a shadow with a curved coral rim crosses the current cover with playback progress. It moves with its cover when swiped, and follows the finger on the time line. Time runs left to right in every language; everything else mirrors.
+- `Nour.type.mono` takes its text direction from its content, so "1 kHz" keeps its order. Do not give such a text a fixed width of its own in a row; put it in a `Box`.
 - Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
 - Compose Foundation only, no Material. Motion settles with `Nour.settle()`, never a spring.
 - Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (the queue strip is there instead).
@@ -73,6 +74,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
 - TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
 - `Song.art` names a cover (`<song id>-<dates>`), so a changed picture gets a new name and old copies are never shown. `Covers` in `:ui` loads and shrinks them, and keeps small ones in the cache folder.
+- Covers are the largest use of memory (4 MB each at full size); mpv with both decks takes about 10 MB. A closed player loads one full cover, and the small ones have a fixed limit, because `memoryClass` can be 512 MB on a 2 GB phone. Measure memory while many different songs play, not one.
 - `files.art` is 0 (none), 1 (perhaps: Android 13+ only tells when asked) or 2 (certain). Albums prefer a certain cover.
 - Device tests run on a 320x640 px screen in CI: use parts of the width, not pixels.
 - Database version 2 added covers and favorites. Each schema change needs a migration and a test that starts from the exported old schema (`ArtworkTest`).

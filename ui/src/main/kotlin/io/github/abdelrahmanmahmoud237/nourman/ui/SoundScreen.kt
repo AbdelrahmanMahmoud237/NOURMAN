@@ -100,7 +100,7 @@ private fun LazyListScope.equalizer(settings: PlayerSettings, equalizer: Equaliz
             // The same as dragging, one step at a time.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val name = hertz(Equalizer.CENTERS[band])
-                Text(name, Modifier.weight(1f), Nour.type.mono)
+                Box(Modifier.weight(1f)) { Text(name, style = Nour.type.mono) }
                 Text(decibels(equalizer.gains[band]), style = Nour.type.mono, color = Nour.colors.muted)
                 fun step(by: Float) = set(equalizer.copy(gains = equalizer.gains.toMutableList().also { it[band] = (it[band] + by).coerceIn(Band.GAINS) }))
                 IconButton(Icons.Remove, stringResource(R.string.less_of, name), enabled = equalizer.gains[band] > Band.GAINS.start) { step(-0.5f) }
