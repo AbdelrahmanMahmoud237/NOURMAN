@@ -111,6 +111,14 @@ class CustomizeTest {
         assertEquals(emptyMap<String, String>(), now.look)
     }
 
+    @Test fun everyPartIsAccessible() {
+        show()
+        for (part in listOf(R.string.part_look, R.string.part_layout, R.string.part_gestures, R.string.part_backup)) {
+            tap(part)
+            rule.audit(text(part))
+        }
+    }
+
     @Test fun lowPowerModeLeavesOutTexturesAndMovement() {
         show()
         rule.onNode(hasText(text(R.string.on)) and isSelectable()).performClick()

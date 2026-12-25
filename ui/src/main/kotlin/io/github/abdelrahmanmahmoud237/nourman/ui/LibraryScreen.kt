@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,14 +53,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -369,7 +374,7 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.tab == Tab.PLAYLISTS -> R.string.no_playlists
         else -> R.string.nothing_found
     }
-    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp), Nour.type.body.copy(color = Nour.colors.muted))
+    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
 }
 
 /** [queue] gets null to play now, true for next and false for last. */
@@ -411,8 +416,9 @@ private fun Navigation(ui: LibraryUi, send: (LibraryAction) -> Unit) {
 private fun NavTab(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
     modifier.fillMaxHeight().clickable(role = Role.Tab, onClick = onClick).semantics { selected = active }, Alignment.Center,
 ) {
-    Text(
-        label, style = Nour.type.small.copy(fontWeight = FontWeight(if (active) 600 else 400)),
-        color = if (active) Nour.colors.text else Nour.colors.muted,
+    // Names of five tabs side by side get smaller before they are cut off.
+    BasicText(
+        label, Modifier.padding(horizontal = 2.dp), Nour.type.small.copy(if (active) Nour.colors.text else Nour.colors.muted, fontWeight = FontWeight(if (active) 600 else 400)),
+        maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(8.sp, 14.sp, 0.5.sp),
     )
 }

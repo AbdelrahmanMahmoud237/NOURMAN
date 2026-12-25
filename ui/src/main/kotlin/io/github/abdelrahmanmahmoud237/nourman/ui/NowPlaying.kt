@@ -64,9 +64,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -366,7 +368,8 @@ private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> U
             }
             Text(
                 state.error?.let { stringResource(R.string.playback_failed, it) } ?: state.current?.artist ?: stringResource(R.string.unknown_artist),
-                Modifier.padding(top = 6.dp), Nour.type.large, if (state.error != null) Nour.colors.accent else Nour.colors.muted,
+                Modifier.padding(top = 6.dp).semantics { if (state.error != null) liveRegion = LiveRegionMode.Polite }, Nour.type.large,
+                if (state.error != null) Nour.colors.accent else Nour.colors.muted, lines = if (state.error != null) 2 else 1,
             )
         }
         if (details != null) IconButton(

@@ -134,6 +134,23 @@ class PlaylistScreenTest {
         assertTrue(model.state.value.selected.isEmpty() && model.state.value.panel == null)
     }
 
+    @Test fun everyListAndPanelIsAccessible() {
+        rule.audit("songs")
+        rule.onNodeWithText("Song B").performTouchInput { longClick() }
+        rule.audit("selected songs")
+        send(LibraryAction.ClearSelection)
+        for (panel in listOf(Panel.SORT, Panel.SOURCES, Panel.MORE, Panel.SEARCH, Panel.LYRICS, Panel.ADD_TO, Panel.VIBES)) {
+            send(LibraryAction.Show(panel))
+            rule.audit("panel $panel")
+        }
+        send(LibraryAction.StartDraft(Draft(PlaylistKind.SMART, name = "x", rules = Rules(rules = listOf(Rule(Field.TITLE, Check.CONTAINS, "a"), Rule(Field.PLAYS, Check.AT_LEAST, "1"))))))
+        rule.audit("rules")
+        for (tab in Tab.entries) {
+            send(LibraryAction.OpenTab(tab))
+            rule.audit("tab $tab")
+        }
+    }
+
     @Test fun songsMoveWithFingerAndButtons() {
         make("Mine", "ABCDE")
         send(LibraryAction.OpenTab(Tab.PLAYLISTS))

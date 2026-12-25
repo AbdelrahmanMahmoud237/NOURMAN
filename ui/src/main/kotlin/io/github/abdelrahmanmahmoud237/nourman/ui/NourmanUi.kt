@@ -33,7 +33,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
@@ -46,7 +52,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal val NavHeight = 56.dp
-internal val MiniHeight = 64.dp
+/** Two lines of text and some room, more for those who need large text. */
+internal val MiniHeight: Dp @Composable get() = max(64.dp, with(LocalDensity.current) { 41.sp.toDp() } + 14.dp)
 
 /** The whole app: the library at the back, the player as a sheet over it, and the queue and the lyrics as sheets over the player. */
 @Composable
@@ -100,10 +107,10 @@ fun NourmanUi(
                 }
                 if (!sound.restsClosed) Box(
                     Modifier.fillMaxSize().onSizeChanged { sound.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sound.fraction) * sound.travel },
-                ) { SoundScreen(settings, sound) }
+                ) { Pane(R.string.sound_and_sleep) { SoundScreen(settings, sound) } }
                 if (!design.restsClosed) Box(
                     Modifier.fillMaxSize().onSizeChanged { design.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - design.fraction) * design.travel },
-                ) { CustomizeScreen(appearance, backup, connection, target, design) }
+                ) { Pane(R.string.customize) { CustomizeScreen(appearance, backup, connection, target, design) } }
             }
             BackHandler(player.isOpen) { player.close() }
             BackHandler(queue.isOpen) { queue.close() }
@@ -123,7 +130,8 @@ private fun Player(
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
-    val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + MiniHeight).roundToPx() }
+    val mini = MiniHeight
+    val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + mini).roundToPx() }
     // Clearing the queue leaves nothing to show here. Before the player answers, version 0, the queue only looks empty.
     WhenEmptied(state, wait = queue.isOpen) { lyrics.close(); player.close() }
     // Built ahead, while nothing moves, so that the first drag is as smooth as every other one.
@@ -139,25 +147,32 @@ private fun Player(
         },
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            Themed(theme) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign, onVibes) }
+            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, onDesign, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
                 connection, state, progress, player,
-                Modifier.fillMaxWidth().height(MiniHeight).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
+                Modifier.fillMaxWidth().height(mini).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
             )
         }
         if (!queue.restsClosed) Box(
             Modifier.fillMaxSize().graphicsLayer { translationY = (1 - queue.fraction) * queue.travel },
-        ) { Themed(theme) { QueueScreen(connection, state, queue) } }
+        ) { Themed(theme) { Pane(R.string.queue) { QueueScreen(connection, state, queue) } } }
         if (!lyrics.restsClosed) Box(
             Modifier.fillMaxSize().graphicsLayer { translationY = (1 - lyrics.fraction) * lyrics.travel },
-        ) { Themed(theme) { LyricsScreen(connection, words, state, progress, lyrics) } }
+        ) { Themed(theme) { Pane(R.string.lyrics) { LyricsScreen(connection, words, state, progress, lyrics) } } }
     }
 }
 
 @Composable
 private fun Themed(theme: Theme, content: @Composable () -> Unit) = NourTheme(theme.look, theme.type, theme.picture, content)
+
+/** Screen readers say the name of a sheet when it opens. */
+@Composable
+private fun Pane(title: Int, content: @Composable () -> Unit) {
+    val name = stringResource(title)
+    Box(Modifier.semantics { paneTitle = name }) { content() }
+}
 
 /** The clock and the navigation keys must be readable on what lies under them. */
 @Composable
