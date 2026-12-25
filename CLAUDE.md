@@ -26,7 +26,7 @@
 ```
 ./gradlew assembleDebug                         # needs native/prebuilt, see native/README.md
 ./gradlew testDebugUnitTest lintDebug
-./gradlew :player:connectedDebugAndroidTest -Pnourman.abis=x86_64
+./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest -Pnourman.abis=x86_64
 native/build.sh arm64-v8a                       # Linux only
 tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
 ```
@@ -42,7 +42,13 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Open: on automatic track changes mpv reports the new file about 0.5 s before the old one is audibly finished, and its two clocks overlap by about 0.35 s (measured on an emulator without audio hardware). Measure on a real phone before building synced lyrics.
 - Other apps may control playback through the session but cannot add files.
 
-## Library scanning (Phase 2)
+## Library
+- `Scanner` compares a `FileSource` with the database: unchanged size and date means the file is not opened. Lost files stay as rows with `missing`, so a returning or moved file (same size and content hash) gets its old ID back. Never merge when more than one file fits.
+- Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
+- TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
+- `Query` builds all browsing SQL. Every sort column comes from an enum; user text is always bound.
+- WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.
+- `tools/fixtures/library.py` makes a 10,000-song library for performance tests.
 - Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
 
 ## Workflow

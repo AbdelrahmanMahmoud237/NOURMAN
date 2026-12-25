@@ -18,8 +18,16 @@ manifest = []
 problems = []
 
 
+# Mixed scripts on purpose: tag readers often get encodings wrong.
+TAGS = {"title": "Tëst نور", "artist": "فرقة القمر", "album": "Fixtures 試験", "album_artist": "NOURMAN",
+        "track": "3/12", "disc": "2/2", "date": "2024", "genre": "Electronic"}
+# These containers cannot hold tags, or their encoder cannot write them.
+UNTAGGED = {"wav_16.wav", "mp2.mp2", "aac_adts.aac", "w64.w64", "au.au", "ac3.ac3", "eac3.eac3", "dts.dts", "amr_nb.amr",
+            "amr_wb.amr", "dsd.dsf", "dsd.dff", "mod.mod", "s3m.s3m", "it.it", "xm.xm"}
+
+
 def add(name, seconds=SECONDS, tone=TONE):
-    manifest.append({"file": name, "seconds": seconds, "tone": tone})
+    manifest.append({"file": name, "seconds": seconds, "tone": tone, "tagged": name not in UNTAGGED})
 
 
 def run(*command):
@@ -58,7 +66,7 @@ ENCODED = {
     "wav_float.wav": ["-c:a", "pcm_f32le"],
     "wav_adpcm.wav": ["-c:a", "adpcm_ms"],
     "w64.w64": ["-c:a", "pcm_s16le"],
-    "aiff.aiff": ["-c:a", "pcm_s16be"],
+    "aiff.aiff": ["-c:a", "pcm_s16be", "-write_id3v2", "1"],
     "au.au": ["-c:a", "pcm_s16be"],
     "vorbis.ogg": ["-c:a", "libvorbis", "-q:a", "5"],
     "flac.oga": ["-c:a", "flac", "-f", "ogg"],
@@ -75,6 +83,43 @@ ENCODED = {
     "flac.mka": ["-c:a", "flac"],
     "opus.mka": ["-c:a", "libopus", "-ar", "48000"],
 }
+
+
+def ape_tag(tags):
+    """APEv2 tag, for encoders that cannot write one."""
+    names = {"album_artist": "Album Artist", "date": "Year"}
+    items = b""
+    for key, value in tags.items():
+        data = value.encode()
+        items += struct.pack("<II", len(data), 0) + names.get(key, key.title()).encode() + b"\0" + data
+
+    def block(flags):
+        return b"APETAGEX" + struct.pack("<IIII", 2000, len(items) + 32, len(tags), flags) + bytes(8)
+    return block(0xA0000000) + items + block(0x80000000)
+
+
+def cue_album(out):
+    """One file, two songs with different tones, and the sheet that splits it."""
+    data = bytearray()
+    for i in range(RATE * 4):
+        v = round(16000 * math.sin(2 * math.pi * (1000 if i < RATE * 2 else 500) * i / RATE))
+        data += struct.pack("<hh", v, v)
+    (out / "cue_album.wav").write_bytes(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack(
+        "<IHHIIHH", 16, 1, 2, RATE, RATE * 4, 4, 16) + b"data" + struct.pack("<I", len(data)) + data)
+    (out / "cue_album.cue").write_text("""REM GENRE Electronic
+REM DATE 2024
+PERFORMER "فرقة القمر"
+TITLE "Two Tones"
+FILE "cue_album.wav" WAVE
+  TRACK 01 AUDIO
+    TITLE "High"
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    TITLE "Low"
+    PERFORMER "Someone Else"
+    INDEX 00 00:01:70
+    INDEX 01 00:02:00
+""", encoding="utf-8")
 
 
 def dsd_bits(seconds, rate=2822400):
@@ -185,13 +230,19 @@ def main():
     sine(wav)
     add("wav_16.wav")
     for name, args in ENCODED.items():
-        ffmpeg("-i", wav, *args, "-bitexact", out / name)
+        tags = [] if name in UNTAGGED else [x for k, v in TAGS.items() for x in ("-metadata", f"{k}={v}")]
+        if name.endswith(".wma"):
+            tags += ["-metadata", "WM/Year=" + TAGS["date"]]  # where Windows programs put it
+        ffmpeg("-i", wav, *args, *tags, "-bitexact", out / name)
         add(name)
     for name, command in {"ape.ape": ["mac", wav, out / "ape.ape", "-c2000"],
                           "musepack.mpc": ["mpcenc", "--overwrite", wav, out / "musepack.mpc"]}.items():
         run(*command)
+        with open(out / name, "ab") as file:
+            file.write(ape_tag(TAGS))
         add(name)
     dsd(out)
+    cue_album(out)
     for name, data, tone in (("mod.mod", mod(), 7093789.2 / (2 * 214) / 16), ("s3m.s3m", s3m(), 1000),
                              ("it.it", it(), 1000), ("xm.xm", xm(), 2 * 8363 / 16)):
         (out / name).write_bytes(data)
@@ -206,6 +257,10 @@ def main():
         half.unlink()
     (out / "corrupt.mp3").write_bytes(bytes((i * 7919 >> 3) & 0x7F for i in range(20000)))
     (out / "empty.flac").write_bytes(b"")
+    # Purchased iTunes files mark their audio as `drms`. This one is only marked, not encrypted.
+    plain = (out / "aac.m4a").read_bytes()
+    entry = plain.index(b"mp4a", plain.index(b"stsd"))
+    (out / "drm.m4p").write_bytes(plain[:entry] + b"drms" + plain[entry + 4:])
 
     for entry in manifest:
         probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0",

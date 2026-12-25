@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import io.github.abdelrahmanmahmoud237.nourman.library.BrokenFile
+import io.github.abdelrahmanmahmoud237.nourman.library.Filter
+import io.github.abdelrahmanmahmoud237.nourman.library.Group
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupSort
+import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
+import io.github.abdelrahmanmahmoud237.nourman.library.Order
+import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
+import io.github.abdelrahmanmahmoud237.nourman.library.Scope
+import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Tab(val kind: GroupKind?, val scope: Scope?) {
+    SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null),
+    ALBUM_ARTISTS(GroupKind.ALBUM_ARTIST, null), GENRES(GroupKind.GENRE, null), FOLDERS(GroupKind.FOLDER, null),
+    YEARS(GroupKind.YEAR, null), RECENT(null, Scope.RecentlyAdded), MOST_PLAYED(null, Scope.MostPlayed),
+}
+
+/** What the user is looking at. [opened] is a group whose songs are shown on top of the tab. */
+data class LibraryUi(
+    val tab: Tab = Tab.SONGS,
+    val opened: Group? = null,
+    val filter: Filter = Filter(),
+    val selected: Set<Long> = emptySet(),
+    val panel: Panel? = null,
+    val folders: List<Uri> = emptyList(),
+    val hasPermission: Boolean = false,
+) {
+    val songs: Scope? get() = opened?.let { Scope.In(tab.kind!!, it.key) } ?: tab.scope
+}
+
+enum class Panel { SORT, SOURCES }
+
+sealed interface LibraryAction {
+    data class OpenTab(val tab: Tab) : LibraryAction
+    data class OpenGroup(val group: Group) : LibraryAction
+    data class SetFilter(val filter: Filter) : LibraryAction
+    data class Show(val panel: Panel?) : LibraryAction
+    data class ToggleSelected(val song: Long) : LibraryAction
+    data object SelectAll : LibraryAction
+    data object ClearSelection : LibraryAction
+    data class SortSongs(val by: SongSort) : LibraryAction
+    data class SortGroups(val by: GroupSort) : LibraryAction
+    data class AddFolder(val tree: Uri) : LibraryAction
+    data class RemoveFolder(val tree: Uri) : LibraryAction
+    data object Rescan : LibraryAction
+    data object PermissionChanged : LibraryAction
+    data object Back : LibraryAction
+}
+
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+    private val library = (application as LibraryHost).library
+    private val mutableState = MutableStateFlow(LibraryUi(hasPermission = library.hasPermission()))
+    val state: StateFlow<LibraryUi> = mutableState
+    val scan: StateFlow<ScanState> = library.scanState
+    val broken: Flow<List<BrokenFile>> by lazy { library.brokenFiles() }
+    val permission get() = library.permission
+
+    private val filter = state.map { it.filter }.distinctUntilChanged().debounce { if (it.text.isEmpty()) 0 else 120 }
+    private val scope = state.map { it.songs }.distinctUntilChanged()
+    private val kind = state.map { if (it.opened == null) it.tab.kind else null }.distinctUntilChanged()
+
+    val songOrders: StateFlow<List<Order<SongSort>>> =
+        scope.flatMapLatest { if (it == null) flowOf(emptyList()) else library.songOrders(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val groupOrders: StateFlow<List<Order<GroupSort>>> =
+        kind.flatMapLatest { if (it == null) flowOf(emptyList()) else library.groupOrders(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // The orders are read here again, because the ones above may still belong to the previous list.
+    val songs: Flow<PagingData<Song>> = scope.flatMapLatest { scope ->
+        if (scope == null) flowOf(PagingData.empty())
+        else combine(library.songOrders(scope), filter, ::Pair).flatMapLatest { (orders, filter) -> library.songs(scope, orders, filter) }
+    }.cachedIn(viewModelScope)
+
+    val groups: Flow<PagingData<Group>> = kind.flatMapLatest { kind ->
+        if (kind == null) flowOf(PagingData.empty())
+        else combine(library.groupOrders(kind), filter, ::Pair).flatMapLatest { (orders, filter) -> library.groups(kind, orders, filter) }
+    }.cachedIn(viewModelScope)
+
+    fun send(action: LibraryAction) {
+        when (action) {
+            is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, selected = emptySet(), panel = null) }
+            is LibraryAction.OpenGroup ->
+                mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), selected = emptySet()) }
+            is LibraryAction.SetFilter -> mutableState.update { it.copy(filter = action.filter, selected = emptySet()) }
+            is LibraryAction.Show -> mutableState.update {
+                it.copy(panel = action.panel, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+            }
+            is LibraryAction.ToggleSelected -> mutableState.update {
+                it.copy(selected = if (action.song in it.selected) it.selected - action.song else it.selected + action.song)
+            }
+            LibraryAction.SelectAll -> viewModelScope.launch {
+                val all = currentSongs().mapTo(LinkedHashSet()) { it.id }
+                mutableState.update { it.copy(selected = all) }
+            }
+            LibraryAction.ClearSelection -> mutableState.update { it.copy(selected = emptySet()) }
+            is LibraryAction.SortSongs -> viewModelScope.launch {
+                val scope = state.value.songs ?: return@launch
+                library.setSongOrders(scope, next(library.songOrders(scope).first(), action.by))
+            }
+            is LibraryAction.SortGroups -> viewModelScope.launch {
+                val kind = state.value.tab.kind ?: return@launch
+                library.setGroupOrders(kind, next(library.groupOrders(kind).first(), action.by))
+            }
+            is LibraryAction.AddFolder -> { library.addFolder(action.tree); send(LibraryAction.Show(state.value.panel)) }
+            is LibraryAction.RemoveFolder -> { library.removeFolder(action.tree); send(LibraryAction.Show(Panel.SOURCES)) }
+            LibraryAction.Rescan -> library.requestScan()
+            LibraryAction.PermissionChanged -> {
+                val has = library.hasPermission()
+                if (has != state.value.hasPermission) library.requestScan()
+                mutableState.update { it.copy(hasPermission = has) }
+            }
+            LibraryAction.Back -> mutableState.update {
+                when {
+                    it.panel != null -> it.copy(panel = null)
+                    it.selected.isNotEmpty() -> it.copy(selected = emptySet())
+                    else -> it.copy(opened = null, filter = it.filter.copy(text = ""))
+                }
+            }
+        }
+    }
+
+    /** All songs of the list on screen, in its order. */
+    suspend fun currentSongs(): List<Song> {
+        val scope = state.value.songs ?: return emptyList()
+        return library.songList(scope, library.songOrders(scope).first(), state.value.filter)
+    }
+
+    /** Sorts by [by] first and keeps up to two earlier choices for ties. Choosing the first one again turns it around. */
+    private fun <T> next(orders: List<Order<T>>, by: T): List<Order<T>> {
+        val current = orders.find { it.by == by } ?: Order(by)
+        val first = if (current == orders.firstOrNull()) current.copy(descending = !current.descending) else current
+        return (listOf(first) + orders.filter { it.by != by }).take(3)
+    }
+}

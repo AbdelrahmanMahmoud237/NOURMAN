@@ -12,7 +12,12 @@ Native components. Exact source hashes are pinned in [native/versions.sh](native
 | FreeType | 2.15.0 | FTL or GPL-2.0 |
 | HarfBuzz | 15.2.0 | MIT |
 | FriBidi | 1.0.18 | LGPL-2.1-or-later |
+| TagLib | 2.3.2 | LGPL-2.1 or MPL-1.1 |
+| utfcpp (used by TagLib) | pinned commit | BSL-1.0 |
+| SQLite (from AndroidX) | in sqlite-bundled 2.7.1 | Public domain |
 
-AndroidX, Kotlin, Media3 and Guava are Apache-2.0.
+TagLib and utfcpp are pinned in [library/src/main/cpp/CMakeLists.txt](library/src/main/cpp/CMakeLists.txt).
+
+AndroidX (including Room, Paging, DataStore and WorkManager), Kotlin, Media3 and Guava are Apache-2.0.
 
 Monkey's Audio (3-clause BSD) and Musepack tools are used only to create test files and are not part of the app.
