@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
@@ -90,7 +91,7 @@ class VibeScreenTest {
             }
         }
         rule.runOnUiThread {
-            model = LibraryViewModel(Host(context))
+            model = LibraryViewModel(Host(context), SavedStateHandle())
             connection = PlayerConnection(context, scope)
         }
         rule.setContent {
@@ -138,8 +139,8 @@ class VibeScreenTest {
         until("it was made") { vibe("Calm") != null }
         assertEquals("49", vibe("Calm")!!.rules.rules.single().value)
         assertEquals("AB", songs("Calm"))
-        until("listed") { shown(text(R.string.no_vibe)) }
-        scrollTo("Calm")
+        // The list may still be empty, or the vibe below the edge of a small screen.
+        until("listed") { model.state.value.panel == null && runCatching { scrollTo("Calm") }.isSuccess }
         tap("Calm")
         until("opened") { shown("Song A") && !shown("Song C") }
 
