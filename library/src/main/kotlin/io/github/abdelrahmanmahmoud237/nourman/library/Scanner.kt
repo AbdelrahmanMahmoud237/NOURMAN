@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import io.github.abdelrahmanmahmoud237.nourman.player.MediaProbe
@@ -25,24 +26,31 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
     private val dao = db.scan()
 
     private class Cue(val stamp: String, val sheet: CueSheet, val file: CueSheet.File)
-    private class Job(val file: FoundFile, val known: FileRow?, val cue: Cue?)
+    private class Job(val file: FoundFile, val known: FileRow?, val cue: Cue?, val cover: FoundFile?)
     private class Reading(val job: Job, val hash: String, val tags: FileTags?, val problem: Problem?)
 
     /** Safe to cancel: finished batches stay, and the next scan continues from there. */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun scan(progress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
         val listed = source.list()
-        val cues = readCues(listed)
+        val covers = findCovers(listed)
+        val cues = readCues(listed.filter { AudioFormats.coverRank(it.name) == null })
         val known = dao.files().associateBy { it.location }
         val firstScan = known.isEmpty()
         val jobs = ArrayList<Job>()
         val back = ArrayList<FileRow>()
         for (file in listed) {
-            if (AudioFormats.isCue(file.name)) continue
+            if (!AudioFormats.isAudio(file.name)) continue
+            val cover = covers[file.folder]
             val row = known[file.location]
             val cue = cues[file.location]
-            if (row == null || row.size != file.size || row.modified != file.modified || row.cue != cue?.stamp) jobs += Job(file, row, cue)
-            else if (row.missing || row.uri != file.uri.toString()) back += row.copy(missing = false, uri = file.uri.toString())
+            if (row == null || row.size != file.size || row.modified != file.modified || row.cue != cue?.stamp) jobs += Job(file, row, cue, cover)
+            else {
+                val now = row.copy(
+                    missing = false, uri = file.uri.toString(), cover = cover?.uri?.toString(), coverModified = cover?.modified ?: 0,
+                )
+                if (now != row) back += now
+            }
         }
         val present = listed.mapTo(HashSet()) { it.location }
         val gone = known.values.filter { !it.missing && it.location !in present }.map { it.copy(missing = true) }
@@ -70,6 +78,11 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
             dao.updateAvailable(part.map { it.id })
         }
     }
+
+    /** The best picture of each folder. */
+    private fun findCovers(listed: List<FoundFile>): Map<String, FoundFile> =
+        listed.filter { AudioFormats.coverRank(it.name) != null }.groupBy { it.folder }
+            .mapValues { (_, files) -> files.minBy { AudioFormats.coverRank(it.name)!! } }
 
     /** Finds the audio file each sheet describes. Sheets often name a WAV that was compressed later. */
     // ponytail: every sheet is read on every scan. Cache by size and date if libraries with thousands of sheets get slow.
@@ -142,6 +155,13 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
             val row = FileRow(
                 old?.id ?: 0, file.location, file.uri.toString(), file.name, file.folder, file.size, file.modified, reading.hash,
                 reading.job.cue?.stamp, reading.problem,
+                // From Android 13 on, apps cannot see pictures next to music, but can ask Android for a song's cover.
+                art = when {
+                    reading.tags?.picture == true -> HAS_ART
+                    reading.job.cover == null && Build.VERSION.SDK_INT >= 33 -> PERHAPS_ART
+                    else -> NO_ART
+                },
+                cover = reading.job.cover?.uri?.toString(), coverModified = reading.job.cover?.modified ?: 0,
             )
             val id = if (old == null) dao.insert(row) else old.id.also { dao.update(row) }
             if (reading.problem != null || reading.tags == null) return dao.updateAvailable(listOf(id))
@@ -178,7 +198,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                     bits = tags.bits, bitrate = tags.bitrate, available = true,
                     // On the first scan everything is new, so the file dates say more.
                     added = before?.added ?: if (firstScan && job.file.modified > 0) job.file.modified * 1000 else System.currentTimeMillis(),
-                    plays = before?.plays ?: 0, lastPlayed = before?.lastPlayed,
+                    plays = before?.plays ?: 0, lastPlayed = before?.lastPlayed, favorite = before?.favorite ?: false,
                 )
                 val id = if (before == null) dao.insert(track) else before.id.also {
                     dao.update(track)

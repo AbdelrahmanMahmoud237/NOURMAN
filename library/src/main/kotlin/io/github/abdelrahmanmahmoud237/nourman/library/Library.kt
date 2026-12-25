@@ -11,11 +11,13 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
@@ -133,6 +135,27 @@ class Library(context: Context) {
     /** Notes that a song was listened to. */
     fun countPlay(songId: Long) { scope.launch { db.browse().countPlay(songId, System.currentTimeMillis()) } }
 
+    fun details(songId: Long): Flow<SongDetails?> = db.browse().details(songId).distinctUntilChanged()
+
+    suspend fun setFavorite(songIds: Collection<Long>, favorite: Boolean) =
+        songIds.chunked(500).forEach { db.browse().setFavorite(it, favorite) }
+
+    /** The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all. */
+    suspend fun artwork(art: String): ByteArray? = withContext(Dispatchers.IO) {
+        val source = art.substringBefore('-').toLongOrNull()?.let { db.browse().artSource(it) } ?: return@withContext null
+        try {
+            Artwork.load(app, source)
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) { // storage providers of other apps can throw anything
+            null
+        }
+    }
+
+    /** How many covers stand side by side in the album grid. */
+    val gridColumns: Flow<Int> = app.listSettings.data.map { it[GRID_COLUMNS] ?: 3 }.distinctUntilChanged()
+    suspend fun setGridColumns(columns: Int) { app.listSettings.edit { it[GRID_COLUMNS] = columns } }
+
     /** The order the user chose for this kind of list. All albums share one order, all artists another. */
     fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = orders(name(scope), default(scope), SongSort::valueOf)
     suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) = save(name(scope), orders)
@@ -156,11 +179,12 @@ class Library(context: Context) {
         Scope.All -> "songs.all"
         Scope.RecentlyAdded -> "songs.recent"
         Scope.MostPlayed -> "songs.most_played"
+        Scope.Favorites -> "songs.favorites"
         is Scope.In -> "songs.${scope.kind}"
     }
 
     private fun default(scope: Scope): List<Order<SongSort>> = when (scope) {
-        Scope.All -> listOf(Order(SongSort.TITLE))
+        Scope.All, Scope.Favorites -> listOf(Order(SongSort.TITLE))
         Scope.RecentlyAdded -> listOf(Order(SongSort.ADDED, true), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
         Scope.MostPlayed -> listOf(Order(SongSort.PLAYS, true), Order(SongSort.TITLE))
         is Scope.In -> when (scope.kind) {
@@ -172,6 +196,7 @@ class Library(context: Context) {
     }
 
     private companion object {
+        val GRID_COLUMNS = intPreferencesKey("grid.columns")
         val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420)
     }
 }

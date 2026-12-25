@@ -21,7 +21,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    sourceSets["androidTest"].assets.srcDir("../testdata/generated")
+    sourceSets["androidTest"].assets.srcDirs("../testdata/generated", "schemas")
 }
 
 room3 { schemaDirectory("$projectDir/schemas") }

@@ -43,7 +43,7 @@ internal class MediaStoreSource(private val context: Context) : ResolverSource(c
             while (c.moveToNext()) {
                 val path = c.getString(1) ?: continue
                 val name = path.substringAfterLast('/')
-                if (!AudioFormats.isAudio(name) && !AudioFormats.isCue(name)) continue
+                if (!AudioFormats.isWanted(name)) continue
                 val place = place(path) ?: continue
                 // Before Android 10, files deleted by other apps can stay in the index for days.
                 if (Build.VERSION.SDK_INT < 29 && !File(path).exists()) continue
@@ -94,7 +94,7 @@ internal class FolderSource(resolver: ContentResolver, private val tree: Uri) : 
                     val child = c.getString(0) ?: continue
                     val name = c.getString(1) ?: continue
                     if (c.getString(2) == Document.MIME_TYPE_DIR) { pending += child to "$path/$name"; continue }
-                    if (!AudioFormats.isAudio(name) && !AudioFormats.isCue(name)) continue
+                    if (!AudioFormats.isWanted(name)) continue
                     val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child)
                     val local = tree.authority == STORAGE && ':' in child
                     val (volume, inside) = if (local) child.split(':', limit = 2) else listOf("", "")

@@ -30,7 +30,17 @@ internal data class FileRow(
     val cue: String?,
     val problem: Problem?,
     val missing: Boolean = false,
+    /** Whether the file has a picture: [NO_ART], [PERHAPS_ART] or [HAS_ART]. */
+    @ColumnInfo(defaultValue = "0") val art: Int = NO_ART,
+    /** A picture next to the file, such as `cover.jpg`, and when it was changed. */
+    val cover: String? = null,
+    @ColumnInfo(defaultValue = "0") val coverModified: Long = 0,
 )
+
+internal const val NO_ART = 0
+/** Only Android can tell, when it is asked for the picture. */
+internal const val PERHAPS_ART = 1
+internal const val HAS_ART = 2
 
 /** A song. Its id is permanent: playlists, lyrics, art and statistics refer to it. */
 @Entity(
@@ -70,6 +80,7 @@ internal data class TrackRow(
     val added: Long,
     @ColumnInfo(defaultValue = "0") val plays: Int = 0,
     val lastPlayed: Long? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 @Entity("artists", indices = [Index("key", unique = true)])

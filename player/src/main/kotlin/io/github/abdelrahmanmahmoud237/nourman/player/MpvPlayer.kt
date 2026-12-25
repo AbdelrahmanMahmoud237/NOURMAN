@@ -304,6 +304,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
 
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
         queue.setShuffled(shuffleModeEnabled)
+        queueChanged()
         pushNext()
         return done()
     }
@@ -324,7 +325,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        // Media3 does not know this player's shuffle order, so next and previous are resolved here.
+        // Next and previous are resolved here, so that they always agree with the engine.
         val index = when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> queue.nextIndex(auto = false)
             Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> queue.previousIndex()

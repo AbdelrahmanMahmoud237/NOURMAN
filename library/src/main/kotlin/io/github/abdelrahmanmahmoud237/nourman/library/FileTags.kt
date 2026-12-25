@@ -6,7 +6,7 @@ internal data class FileTags(
     val title: String?, val artists: List<String>, val album: String?, val albumArtist: String?, val genres: List<String>,
     val track: Int?, val disc: Int?, val year: Int?, val cueSheet: String?,
     val codec: String, val durationMs: Long, val sampleRate: Int, val channels: Int, val bits: Int, val bitrate: Int,
-    val encrypted: Boolean,
+    val encrypted: Boolean, val picture: Boolean,
 ) {
     val hasText get() = title != null || artists.isNotEmpty() || album != null
     val lossless get() = AudioFormats.isLossless(codec)
@@ -43,19 +43,20 @@ internal data class FileTags(
                 durationMs = first("~length")?.toLongOrNull() ?: 0,
                 sampleRate = int("~rate"), channels = int("~channels"), bits = int("~bits"), bitrate = int("~bitrate"),
                 encrypted = first("~encrypted") != null,
+                picture = first("~picture") != null,
             )
         }
 
         /** Leaves out the technical data. */
         fun textOnly(pairs: Array<String>): Array<String> =
-            pairs.toList().chunked(2).filterNot { it[0].startsWith("~") }.flatten().toTypedArray()
+            pairs.toList().chunked(2).filterNot { it[0].startsWith("~") && it[0] != "~picture" }.flatten().toTypedArray()
 
         /** FFmpeg and some taggers use other names than TagLib. */
         private fun name(key: String): String = when (val k = key.uppercase().replace(" ", "").replace("_", "")) {
             "TRACK" -> "TRACKNUMBER"
             "DISC" -> "DISCNUMBER"
             "YEAR" -> "DATE"
-            "~CODEC", "~LENGTH", "~RATE", "~CHANNELS", "~BITS", "~BITRATE", "~ENCRYPTED" -> k.lowercase()
+            "~CODEC", "~LENGTH", "~RATE", "~CHANNELS", "~BITS", "~BITRATE", "~ENCRYPTED", "~PICTURE" -> k.lowercase()
             else -> k
         }
     }

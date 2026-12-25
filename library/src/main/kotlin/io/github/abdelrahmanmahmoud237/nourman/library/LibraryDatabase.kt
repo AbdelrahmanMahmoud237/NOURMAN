@@ -15,8 +15,11 @@ import androidx.room3.RoomDatabase
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
 import androidx.room3.Update
+import androidx.room3.migration.Migration
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
@@ -24,7 +27,7 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         FileRow::class, TrackRow::class, ArtistRow::class, AlbumRow::class, GenreRow::class, TrackArtist::class, TrackGenre::class,
     ],
-    version = 1,
+    version = 2,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
@@ -35,9 +38,23 @@ internal abstract class LibraryDatabase : RoomDatabase() {
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites).build()
     }
 }
+
+/** Adds pictures and favorites. Clearing the dates makes the next scan look into every file for its picture. */
+internal object ArtAndFavorites : Migration(1, 2) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE files ADD COLUMN art INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE files ADD COLUMN cover TEXT")
+        connection.execSQL("ALTER TABLE files ADD COLUMN coverModified INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE tracks ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE files SET modified = -1")
+    }
+}
+
+/** Where to look for a song's picture. */
+internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
 
 internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
     args.forEachIndexed { i, arg ->
@@ -66,6 +83,15 @@ internal interface BrowseDao {
 
     @Sql("UPDATE tracks SET plays = plays + 1, lastPlayed = :now WHERE id = :id")
     suspend fun countPlay(id: Long, now: Long)
+
+    @Sql("SELECT albumId, favorite, codec, lossless, bits, sampleRate, bitrate FROM tracks WHERE id = :id")
+    fun details(id: Long): Flow<SongDetails?>
+
+    @Sql("UPDATE tracks SET favorite = :favorite WHERE id IN (:ids)")
+    suspend fun setFavorite(ids: List<Long>, favorite: Boolean)
+
+    @Sql("SELECT f.uri, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
+    suspend fun artSource(song: Long): ArtSource?
 }
 
 internal data class KeyedId(val id: Long, val key: String)
