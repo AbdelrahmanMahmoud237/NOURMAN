@@ -127,9 +127,12 @@ internal fun DeleteVibe(name: String, onDelete: () -> Unit) {
 
 /** Writes an estimate out with its unit. */
 @Composable
-internal fun estimate(field: Field, value: Int): String = stringResource(
-    when (field) { Field.TEMPO -> R.string.bpm; Field.LOUDNESS -> R.string.lufs; Field.DYNAMICS -> R.string.decibels; else -> R.string.of_100 }, value,
-)
+internal fun estimate(field: Field, value: Int): String = when (field) {
+    Field.TEMPO -> stringResource(R.string.bpm, value)
+    Field.LOUDNESS -> stringResource(R.string.lufs, value)
+    Field.DYNAMICS -> stringResource(R.string.decibels, value)
+    else -> stringResource(R.string.of_100, value, 100)
+}
 
 /** What was heard in a song, and which vibes it has. With several songs, only what the user says about all of them. */
 internal fun LazyListScope.vibesOf(model: LibraryViewModel, songs: List<Long>, vibes: List<Vibe>) {

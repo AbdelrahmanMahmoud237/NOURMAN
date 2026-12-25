@@ -133,7 +133,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
             Panel.RULES -> ui.draft?.let { if (it.vibe) heading(model, R.string.vibe, R.string.vibe_help) else heading(model, R.string.smart_playlist, R.string.smart_help); rules(model, it) }
             Panel.OPTIONS -> ui.options?.let { heading(model, it.name, null); options(model, it, playlists.orEmpty()) }
             Panel.VIBES -> {
-                heading(model, R.string.vibes_of_song, null)
+                heading(model, R.string.tab_vibes, null)
                 vibesOf(model, ui.adding, vibes)
             }
             Panel.MISSING -> {

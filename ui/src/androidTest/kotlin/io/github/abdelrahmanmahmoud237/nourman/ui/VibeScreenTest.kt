@@ -168,7 +168,7 @@ class VibeScreenTest {
 
         val a = runBlocking { library.songList(Scope.All, listOf(Order(SongSort.TITLE))) }.first()
         send(LibraryAction.ShowVibes(listOf(a.id)))
-        until("the estimates are there") { shown(text(R.string.of_100, 10)) && shown(text(R.string.no_beat)) }
+        until("the estimates are there") { shown(text(R.string.of_100, 10, 100)) && shown(text(R.string.no_beat)) }
         scrollTo(text(R.string.never))
         tap(text(R.string.never))
         until("A is out") { songs("Calm") == "BCD" }

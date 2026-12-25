@@ -264,7 +264,7 @@ internal fun SongRow(
                     Column.TIME -> time(song.durationMs)
                     Column.PLAYS -> stringResource(R.string.times, song.plays)
                     Column.TEMPO -> song.tempo?.let { stringResource(R.string.about_bpm, it) } ?: "–"
-                    Column.ENERGY -> song.energy?.let { stringResource(R.string.about_100, it) } ?: "–"
+                    Column.ENERGY -> song.energy?.let { stringResource(R.string.about_100, it, 100) } ?: "–"
                     else -> remember(song.codec) { AudioFormats.label(song.codec) }
                 }
                 Text(text, style = Nour.type.mono, color = if (i == 0) colors.text else colors.muted)
