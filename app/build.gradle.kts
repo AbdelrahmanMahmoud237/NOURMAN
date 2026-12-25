@@ -36,11 +36,10 @@ android {
 dependencies {
     implementation(project(":library"))
     implementation(project(":player"))
+    implementation(project(":ui"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.paging.compose)
     implementation(libs.work.runtime)
 }
 

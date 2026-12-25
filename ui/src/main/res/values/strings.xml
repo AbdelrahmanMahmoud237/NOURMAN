@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brand_gray" translatable="false">NOUR</string>
+    <string name="brand_white" translatable="false">MAN-MOON</string>
+    <string name="add_files">Add audio files</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="seek_back">Back 10 seconds</string>
+    <string name="seek_forward">Forward 10 seconds</string>
+    <string name="queue_empty">The queue is empty. Play something from the library, or add audio files with the plus sign.</string>
+    <string name="unknown_file">Unnamed file</string>
+    <string name="playback_failed">Could not play this file: %1$s</string>
+
+    <string name="library">Library</string>
+    <string name="queue">Queue</string>
+    <string name="tab_songs">Songs</string>
+    <string name="tab_albums">Albums</string>
+    <string name="tab_artists">Artists</string>
+    <string name="tab_album_artists">Album artists</string>
+    <string name="tab_genres">Genres</string>
+    <string name="tab_folders">Folders</string>
+    <string name="tab_years">Years</string>
+    <string name="tab_recent">Recently added</string>
+    <string name="tab_most_played">Most played</string>
+
+    <string name="filter_hint">Filter this list</string>
+    <string name="lossless_only">Lossless only</string>
+    <string name="sort">Sort</string>
+    <string name="sort_help">Tap a field to sort by it first. Tap it again to turn the order around. Your earlier choices sort songs that tie.</string>
+    <string name="ascending">%1$d. Ascending</string>
+    <string name="descending">%1$d. Descending</string>
+    <string name="sort_title">Title</string>
+    <string name="sort_artist">Artist</string>
+    <string name="sort_album">Album</string>
+    <string name="sort_track_number">Disc and track number</string>
+    <string name="sort_year">Year</string>
+    <string name="sort_duration">Length</string>
+    <string name="sort_format">Format</string>
+    <string name="sort_file_name">File name</string>
+    <string name="sort_added">Date added</string>
+    <string name="sort_plays">Times played</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_songs">Number of songs</string>
+
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="unknown_album">Unknown album</string>
+    <string name="unknown_genre">No genre</string>
+    <string name="unknown_year">No year</string>
+    <string name="various_artists">Various artists</string>
+    <plurals name="songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+
+    <plurals name="selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear</string>
+    <string name="play_next">Play next</string>
+    <string name="add_to_queue">Add to queue</string>
+
+    <string name="sources">Music folders</string>
+    <string name="scanning">Reading files: %1$d of %2$d</string>
+    <string name="scan_failed">The last scan failed. Try again in Music folders.</string>
+    <string name="scan_now">Scan now</string>
+    <string name="add_folder">Add folder</string>
+    <string name="remove">Remove</string>
+    <string name="sources_help">Music is found on the whole device. Add a folder if songs are missing: Android hides some formats, such as tracker modules and CUE sheets.</string>
+    <string name="permission_needed">Allow access to music so NOURMAN can list the songs on this device. You can also add single folders instead.</string>
+    <string name="allow_access">Allow access</string>
+    <string name="open_settings">Open settings</string>
+    <string name="nothing_found">No songs found.</string>
+    <string name="nothing_matches">Nothing here matches the filter.</string>
+    <string name="nothing_played">Songs appear here after you listen to them.</string>
+    <string name="broken_files">Files that cannot be played</string>
+    <string name="problem_drm">Protected by DRM. Only the store\'s own app can play it.</string>
+    <string name="problem_unreadable">Damaged, or not an audio file.</string>
+
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_one">This song</string>
+    <string name="repeat_all">Whole queue</string>
+    <string name="favorite">Favorite</string>
+    <string name="cover">Cover</string>
+    <string name="position">Position</string>
+    <string name="position_of">%1$s of %2$s</string>
+    <string name="open_player">Open player</string>
+    <string name="close_player">Close player</string>
+    <string name="open_queue">Open queue</string>
+    <string name="close_queue">Close queue</string>
+    <string name="up_next">Up next, %1$d of %2$d is playing</string>
+    <string name="queue_ends">The queue ends here</string>
+    <string name="number_of">%1$d/%2$d</string>
+    <string name="now_playing">Playing</string>
+    <string name="paused">Paused</string>
+    <string name="clear_queue">Clear queue</string>
+    <string name="queue_cleared">Queue cleared</string>
+    <string name="removed">Removed %1$s</string>
+    <string name="undo">Undo</string>
+    <string name="move_entry">Move %1$s</string>
+    <string name="move_up">Up</string>
+    <string name="move_down">Down</string>
+
+    <string name="tab_favorites">Favorites</string>
+    <string name="more">More</string>
+    <string name="play_files">Play files</string>
+    <string name="back">Back</string>
+    <string name="filter">Filter</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="nothing_favorite">Songs you mark with the heart in the player appear here.</string>
+    <string name="covers_per_row">Covers per row</string>
+    <string name="fewer">Fewer covers per row</string>
+    <string name="more_covers">More covers per row</string>
+    <string name="covers_per_row_help">You can also pinch the album grid with two fingers.</string>
+</resources>

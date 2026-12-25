@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abdelrahmanmahmoud237.nourman
+package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.app.Application
 import android.net.Uri
@@ -17,6 +17,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -39,6 +40,7 @@ enum class Tab(val kind: GroupKind?, val scope: Scope?) {
     SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null),
     ALBUM_ARTISTS(GroupKind.ALBUM_ARTIST, null), GENRES(GroupKind.GENRE, null), FOLDERS(GroupKind.FOLDER, null),
     YEARS(GroupKind.YEAR, null), RECENT(null, Scope.RecentlyAdded), MOST_PLAYED(null, Scope.MostPlayed),
+    FAVORITES(null, Scope.Favorites),
 }
 
 /** What the user is looking at. [opened] is a group whose songs are shown on top of the tab. */
@@ -46,6 +48,8 @@ data class LibraryUi(
     val tab: Tab = Tab.SONGS,
     val opened: Group? = null,
     val filter: Filter = Filter(),
+    /** The filter field is open. */
+    val filtering: Boolean = false,
     val selected: Set<Long> = emptySet(),
     val panel: Panel? = null,
     val folders: List<Uri> = emptyList(),
@@ -54,12 +58,15 @@ data class LibraryUi(
     val songs: Scope? get() = opened?.let { Scope.In(tab.kind!!, it.key) } ?: tab.scope
 }
 
-enum class Panel { SORT, SOURCES }
+enum class Panel { SORT, SOURCES, MORE }
 
 sealed interface LibraryAction {
     data class OpenTab(val tab: Tab) : LibraryAction
     data class OpenGroup(val group: Group) : LibraryAction
     data class SetFilter(val filter: Filter) : LibraryAction
+    data object ToggleFilter : LibraryAction
+    data class SetFavorite(val songs: Set<Long>, val favorite: Boolean) : LibraryAction
+    data class SetColumns(val columns: Int) : LibraryAction
     data class Show(val panel: Panel?) : LibraryAction
     data class ToggleSelected(val song: Long) : LibraryAction
     data object SelectAll : LibraryAction
@@ -104,12 +111,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         else combine(library.groupOrders(kind), filter, ::Pair).flatMapLatest { (orders, filter) -> library.groups(kind, orders, filter) }
     }.cachedIn(viewModelScope)
 
+    val columns: StateFlow<Int> = library.gridColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 3)
+
+    fun details(song: Long): Flow<SongDetails?> = library.details(song)
+
     fun send(action: LibraryAction) {
         when (action) {
             is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, selected = emptySet(), panel = null) }
             is LibraryAction.OpenGroup ->
                 mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), selected = emptySet()) }
             is LibraryAction.SetFilter -> mutableState.update { it.copy(filter = action.filter, selected = emptySet()) }
+            LibraryAction.ToggleFilter -> mutableState.update {
+                it.copy(filtering = !it.filtering, filter = if (it.filtering) Filter() else it.filter, selected = emptySet())
+            }
+            is LibraryAction.SetFavorite -> viewModelScope.launch { library.setFavorite(action.songs, action.favorite) }
+            is LibraryAction.SetColumns -> viewModelScope.launch { library.setGridColumns(action.columns) }
             is LibraryAction.Show -> mutableState.update {
                 it.copy(panel = action.panel, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
             }
@@ -141,7 +157,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 when {
                     it.panel != null -> it.copy(panel = null)
                     it.selected.isNotEmpty() -> it.copy(selected = emptySet())
-                    else -> it.copy(opened = null, filter = it.filter.copy(text = ""))
+                    it.filtering -> it.copy(filtering = false, filter = Filter())
+                    else -> it.copy(opened = null)
                 }
             }
         }
