@@ -73,6 +73,8 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 
 Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
+Cars and watches that show the queue get it up to 200 songs. With longer queues they still show the current song and its buttons.
+
 ## Build
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).
 
