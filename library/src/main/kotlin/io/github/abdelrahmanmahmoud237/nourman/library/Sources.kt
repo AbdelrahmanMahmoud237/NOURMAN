@@ -14,6 +14,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import android.util.Log
+import java.io.File
 
 /** A file some source reported. [location] is the same whichever source found it. */
 internal data class FoundFile(
@@ -44,6 +45,8 @@ internal class MediaStoreSource(private val context: Context) : ResolverSource(c
                 val name = path.substringAfterLast('/')
                 if (!AudioFormats.isAudio(name) && !AudioFormats.isCue(name)) continue
                 val place = place(path) ?: continue
+                // Before Android 10, files deleted by other apps can stay in the index for days.
+                if (Build.VERSION.SDK_INT < 29 && !File(path).exists()) continue
                 if (NOT_MUSIC.any { place.second.startsWith(it) }) continue
                 val root = if (c.getInt(4) == FileColumns.MEDIA_TYPE_AUDIO) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else files
                 found += FoundFile(

@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: Phase 1 in development. There is no usable release yet.**
+**Status: in development. Phases 1 and 2 are built, with plain screens for now. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -15,8 +15,8 @@ A fully offline music player for Android: local files only, no network permissio
 ## Roadmap
 | Phase | Scope | State |
 |---|---|---|
-| 1 | Skeleton, playback engine, format tests | In progress |
-| 2 | Scanner, database, library browsing | Not started |
+| 1 | Skeleton, playback engine, format tests | Built |
+| 2 | Scanner, database, library browsing | Built |
 | 3 | Now Playing, queue, gestures, design system | Not started |
 | 4 | Lyrics and search | Not started |
 | 5 | Playlists, folders, mixing, EQ | Not started |
@@ -41,9 +41,16 @@ A fully offline music player for Android: local files only, no network permissio
 | DSD (DSF, DFF) | Tested, converted to PCM |
 | MOD, XM, S3M, IT | Tested |
 | WMA Pro, WMA Lossless, WMA Voice, Musepack SV7, TAK, Shorten, TrueHD | Decoder included, not tested: no free encoder for a test file yet |
-| CUE sheets | Phase 2 |
+| CUE sheets next to the audio file | Tested. Each track is a song of its own |
 | MIDI | Planned separately, needs a soundfont you supply |
-| DRM-protected files | Not supported. A clear message is planned for Phase 2 |
+| DRM-protected M4A files | Not playable. The app says so instead of failing silently |
+
+## Library
+- Finds music in Android's media index and in folders you add. Android 8 hides Opus, APE and tracker files from its music list, so the scanner looks at all files.
+- Notices new, changed, moved and deleted files while open, at start, and twice a day in the background. Only new and changed files are read.
+- A moved or renamed file keeps its identity, so everything attached to it stays. If two identical files make the answer unclear, the app does not guess.
+- Browse by song, album, artist, album artist, genre, folder, year, recently added and most played. Each list remembers up to three levels of sorting.
+- Your files are only read, never changed.
 
 ## Build
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).

@@ -61,7 +61,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                 done += batch.size
                 progress(done, jobs.size)
             }
-        ScanResult(writer.added, writer.changed, writer.moved, gone.size - writer.moved)
+        ScanResult(writer.added, writer.changed, writer.moved, gone.count { it.id !in writer.found })
     }
 
     private suspend fun setFiles(rows: List<FileRow>) = rows.chunked(500).forEach { part ->
@@ -130,13 +130,14 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         var added = 0
         var changed = 0
         var moved = 0
+        val found = HashSet<Long>()
         private var artists: MutableMap<String, Long>? = null
         private var albums: MutableMap<String, Long>? = null
         private var genres: MutableMap<String, Long>? = null
 
         suspend fun write(reading: Reading) {
             val file = reading.job.file
-            val old = reading.job.known ?: movedFrom(file, reading.hash)?.also { moved++ }
+            val old = reading.job.known ?: movedFrom(file, reading.hash)?.also { moved++; found += it.id }
             if (old == null) added++ else if (reading.job.known != null) changed++
             val row = FileRow(
                 old?.id ?: 0, file.location, file.uri.toString(), file.name, file.folder, file.size, file.modified, reading.hash,

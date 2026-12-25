@@ -57,7 +57,7 @@ class ScannerTest {
         assertEquals(ScanResult(removed = 1), scanner.scan())
         assertEquals(1, songs().size)
         folder.add("mp3.mp3", "c/back.mp3")
-        assertEquals(ScanResult(moved = 1), scanner.scan().copy(removed = 0))
+        assertEquals(ScanResult(moved = 1), scanner.scan())
         assertEquals(id, songs().first { it.codec == "mp3" }.id)
     }
 
