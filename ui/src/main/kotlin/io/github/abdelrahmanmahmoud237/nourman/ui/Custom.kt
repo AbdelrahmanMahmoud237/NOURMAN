@@ -5,19 +5,19 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.LookPreset
 
 /** What a row in a list of songs shows besides the title. */
-enum class Column { COVER, NUMBER, ARTIST, ALBUM, PLAYS, TIME, FORMAT }
+enum class Column { COVER, NUMBER, ARTIST, ALBUM, PLAYS, TIME, FORMAT, TEMPO, ENERGY }
 /** The parts of the open player. [LYRICS] is the current line, or what comes next while there are no lyrics. */
 enum class Module { COVER, NAMES, TIMELINE, CONTROLS, LYRICS, QUEUE }
 /** The buttons that control playback. */
 enum class Control { SHUFFLE, PREVIOUS, SEEK_BACK, PLAY, SEEK_FORWARD, NEXT, REPEAT, FAVORITE }
 /** The buttons at the top of the player. */
-enum class Tool { SOUND, LOOK, LYRICS, QUEUE }
+enum class Tool { SOUND, LOOK, VIBES, LYRICS, QUEUE }
 
 enum class GestureAction {
-    NONE, SKIP, COLUMNS, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
+    NONE, SKIP, COLUMNS, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
 }
 
-private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST)
+private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES)
 private val ForCover = listOf(
     GestureAction.NONE, GestureAction.SEEK_BACK, GestureAction.SEEK_FORWARD, GestureAction.PREVIOUS, GestureAction.NEXT, GestureAction.PLAY_PAUSE,
     GestureAction.FAVORITE, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
@@ -64,7 +64,7 @@ data class Custom(
     val presets: List<LookPreset> = emptyList(),
     /** The first [BAR] shown ones are at the bottom of the screen, the others under More. */
     val tabs: Ordered<Tab> = Ordered(MainTabs + (Tab.entries - MainTabs.toSet())),
-    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.COVER, Column.NUMBER, Column.PLAYS)),
+    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.COVER, Column.NUMBER, Column.PLAYS, Column.TEMPO, Column.ENERGY)),
     val modules: Ordered<Module> = Ordered(Module.entries, setOf(Module.QUEUE)),
     val controls: Ordered<Control> = Ordered(Control.entries, setOf(Control.SEEK_BACK, Control.SEEK_FORWARD, Control.FAVORITE)),
     val tools: Ordered<Tool> = Ordered(Tool.entries),

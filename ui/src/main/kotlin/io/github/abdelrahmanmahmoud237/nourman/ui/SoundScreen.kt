@@ -203,7 +203,7 @@ private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound) {
         Choices(R.string.shuffle_style) {
             for (style in ShuffleStyle.entries) Choice(stringResource(style.label), sound.shuffle == style) { settings.update { it.copy(shuffle = style) } }
         }
-        Help(stringResource(R.string.shuffle_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
+        Help(stringResource(if (sound.shuffle == ShuffleStyle.SMOOTH) R.string.shuffle_smooth_help else R.string.shuffle_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
     }
     item { Switch(R.string.continue_long, R.string.continue_long_help, sound.continueLong) { on -> settings.update { it.copy(continueLong = on) } } }
     item { Text("", Modifier.padding(12.dp)) }
@@ -226,8 +226,10 @@ private fun SleepTimer(settings: PlayerSettings) {
 }
 
 @Composable
-private fun Switch(title: Int, help: Int?, on: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+internal fun Switch(
+    title: Int, help: Int?, on: Boolean, detail: String? = null, modifier: Modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), onChange: (Boolean) -> Unit,
+) = Row(
+    modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Text(stringResource(title), lines = 2)
@@ -240,6 +242,7 @@ private fun Switch(title: Int, help: Int?, on: Boolean, detail: String? = null, 
 private val Leveling.label get() = when (this) { Leveling.OFF -> R.string.off; Leveling.SONG -> R.string.leveling_song; Leveling.ALBUM -> R.string.leveling_album }
 private val ShuffleStyle.label get() = when (this) {
     ShuffleStyle.EVEN -> R.string.shuffle_even; ShuffleStyle.FAVORITES -> R.string.shuffle_favorites; ShuffleStyle.FORGOTTEN -> R.string.shuffle_forgotten
+    ShuffleStyle.SMOOTH -> R.string.shuffle_smooth
 }
 
 /** With its sign, which stays in front in right-to-left texts too. */

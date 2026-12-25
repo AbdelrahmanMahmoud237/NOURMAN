@@ -25,22 +25,18 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Rule
+import io.github.abdelrahmanmahmoud237.nourman.library.Rules
+import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.LookPreset
-import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +46,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /** Changing the look and layout, from the finger to the saved setting, and the backup file. */
 @RunWith(AndroidJUnit4::class)
@@ -200,10 +204,15 @@ class CustomizeTest {
         val mine = Custom(look = look, presets = listOf(LookPreset(Custom.OWN + "Mine", "Mine", look)), gestures = mapOf(Gesture.ROW_TO_END to GestureAction.FAVORITE))
             .let { it.copy(tabs = it.tabs.move(it.tabs.order[0], 2).toggle(it.tabs.order[3])) }
         appearance.update { mine }
+        library.vibes.first().forEach { library.deleteVibe(it.id) }
+        val rules = Rules(false, listOf(Rule(Field.ENERGY, Check.AT_MOST, "33"), Rule(Field.GENRE, Check.CONTAINS, "dub \"x\"")))
+        library.saveVibe(null, "Night ride", rules)
         val file = File(context.cacheDir, "backup.zip")
         assertTrue(backup.write(Uri.fromFile(file)))
         val good = file.readBytes()
 
+        library.vibes.first().forEach { library.deleteVibe(it.id) }
+        library.addDefaultVibes()
         val other = Custom(look = mapOf("corner" to "1"))
         appearance.update { other }
         library.pictures.file(picture)!!.delete()
@@ -211,6 +220,7 @@ class CustomizeTest {
             withContext(Dispatchers.IO) { file.writeBytes(bad) }
             assertFalse("${bad.size} bytes", backup.read(Uri.fromFile(file)))
             assertEquals(other, now)
+            assertEquals(library.defaultVibes.sorted(), library.vibes.first().map { it.name })
         }
         assertFalse("a file that is not there", backup.read(Uri.fromFile(File(context.cacheDir, "nothing.zip"))))
 
@@ -218,5 +228,6 @@ class CustomizeTest {
         assertTrue(backup.read(Uri.fromFile(file)))
         assertEquals(mine, now)
         assertNotNull("the picture is back", appearance.picture(picture))
+        assertEquals(listOf("Night ride" to rules), library.vibes.first().map { it.name to it.rules })
     }
 }

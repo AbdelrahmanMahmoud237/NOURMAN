@@ -66,6 +66,7 @@ object Icons {
     val Shown = line("M3 12a10 10 0 0 1 18 0a10 10 0 0 1 -18 0zM12 10a2 2 0 1 0 0 4a2 2 0 1 0 0 -4z")
     val SeekBack = line("M11 6l-6 6 6 6M19 6l-6 6 6 6")
     val SeekForward = line("M5 6l6 6-6 6M13 6l6 6-6 6")
+    val Vibe = line("M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4")
     val Playlist = line("M6 4h12M4 8h16v12H4zM10.5 11.5v5l4-2.5z")
     val Folder = line("M3 6h6l2 2h10v11H3z")
     val Smart = line("M4 6h16M4 12h6M4 18h6M16.5 10l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z")

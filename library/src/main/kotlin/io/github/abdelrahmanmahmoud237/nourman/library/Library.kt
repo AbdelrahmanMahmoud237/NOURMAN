@@ -311,8 +311,10 @@ class Library(context: Context) {
     /** Makes a vibe, or changes the one with [id]. */
     suspend fun saveVibe(id: Long?, name: String, rules: Rules): Long = withContext(Dispatchers.IO) { vibeStore.save(id, name, rules) }
     suspend fun deleteVibe(id: Long) = vibeStore.delete(id)
-    /** Brings back the vibes everybody begins with, if they are gone. */
-    suspend fun addDefaultVibes() = vibeStore.addDefaults(app.resources.getStringArray(R.array.default_vibes).toList())
+    /** The names of the vibes everybody begins with. */
+    val defaultVibes: List<String> get() = app.resources.getStringArray(R.array.default_vibes).toList()
+    /** Brings back those that are gone. */
+    suspend fun addDefaultVibes() = vibeStore.addDefaults(defaultVibes)
     /** Says that songs belong to a vibe or not. Null leaves it to the rules again. */
     suspend fun chooseVibe(vibe: Long, songIds: Collection<Long>, choice: VibeChoice?) = withContext(Dispatchers.IO) { vibeStore.choose(vibe, songIds, choice) }
 

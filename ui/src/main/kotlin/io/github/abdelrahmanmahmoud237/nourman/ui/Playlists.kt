@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
+import io.github.abdelrahmanmahmoud237.nourman.library.Vibe
 import io.github.abdelrahmanmahmoud237.nourman.theme.Glyph
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
@@ -127,6 +129,7 @@ internal fun LazyListScope.addTo(model: LibraryViewModel, ui: LibraryUi, playlis
         }
     }
     item { TargetRow(Icons.Heart, stringResource(R.string.tab_favorites), 0) { model.send(LibraryAction.AddTo(null)) } }
+    item { TargetRow(Icons.Vibe, stringResource(R.string.tab_vibes), 0) { model.send(LibraryAction.ShowVibes()) } }
     items(tree(playlists).filter { it.first.kind != PlaylistKind.SMART }, { it.first.id }) { (playlist, depth) ->
         TargetRow(playlist.kind.icon, playlist.name, depth) { model.send(LibraryAction.AddTo(playlist)) }
     }
@@ -169,23 +172,23 @@ internal fun LazyListScope.rules(model: LibraryViewModel, draft: Draft) {
         }
     }
     itemsIndexed(rules.rules) { index, rule ->
-        RuleRow(rule, { new -> set(rules.copy(rules = rules.rules.mapIndexed { i, old -> if (i == index) new else old })) }) {
+        RuleRow(rule, if (draft.vibe) Vibe.FIELDS else Field.entries, { new -> set(rules.copy(rules = rules.rules.mapIndexed { i, old -> if (i == index) new else old })) }) {
             set(rules.copy(rules = rules.rules.filterIndexed { i, _ -> i != index }))
         }
     }
     item {
         TextButton(stringResource(R.string.add_rule), Modifier.padding(start = 20.dp, top = 16.dp), Icons.Add) {
-            set(rules.copy(rules = rules.rules + Rule(Field.ARTIST, Field.ARTIST.kind.tests[0])))
+            set(rules.copy(rules = rules.rules + Rule.of(if (draft.vibe) Field.ENERGY else Field.ARTIST)))
         }
     }
-    item {
+    if (!draft.vibe) item {
         Choices(R.string.order) { for (by in Rules.SORTS) Choice(stringResource(by.label), rules.sort == by) { set(rules.copy(sort = by)) } }
         Row(Modifier.padding(start = 20.dp, top = 8.dp), Arrangement.spacedBy(8.dp)) {
             Choice(stringResource(R.string.order_up), !rules.descending) { set(rules.copy(descending = false)) }
             Choice(stringResource(R.string.order_down), rules.descending) { set(rules.copy(descending = true)) }
         }
     }
-    item {
+    if (!draft.vibe) item {
         Choices(R.string.at_most) {
             for (limit in listOf(null, 25, 50, 100, 500)) Choice(if (limit == null) stringResource(R.string.no_limit) else "$limit", rules.limit == limit) {
                 set(rules.copy(limit = limit))
@@ -195,15 +198,19 @@ internal fun LazyListScope.rules(model: LibraryViewModel, draft: Draft) {
     item {
         val count by produceState<Int?>(null, rules) { delay(200); value = model.count(rules) }
         Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.Start) {
-            Text(count?.let { pluralStringResource(R.plurals.songs_fit, it, it) }.orEmpty(), style = Nour.type.small, color = Nour.colors.muted)
+            Text(
+                if (draft.vibe && rules.rules.isEmpty()) stringResource(R.string.vibe_by_hand) else count?.let { pluralStringResource(R.plurals.songs_fit, it, it) }.orEmpty(),
+                style = Nour.type.small, color = Nour.colors.muted, lines = 3,
+            )
             SaveButton(draft, model::send)
         }
     }
+    if (draft.vibe && draft.id != null) item { DeleteVibe(draft.name) { model.send(LibraryAction.DeleteVibe(draft.id)) } }
 }
 
 /** What is looked at, how it is compared, and with what. The first two open their choices below. */
 @Composable
-private fun RuleRow(rule: Rule, onChange: (Rule) -> Unit, onRemove: () -> Unit) {
+private fun RuleRow(rule: Rule, fields: List<Field>, onChange: (Rule) -> Unit, onRemove: () -> Unit) {
     var choosing by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxWidth().lineBelow().padding(start = 20.dp, end = 4.dp, top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -214,14 +221,23 @@ private fun RuleRow(rule: Rule, onChange: (Rule) -> Unit, onRemove: () -> Unit) 
             IconButton(Icons.Close, stringResource(R.string.remove_rule), onClick = onRemove)
         }
         if (choosing != 0) FlowRow(Modifier.padding(end = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            if (choosing == 1) for (field in Field.entries) Choice(stringResource(field.label), rule.field == field) {
-                val same = field.kind == rule.field.kind
-                onChange(if (same) rule.copy(field = field) else Rule(field, field.kind.tests[0]))
+            if (choosing == 1) for (field in fields) Choice(stringResource(field.label), rule.field == field) {
+                val same = field.kind == rule.field.kind && field.range == null && rule.field.range == null
+                onChange(if (same) rule.copy(field = field) else Rule.of(field))
                 choosing = 0
             }
             else for (test in rule.field.kind.tests) Choice(stringResource(test.label), rule.test == test) { onChange(rule.copy(test = test)); choosing = 0 }
         }
-        if (rule.field.kind != FieldKind.FLAG) ValueField(
+        val range = rule.field.range
+        if (range != null) Box(Modifier.layout { measurable, constraints ->
+            // The slider brings its own margin at the start.
+            val margin = 20.dp.roundToPx()
+            val slider = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + margin, maxWidth = constraints.maxWidth + margin))
+            layout(constraints.maxWidth, slider.height) { slider.placeRelative(-margin, 0) }
+        }) {
+            Slider(stringResource(rule.test.label), rule.value.toIntOrNull()?.coerceIn(range) ?: range.first, range, 1, { estimate(rule.field, it) }) { onChange(rule.copy(value = "$it")) }
+        }
+        else if (rule.field.kind != FieldKind.FLAG) ValueField(
             rule.value, stringResource(when (rule.field.kind) { FieldKind.DAYS -> R.string.days; FieldKind.NUMBER -> R.string.number; else -> R.string.text }),
             rule.field.kind != FieldKind.TEXT, Modifier.padding(end = 16.dp),
         ) { onChange(rule.copy(value = it)) }

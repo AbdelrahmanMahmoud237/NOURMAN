@@ -49,7 +49,7 @@ class SoundTest {
     }
 
     @Test fun shuffleFactsSurvivePacking() {
-        for (facts in listOf(ShuffleFacts(true, 7, 20_000 * 86_400_000L), ShuffleFacts(false, 0, null), ShuffleFacts(false, 65_535, 86_400_000L)))
+        for (facts in listOf(ShuffleFacts(true, 7, 20_000 * 86_400_000L), ShuffleFacts(false, 0, null), ShuffleFacts(false, 65_535, 86_400_000L, Feel(511, 100)), ShuffleFacts(true, 0, null, Feel(0, 0))))
             assertEquals(facts, ShuffleFacts.unpack(facts.pack()))
         val now = 20_100 * 86_400_000L
         fun weight(facts: ShuffleFacts, style: ShuffleStyle) = facts.weight(style, now)

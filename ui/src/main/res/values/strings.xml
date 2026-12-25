@@ -378,6 +378,50 @@
     <string name="continue_long">Continue long recordings</string>
     <string name="continue_long_help">Anything of 15 minutes or more goes on where you left it.</string>
 
+    <string name="shuffle_smooth">Songs that fit together</string>
+    <string name="shuffle_smooth_help">Smart mix: tempo and energy change little from one song to the next. It uses the estimates from Vibes. Songs without an estimate come last.</string>
+
+    <string name="tab_vibes">Vibes</string>
+    <string name="vibe">Vibe</string>
+    <string name="no_vibe">No vibe</string>
+    <string name="new_vibe">New vibe</string>
+    <string name="edit_vibe">Edit vibe</string>
+    <string name="restore_vibes">Restore standard vibes</string>
+    <string name="vibes_help">NOURMAN hears your songs on this device and estimates tempo, energy and more. Vibes sort songs by these estimates, which can be wrong.</string>
+    <string name="heard">Estimated: %1$d of %2$d songs</string>
+    <string name="hearing">Estimating: %1$d of %2$d songs</string>
+    <string name="hear_now">Estimate now</string>
+    <string name="stop_hearing">Stop</string>
+    <string name="on_charger">Estimate while charging</string>
+    <string name="on_charger_help">New songs are heard when the phone charges, so the battery stays full.</string>
+    <string name="vibe_help">A vibe holds the songs that fit its rules. You can also add or keep out single songs yourself, with Vibes in the options of a song.</string>
+    <string name="vibe_by_hand">Without rules, a vibe holds only the songs you add yourself.</string>
+    <string name="vibe_empty">No songs here yet. Songs appear when their sound was estimated and fits, or when you add them yourself.</string>
+    <string name="delete_vibe">Delete %1$s? Its songs stay in your library.</string>
+    <string name="vibes_of_song">Vibes of the song</string>
+    <plurals name="vibes_of_songs">
+        <item quantity="one">Your choice counts for %1$d song.</item>
+        <item quantity="other">Your choice counts for all %1$d songs.</item>
+    </plurals>
+    <string name="vibes_of_help">Your choice counts more than the rules, and stays when the rules change.</string>
+    <string name="by_rules">By rules</string>
+    <string name="always">Always</string>
+    <string name="never">Never</string>
+    <string name="tempo">Tempo</string>
+    <string name="energy">Energy</string>
+    <string name="brightness_of_sound">Brightness of the sound</string>
+    <string name="dynamics">Loud and quiet apart</string>
+    <string name="loudness">Loudness</string>
+    <string name="no_beat">No steady beat</string>
+    <string name="not_heard">This song was not estimated yet.</string>
+    <string name="estimates_help">Estimates from the sound. They can be wrong: some songs feel twice or half as fast.</string>
+    <string name="bpm">\u200E%1$d BPM</string>
+    <string name="lufs">\u200E%1$d LUFS</string>
+    <string name="decibels">\u200E%1$d dB</string>
+    <string name="of_100">\u200E%1$d/100</string>
+    <string name="about_bpm">\u200E~%1$d BPM</string>
+    <string name="about_100">\u200E~%1$d/100</string>
+
     <string name="customize">Customize</string>
     <string name="look_of_song">Look of this song</string>
     <string name="look_of_page">Look of this page</string>

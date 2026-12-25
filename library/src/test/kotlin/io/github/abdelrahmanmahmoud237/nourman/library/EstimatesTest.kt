@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
+import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.player.SoundAnalysis.Measures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,11 +30,10 @@ class EstimatesTest {
     }
 
     @Test fun rulesOnEstimatesCanBeBelowZero() {
-        assertTrue(Rule(Field.LOUDNESS, Test1.AT_LEAST, "-20").isComplete)
-        assertFalse(Rule(Field.YEAR, Test1.AT_LEAST, "-20").isComplete)
+        assertTrue(Rule(Field.LOUDNESS, Check.AT_LEAST, "-20").isComplete)
+        assertFalse(Rule(Field.YEAR, Check.AT_LEAST, "-20").isComplete)
         assertTrue(Vibe.FIELDS.all { Rule.of(it).isComplete == (it.range != null) })
         assertEquals("-20", Rule.of(Field.LOUDNESS).value)
         for (rules in Vibe.DEFAULTS) assertEquals(rules, Rules.decode(rules.encode()))
     }
 }
-private typealias Test1 = io.github.abdelrahmanmahmoud237.nourman.library.Test

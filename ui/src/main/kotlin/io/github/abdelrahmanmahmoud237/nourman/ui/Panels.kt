@@ -68,6 +68,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
     val waiting by model.imports.collectAsState(emptyList())
     val open by model.importCount.collectAsState(0)
     val playlists by model.playlists.collectAsStateWithLifecycle()
+    val vibes by model.vibes.collectAsState(emptyList())
     val list = rememberLazyListState()
     val others = LocalCustom.current.tabs.shown - ui.bar.toSet()
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
@@ -129,8 +130,12 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
                 heading(model, if (it.kind == PlaylistKind.FOLDER) R.string.new_folder else R.string.new_playlist, null)
                 item { DraftName(it, model::send) }
             }
-            Panel.RULES -> ui.draft?.let { heading(model, R.string.smart_playlist, R.string.smart_help); rules(model, it) }
+            Panel.RULES -> ui.draft?.let { if (it.vibe) heading(model, R.string.vibe, R.string.vibe_help) else heading(model, R.string.smart_playlist, R.string.smart_help); rules(model, it) }
             Panel.OPTIONS -> ui.options?.let { heading(model, it.name, null); options(model, it, playlists.orEmpty()) }
+            Panel.VIBES -> {
+                heading(model, R.string.vibes_of_song, null)
+                vibesOf(model, ui.adding, vibes)
+            }
             Panel.MISSING -> {
                 heading(model, R.string.missing_songs, R.string.missing_help)
                 items((ui.notice as? ListNotice.Imported)?.playlist?.missing.orEmpty()) {
