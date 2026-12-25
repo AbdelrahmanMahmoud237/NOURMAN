@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ class Library(context: Context) {
     private val db by lazy { LibraryDatabase.open(app) }
     private val scanner by lazy { Scanner(db, AllSources(app)) }
     private val lyrics by lazy { LyricsStore(db) }
+    private val lists by lazy { PlaylistStore(db) }
     private val scanning = Mutex()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var last: ScanResult? = null
@@ -198,6 +200,46 @@ class Library(context: Context) {
         }
     }
 
+    /** All playlists and folders, folders first, by name. They form a tree through [Playlist.parentId]. */
+    val playlists: Flow<List<Playlist>> get() = lists.all
+    /** [rules] are for smart playlists. Returns the id. */
+    suspend fun createPlaylist(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null): Long = lists.create(name, kind, parent, rules)
+    suspend fun renamePlaylist(id: Long, name: String) = lists.rename(id, name)
+    suspend fun setRules(id: Long, rules: Rules) = lists.setRules(id, rules)
+    suspend fun movePlaylist(id: Long, parent: Long?) = lists.move(id, parent)
+    /** Deletes a playlist, or a folder with everything in it. Songs stay. */
+    suspend fun deletePlaylist(id: Long) {
+        lists.delete(id)
+        app.listSettings.edit { it.remove(stringPreferencesKey(name(Scope.Playlist(id)))) }
+    }
+    suspend fun addToPlaylist(id: Long, songs: List<Long>) = lists.add(id, songs)
+    /** Takes out entries, named by [Song.entry]. */
+    suspend fun removeFromPlaylist(entries: Collection<Long>): RemovedEntries = lists.remove(entries)
+    suspend fun putBack(removed: RemovedEntries) = lists.putBack(removed)
+    /** Moves an entry to follow the entry [after], or to the beginning. */
+    suspend fun moveInPlaylist(entry: Long, after: Long?) = lists.moveEntry(entry, after)
+    /** Everything in a playlist or in a folder and the folders in it, in the order it plays. */
+    suspend fun playlistSongs(id: Long): List<Song> = withContext(Dispatchers.IO) { lists.songs(id) }
+
+    /** Makes a playlist from an M3U file. Null if the file cannot be read. No playlist is made if none of its songs is here. */
+    suspend fun importPlaylist(file: Uri, parent: Long?): ImportedPlaylist? = withContext(Dispatchers.IO) {
+        val name = LyricsFiles.name(app, file).substringBeforeLast('.').ifBlank { "M3U" }
+        LyricsFiles.readPlaylist(app, file)?.let { lists.read(it, name, parent) }
+    }
+    /** Writes an M3U file. Returns false if that failed. */
+    suspend fun exportPlaylist(id: Long, file: Uri): Boolean = withContext(Dispatchers.IO) { LyricsFiles.write(app, file, lists.write(id)) }
+
+    /** These songs, with gaps where one is gone, in the given order. */
+    suspend fun songsById(ids: List<Long>): List<Song?> = withContext(Dispatchers.IO) {
+        val found = ids.distinct().chunked(1000).flatMap { db.browse().songList(Query.songs(it).toRoom()) }.associateBy { it.id }
+        ids.map(found::get)
+    }
+
+    /** Notes where a long recording was left. 0 forgets it. */
+    fun setLeftAt(songId: Long, positionMs: Long) {
+        scope.launch { if (positionMs > 0) db.browse().setLeftAt(songId, positionMs) else db.browse().forgetLeftAt(songId) }
+    }
+
     fun songCount(): Flow<Int> = db.browse().songCount()
     fun brokenFiles(): Flow<List<BrokenFile>> = db.browse().broken()
 
@@ -226,8 +268,9 @@ class Library(context: Context) {
     suspend fun setGridColumns(columns: Int) { app.listSettings.edit { it[GRID_COLUMNS] = columns } }
 
     /** The order the user chose for this kind of list. All albums share one order, all artists another. */
-    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = orders(name(scope), default(scope), SongSort::valueOf)
-    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) = save(name(scope), orders)
+    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = if (scope is Scope.Smart) flowOf(PlaylistStore.order(scope)) else orders(name(scope), default(scope), SongSort::valueOf)
+    /** A smart playlist keeps its order with its rules instead. */
+    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) { if (scope !is Scope.Smart) save(name(scope), orders) }
     fun groupOrders(kind: GroupKind): Flow<List<Order<GroupSort>>> = orders("groups.$kind", listOf(Order(GroupSort.NAME)), GroupSort::valueOf)
     suspend fun setGroupOrders(kind: GroupKind, orders: List<Order<GroupSort>>) = save("groups.$kind", orders)
 
@@ -250,12 +293,15 @@ class Library(context: Context) {
         Scope.MostPlayed -> "songs.most_played"
         Scope.Favorites -> "songs.favorites"
         is Scope.In -> "songs.${scope.kind}"
+        is Scope.Playlist -> "songs.playlist.${scope.id}"
+        is Scope.Smart -> "songs.smart"
     }
 
     private fun default(scope: Scope): List<Order<SongSort>> = when (scope) {
         Scope.All, Scope.Favorites -> listOf(Order(SongSort.TITLE))
         Scope.RecentlyAdded -> listOf(Order(SongSort.ADDED, true), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
         Scope.MostPlayed -> listOf(Order(SongSort.PLAYS, true), Order(SongSort.TITLE))
+        is Scope.Playlist, is Scope.Smart -> PlaylistStore.order(scope)
         is Scope.In -> when (scope.kind) {
             GroupKind.ALBUM -> listOf(Order(SongSort.TRACK_NUMBER), Order(SongSort.FILE_NAME))
             GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> listOf(Order(SongSort.YEAR), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))

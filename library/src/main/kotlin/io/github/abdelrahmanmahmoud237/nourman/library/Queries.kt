@@ -8,7 +8,15 @@ data class Song(
     val track: Int?, val uri: String, val startMs: Long, val endMs: Long?,
     /** Identifies the picture for [Library.artwork]. Null if there is none. Changes when the picture may have changed. */
     val art: String?,
-)
+    /** Which entry of a playlist this is. 0 outside of playlists. */
+    val entry: Long = 0,
+    val favorite: Boolean = false, val plays: Int = 0, val lastPlayed: Long? = null,
+    /** Where a long recording was left. */
+    val leftAtMs: Long = 0,
+) {
+    /** Tells rows of one list apart, even when a playlist has the same song twice. */
+    val key: Long get() = if (entry != 0L) entry else id
+}
 
 /** An album, artist, genre, folder or year. A null [name] means the songs that lack one. */
 data class Group(val key: String, val name: String?, val detail: String?, val songs: Int, val durationMs: Long, val art: String?)
@@ -28,12 +36,17 @@ sealed interface Scope {
     data object Favorites : Scope
     /** One group of [kind], identified by [Group.key]. */
     data class In(val kind: GroupKind, val key: String) : Scope
+    /** The songs directly in a playlist or folder. */
+    data class Playlist(val id: Long) : Scope
+    data class Smart(val id: Long, val rules: Rules) : Scope
 }
 
 enum class GroupKind { ALBUM, ARTIST, ALBUM_ARTIST, GENRE, FOLDER, YEAR }
 
 enum class SongSort(internal vararg val sql: String) {
     TITLE("t.titleKey"), ARTIST("t.artistKey"), ALBUM("a.nameKey"), TRACK_NUMBER("IFNULL(t.disc, 1)", "t.track"), YEAR("t.year"),
+    /** The order the user gave a playlist. Only there. */
+    POSITION("e.position"),
     DURATION("t.durationMs"), FORMAT("t.codec"), FILE_NAME("f.name COLLATE NOCASE"), ADDED("t.added"), PLAYS("t.plays"),
 }
 
@@ -49,14 +62,18 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
     companion object {
         private const val ART = "CASE WHEN f.art OR f.cover IS NOT NULL THEN t.id || '-' || (f.modified + f.coverModified) END"
         private const val CERTAIN_ART = "CASE WHEN f.art = $HAS_ART OR f.cover IS NOT NULL THEN $ART END"
-        private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art"
+        private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art, " +
+            "t.favorite, t.plays, t.lastPlayed, IFNULL((SELECT positionMs FROM left_at WHERE trackId = t.id), 0) AS leftAtMs, "
+        private const val NO_ENTRY = "0 AS entry"
+        private const val FROM = "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId"
 
-        fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs(SONG, scope, orders, filter)
+        fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) =
+            songs(SONG + if (scope is Scope.Playlist) "e.id AS entry" else NO_ENTRY, scope, orders, filter)
         /** Songs whose title, artist or album have the words of [search]. Titles that begin with [text] come first. */
         fun search(search: SearchText, text: String, limit: Int): Query {
             val key = TextKey.of(text)
             return Query(
-                "SELECT $SONG FROM song_search JOIN tracks t ON t.id = song_search.rowid JOIN files f ON f.id = t.fileId " +
+                "SELECT $SONG$NO_ENTRY FROM song_search JOIN tracks t ON t.id = song_search.rowid JOIN files f ON f.id = t.fileId " +
                     "LEFT JOIN albums a ON a.id = t.albumId WHERE song_search MATCH ? AND t.available " +
                     "ORDER BY t.titleKey = ? DESC, t.titleKey LIKE ? ESCAPE '\\' DESC, bm25(song_search, 10.0, 4.0, 2.0), t.id LIMIT ?",
                 listOf(search.allWords(), key, escaped(key) + "%", limit.toLong()),
@@ -65,8 +82,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
 
         /** These songs, in no particular order. */
         fun songs(ids: List<Long>) = Query(
-            "SELECT $SONG FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId " +
-                "WHERE t.available AND t.id IN (${ids.joinToString()})", emptyList(),
+            "SELECT $SONG$NO_ENTRY $FROM WHERE t.available AND t.id IN (${ids.joinToString()})", emptyList(),
         )
 
         fun songIds(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs("t.id", scope, orders, filter)
@@ -79,16 +95,29 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
                 Scope.MostPlayed -> where += "t.plays > 0"
                 Scope.Favorites -> where += "t.favorite"
                 is Scope.In -> where += inGroup(scope, args)
+                is Scope.Playlist -> { where += "e.playlistId = ?"; args += scope.id }
+                is Scope.Smart -> where += matching(scope.rules, args)
             }
+            // Only playlists have an order of their own.
+            val known = if (scope is Scope.Playlist) orders else orders.filter { it.by != SongSort.POSITION }
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let {
                 where += "(t.titleKey LIKE ? ESCAPE '\\' OR t.artistKey LIKE ? ESCAPE '\\' OR a.nameKey LIKE ? ESCAPE '\\')"
                 repeat(3) { _ -> args += it }
             }
             return Query(
-                "SELECT $columns FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId " +
-                    "WHERE ${where.joinToString(" AND ")} ORDER BY ${order(orders.map { it.by.sql.toList() to it.descending }, "t.id")}", args,
+                "SELECT $columns $FROM ${if (scope is Scope.Playlist) "JOIN playlist_entries e ON e.trackId = t.id " else ""}" +
+                    "WHERE ${where.joinToString(" AND ")} ORDER BY ${order(known.map { it.by.sql.toList() to it.descending }, if (scope is Scope.Playlist) "e.id" else "t.id")}", args,
             )
+        }
+
+        /** With a limit, the songs that count are found first, so that a filter over them does not let others move up. */
+        private fun matching(rules: Rules, args: MutableList<Any>): String {
+            val now = System.currentTimeMillis()
+            val tests = rules.list.map { it.sql(args, now) }
+            val all = if (tests.isEmpty()) "1" else tests.joinToString(if (rules.all) " AND " else " OR ", "(", ")")
+            val limit = rules.limit ?: return all
+            return "t.id IN (SELECT t.id $FROM WHERE t.available AND $all ORDER BY ${order(listOf(rules.sort.sql.toList() to rules.descending), "t.id")} LIMIT $limit)"
         }
 
         fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null): Query {
@@ -143,7 +172,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         private fun pattern(filter: Filter): String? = TextKey.of(filter.text).takeIf(String::isNotEmpty)
             ?.let { "%${escaped(it)}%" }
 
-        private fun escaped(key: String) = key.replace(Regex("[\\\\%_]")) { "\\" + it.value }
+        internal fun escaped(key: String) = key.replace(Regex("[\\\\%_]")) { "\\" + it.value }
 
         /** Missing values go last in either direction. */
         private fun order(levels: List<Pair<List<String>, Boolean>>, last: String): String =
