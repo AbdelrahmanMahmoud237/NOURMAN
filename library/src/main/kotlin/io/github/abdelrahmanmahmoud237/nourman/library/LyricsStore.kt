@@ -14,6 +14,9 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.TextFile
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -124,15 +127,20 @@ internal class LyricsStore(private val db: LibraryDatabase) {
         SearchResults(query, songs.await(), artists.await(), albums.await(), lines.await())
     }
 
-    private suspend fun lines(query: SearchText): List<LineResult> {
+    private suspend fun lines(query: SearchText): List<LineResult> = coroutineScope {
         val hits = LinkedHashMap<Long, String>()
         // Songs that have the words in this order come first. Among many others they would be missed.
         for (match in listOfNotNull(query.phrase(), query.allWords()))
             if (hits.size < LINES) dao.search(match, LINES + 10).forEach { hits.putIfAbsent(it.trackId, it.text) }
-        val found = hits.mapNotNull { (song, text) -> query.find(Lrc.parse(text).lines)?.let { song to it } }
+        // Finding the line in each text takes most of the time, so the cores share it.
+        val found = hits.entries.chunked(PER_CORE)
+            .map { part -> async { part.mapNotNull { (song, text) ->
+                ensureActive() // the next letter makes this search useless
+                query.find(Lrc.parse(text).lines)?.let { song to it }
+            } } }.awaitAll().flatten()
             .sortedByDescending { it.second.score }.take(LINES)
         val songs = songs(found.map { it.first }).associateBy { it.id }
-        return found.mapNotNull { (id, hit) -> songs[id]?.let { LineResult(it, hit.line.text, hit.line.startMs) } }
+        found.mapNotNull { (id, hit) -> songs[id]?.let { LineResult(it, hit.line.text, hit.line.startMs) } }
     }
 
     private suspend fun songs(ids: List<Long>): List<Song> =
@@ -143,6 +151,7 @@ internal class LyricsStore(private val db: LibraryDatabase) {
         private const val SONGS = 50
         private const val GROUPS = 12
         private const val LINES = 50
+        private const val PER_CORE = 10
         private val BY_SIZE = listOf(Order(GroupSort.SONGS, true), Order(GroupSort.NAME))
 
         fun InputStream.readNBytesCompat(limit: Int): ByteArray {

@@ -221,5 +221,5 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Short enough to feel immediate, long enough not to search for every letter of a fast typist. */
-    private companion object { const val TYPING_MS = 60L }
+    private companion object { const val TYPING_MS = 30L }
 }
