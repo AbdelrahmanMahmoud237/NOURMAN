@@ -92,7 +92,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
             if (selectedOnly) model.send(LibraryAction.ClearSelection)
         }
     }
-    BackHandler(ui.panel != null || ui.selected.isNotEmpty() || ui.filtering || ui.opened != null) { model.send(LibraryAction.Back) }
+    BackHandler(ui.back() != null) { model.send(LibraryAction.Back) }
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().sidesPadding()) {
         if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f))
         else {

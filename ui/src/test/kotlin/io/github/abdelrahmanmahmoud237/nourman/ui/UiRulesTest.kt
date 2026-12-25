@@ -58,4 +58,20 @@ class UiRulesTest {
         assertEquals("12:03", time(723_000))
         assertEquals("1:00:00", time(3_600_000))
     }
+
+    @Test fun backLeavesNoListWithoutAWayOut() {
+        val album = io.github.abdelrahmanmahmoud237.nourman.library.Group("1", null, null, 1, 1, null)
+        fun steps(from: LibraryUi) = generateSequence(from) { it.back() }.take(20).toList()
+        assertEquals(1, steps(LibraryUi()).size)
+        // A selection and a filter close before the album does.
+        val deep = steps(LibraryUi(tab = Tab.ALBUMS, opened = album, filtering = true, selected = setOf(1)))
+        assertEquals(listOf(1, 0, 0, 0), deep.map { it.selected.size })
+        assertEquals(listOf(true, true, false, false), deep.map { it.filtering })
+        assertEquals(listOf(album, album, album, null), deep.map { it.opened })
+        // Lists from the More panel go back to it.
+        assertEquals(
+            listOf(Tab.FAVORITES to null, Tab.SONGS to Panel.MORE, Tab.SONGS to null),
+            steps(LibraryUi(tab = Tab.FAVORITES)).map { it.tab to it.panel },
+        )
+    }
 }

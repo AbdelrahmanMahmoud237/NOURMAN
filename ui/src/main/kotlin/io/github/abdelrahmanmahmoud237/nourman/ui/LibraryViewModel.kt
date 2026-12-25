@@ -56,6 +56,17 @@ data class LibraryUi(
     val hasPermission: Boolean = false,
 ) {
     val songs: Scope? get() = opened?.let { Scope.In(tab.kind!!, it.key) } ?: tab.scope
+
+    /** One step back, or null where only leaving the app is left. */
+    fun back(): LibraryUi? = when {
+        panel != null -> copy(panel = null)
+        selected.isNotEmpty() -> copy(selected = emptySet())
+        filtering -> copy(filtering = false, filter = Filter())
+        opened != null -> copy(opened = null)
+        // These lists are opened from the More panel.
+        tab in OtherTabs -> LibraryUi(panel = Panel.MORE, folders = folders, hasPermission = hasPermission)
+        else -> null
+    }
 }
 
 enum class Panel { SORT, SOURCES, MORE }
@@ -153,14 +164,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 if (has != state.value.hasPermission) library.requestScan()
                 mutableState.update { it.copy(hasPermission = has) }
             }
-            LibraryAction.Back -> mutableState.update {
-                when {
-                    it.panel != null -> it.copy(panel = null)
-                    it.selected.isNotEmpty() -> it.copy(selected = emptySet())
-                    it.filtering -> it.copy(filtering = false, filter = Filter())
-                    else -> it.copy(opened = null)
-                }
-            }
+            LibraryAction.Back -> mutableState.update { it.back() ?: it }
         }
     }
 
