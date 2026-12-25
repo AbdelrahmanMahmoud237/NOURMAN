@@ -62,8 +62,7 @@ internal class UnsavedLyrics(private val file: File) {
             val json = JSONObject().put("song", editor.songId).put("timing", editor.timing).put("byWord", editor.byWord)
                 .put("original", lines(editor.original.lines)).put("lines", lines(editor.draft.lines)).put("line", editor.draft.line).put("word", editor.draft.word)
             val new = File(file.path + ".new")
-            new.writeText(json.toString())
-            if (!new.renameTo(file)) new.delete()
+            try { new.writeText(json.toString()); new.renameTo(file) } finally { new.delete() }
         } catch (e: IOException) {
             Log.w("nourman", "Cannot keep unsaved lyrics: ${e.message}")
         }

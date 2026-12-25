@@ -266,9 +266,9 @@ private fun UndoBar(connection: PlayerConnection) {
 
 /** Tells what happened and goes away by itself. A new [event] starts the time again. */
 @Composable
-internal fun NoticeBar(text: String, event: Any, onGone: () -> Unit, action: String? = null, onAction: () -> Unit = {}) {
+internal fun NoticeBar(text: String, event: Any, onGone: () -> Unit, action: String? = null, stays: Boolean = false, onAction: () -> Unit = {}) {
     val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(event) {
+    if (!stays) LaunchedEffect(event) {
         delay(accessibility?.calculateRecommendedTimeoutMillis(8000, containsText = true, containsControls = action != null) ?: 8000)
         onGone()
     }

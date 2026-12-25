@@ -115,8 +115,11 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
                 if (list) " " + pluralStringResource(R.plurals.import_missing, made.missing.size, made.missing.size) else ""
         } ?: stringResource(R.string.playlist_unreadable)
     }
-    NoticeBar(text, notice, { send(LibraryAction.ForgetNotice) }, if (undo) stringResource(R.string.undo) else if (list) stringResource(R.string.show) else null) {
-        send(if (undo) LibraryAction.UndoRemove else LibraryAction.Show(Panel.MISSING))
+    // Whoever lost playlists must get to know it, also when they look at the phone later.
+    val lost = notice == ListNotice.StartedOver
+    val action = if (undo) R.string.undo else if (list) R.string.show else if (lost) R.string.close else null
+    NoticeBar(text, notice, { send(LibraryAction.ForgetNotice) }, action?.let { stringResource(it) }, stays = lost) {
+        send(if (undo) LibraryAction.UndoRemove else if (lost) LibraryAction.ForgetNotice else LibraryAction.Show(Panel.MISSING))
     }
 }
 

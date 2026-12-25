@@ -13,6 +13,8 @@ import java.io.IOException
  */
 internal class Damage(context: Context) {
     private val database = context.getDatabasePath("library.db")
+    /** The saved queue. Its numbers would belong to other songs in a new library. */
+    private val queue = listOf("queue", "queue.place").map { File(context.noBackupFilesDir, it) }
     private val mark = File(context.noBackupFilesDir, "library.damaged")
 
     fun note(e: Throwable) {
@@ -27,6 +29,7 @@ internal class Damage(context: Context) {
         // Kept, because somebody may be able to save playlists from it.
         database.renameTo(File(database.path + ".damaged"))
         for (end in listOf("-wal", "-shm", ".lck")) File(database.path + end).delete()
+        queue.forEach(File::delete)
         mark.delete()
         return true
     }

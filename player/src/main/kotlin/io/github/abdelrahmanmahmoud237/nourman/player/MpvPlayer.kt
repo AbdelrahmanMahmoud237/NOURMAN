@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -26,6 +27,7 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
 
 /**
  * Presents [PlaybackEngine] as a Media3 player. Main thread only.
@@ -35,8 +37,10 @@ import kotlin.math.roundToInt
  * is then without a gap as usual.
  */
 @OptIn(UnstableApi::class)
-class MpvPlayer internal constructor(private val context: Context, private val engineOptions: Map<String, String>) :
-    SimpleBasePlayer(Looper.getMainLooper()) {
+class MpvPlayer internal constructor(
+    private val context: Context, private val engineOptions: Map<String, String>,
+    private val host: PlaybackHost? = context.applicationContext as? PlaybackHost,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     constructor(context: Context) : this(context, emptyMap())
 
@@ -110,7 +114,7 @@ class MpvPlayer internal constructor(private val context: Context, private val e
 
     /** An engine and what it plays. */
     private inner class Deck : PlaybackEngine.Listener {
-        val engine = PlaybackEngine(context, this, engineOptions)
+        val engine = PlaybackEngine(context, this, engineOptions, ::relocate)
         /** False until the engine started what it was told to load. */
         var loaded = false
         var entry = 0L
@@ -221,10 +225,14 @@ class MpvPlayer internal constructor(private val context: Context, private val e
     /** Asks mpv for the exact position again. */
     internal fun resync() = active.engine.requestAnchor()
 
+    /** On the control thread of an engine. */
+    private fun relocate(mediaId: String): Uri? = runBlocking { host?.findItems(listOf(mediaId))?.firstOrNull() }
+        ?.let { it.requestMetadata.mediaUri ?: it.localConfiguration?.uri }
+
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
     private fun Item.source() = PlaybackEngine.Source(
         id, requireNotNull(media.localConfiguration).uri, media.clippingConfiguration.startPositionMs,
-        media.clippingConfiguration.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE }, beginMs(),
+        media.clippingConfiguration.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE }, beginMs(), media.mediaId,
     )
 
     // Where long recordings were left.

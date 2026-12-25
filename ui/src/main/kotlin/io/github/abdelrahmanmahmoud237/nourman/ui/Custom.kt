@@ -23,6 +23,9 @@ private val ForCover = listOf(
     GestureAction.FAVORITE, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
 )
 
+/** When the app does without grain, fog, pictures behind the lists, and movement. [AUTO] follows the battery saver of the phone. */
+enum class LowPower { AUTO, ON, OFF }
+
 /** Movements the user can give another meaning. The first of [choices] is always to do nothing. Rows move towards the end of the line or its start. */
 enum class Gesture(val choices: List<GestureAction>, val default: GestureAction) {
     ROW_TO_END(ForRows, GestureAction.PLAY_NEXT), ROW_TO_START(ForRows, GestureAction.ADD_TO_QUEUE),
@@ -69,6 +72,7 @@ data class Custom(
     val controls: Ordered<Control> = Ordered(Control.entries, setOf(Control.SEEK_BACK, Control.SEEK_FORWARD, Control.FAVORITE)),
     val tools: Ordered<Tool> = Ordered(Tool.entries),
     val gestures: Map<Gesture, GestureAction> = emptyMap(),
+    val lowPower: LowPower = LowPower.AUTO,
 ) {
     val general: Look get() = Look().with(look)
     val bar: List<Tab> get() = tabs.shown.take(BAR)
@@ -79,7 +83,7 @@ data class Custom(
         "look" to Look.encode(look),
         "presets" to presets.joinToString("\n") { preset -> (listOf(preset.name) + preset.changes.map { "${it.key}=${it.value}" }).joinToString("\t") },
         "tabs" to tabs.encode(), "columns" to columns.encode(), "modules" to modules.encode(), "controls" to controls.encode(), "tools" to tools.encode(),
-        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" },
+        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" }, "power" to lowPower.name,
     )
 
     companion object {
@@ -111,6 +115,7 @@ data class Custom(
                     val gesture = Gesture.entries.find { it.name == text.substringBefore('=') } ?: return@mapNotNull null
                     gesture.choices.find { it.name == text.substringAfter('=') }?.let { gesture to it }
                 }.toMap(),
+                LowPower.entries.find { it.name == saved["power"] } ?: d.lowPower,
             )
         }
 

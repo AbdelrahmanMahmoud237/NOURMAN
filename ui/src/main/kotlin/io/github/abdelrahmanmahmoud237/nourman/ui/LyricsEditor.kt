@@ -150,7 +150,7 @@ private fun Timing(
     LaunchedEffect(draft.line) {
         // Keeps the marked line where the eyes are, with the lines before it in sight.
         val seen = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == draft.line }
-        if (seen == null || seen.offset > list.layoutInfo.viewportSize.height / 2 || seen.offset < 0) list.animateScrollToItem((draft.line - 2).coerceAtLeast(0))
+        if (seen == null || seen.offset > list.layoutInfo.viewportSize.height / 2 || seen.offset < 0) (draft.line - 2).coerceAtLeast(0).let { if (Nour.calm) list.scrollToItem(it) else list.animateScrollToItem(it) }
     }
     fun playFrom(ms: Long) = connection.send(PlayerAction.SeekTo((ms + delayMs).coerceAtLeast(0)))
     Column(modifier) {

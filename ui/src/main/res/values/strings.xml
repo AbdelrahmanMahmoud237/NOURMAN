@@ -470,6 +470,9 @@
     <string name="add_color">Add a color</string>
     <string name="remove_color">Remove this color</string>
     <string name="picture_dim">Cover with the surface color</string>
+    <string name="low_power">Low-power mode</string>
+    <string name="low_power_auto">With battery saver</string>
+    <string name="low_power_help">Leaves out grain, fog, background pictures and movement, so that the phone has less to do. Automatically on while the battery saver of your phone is on, unless you choose otherwise.</string>
     <string name="noise">Film grain</string>
     <string name="fog">Fog</string>
     <string name="density">Rows</string>

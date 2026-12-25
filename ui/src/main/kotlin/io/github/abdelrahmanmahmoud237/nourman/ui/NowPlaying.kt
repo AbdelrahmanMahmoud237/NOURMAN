@@ -116,7 +116,7 @@ fun rememberProgress(connection: PlayerConnection, state: PlayerState): Progress
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 position.longValue = connection.positionMs()
-                if (state.isPlaying) delay(250) else awaitCancellation()
+                if (state.isPlaying) delay(if (Nour.calm) 1000 else 250) else awaitCancellation()
             }
         }
     }
@@ -255,7 +255,7 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
     fun jump(ahead: Boolean) {
         forward = ahead
         connection.send(PlayerAction.SeekBy(if (ahead) 10_000 else -10_000))
-        scope.launch { flash.snapTo(1f); flash.animateTo(0f, tween(700)) }
+        scope.launch { flash.snapTo(1f); if (Nour.calm) { delay(500); flash.snapTo(0f) } else flash.animateTo(0f, tween(700)) }
     }
     fun run(action: GestureAction) = when (action) {
         GestureAction.SEEK_BACK -> jump(false)

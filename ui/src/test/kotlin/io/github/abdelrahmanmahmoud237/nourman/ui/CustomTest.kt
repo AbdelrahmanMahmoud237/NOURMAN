@@ -14,7 +14,7 @@ class CustomTest {
             mapOf("accent" to "00FF00", "font" to "file:a b.ttf"), listOf(LookPreset("own:My look", "My look", mapOf("fog" to "0", "gradient" to "10 0:000000 100:FFFFFF"))),
             tabs = Custom().tabs.move(Tab.FOLDERS, -9).toggle(Tab.SONGS), columns = Custom().columns.toggle(Column.COVER).move(Column.ALBUM, -1),
             modules = Custom().modules.move(Module.CONTROLS, -2), controls = Custom().controls.toggle(Control.FAVORITE), tools = Custom().tools.toggle(Tool.SOUND),
-            gestures = mapOf(Gesture.COVER_HOLD to GestureAction.PLAY_PAUSE, Gesture.ROW_TO_END to GestureAction.NONE),
+            gestures = mapOf(Gesture.COVER_HOLD to GestureAction.PLAY_PAUSE, Gesture.ROW_TO_END to GestureAction.NONE), lowPower = LowPower.OFF,
         )
         assertEquals(custom, Custom.decode(custom.encode()))
         assertEquals(Custom(), Custom.decode(Custom().encode()))

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -96,7 +97,7 @@ private fun tiles(image: ImageBitmap) = ShaderBrush(ImageShader(image, TileMode.
 /** Everything a background is made of, ready to be drawn. */
 private class Sky(val look: Look, val picture: ImageBitmap?, val fogTop: Dp, val fog: Float) {
     private val picked = look.backdrop.takeUnless { it == Backdrop.IMAGE && picture == null } ?: Backdrop.PLAIN
-    private val base = if (picked == Backdrop.PLAIN) tiles(Texture.surface(look.surface, look.noise)) else null
+    private val base = if (picked == Backdrop.PLAIN && look.noise == 0) SolidColor(Color(look.surface)) else if (picked == Backdrop.PLAIN) tiles(Texture.surface(look.surface, look.noise)) else null
     private val grain = if (picked != Backdrop.PLAIN && look.noise > 0) tiles(Texture.grain(look.noise)) else null
     private val light = ColorFilter.tint(Color(look.fogColor))
     // Mixes the surface color in while the picture is copied, instead of laying a second layer over it.
@@ -131,6 +132,15 @@ private class Sky(val look: Look, val picture: ImageBitmap?, val fogTop: Dp, val
     }
 
     private fun DrawScope.whole() = IntSize(size.width.roundToInt(), size.height.roundToInt())
+}
+
+/**
+ * This look without what is only there for its beauty: grain, fog and pictures. A gradient stays, because it costs no more than
+ * a plain color. So does a picture if the text could not be read on the surface color below it.
+ */
+fun Look.calm(): Look {
+    val still = copy(noise = 0, fog = 0)
+    return if (backdrop != Backdrop.IMAGE) still else still.copy(backdrop = Backdrop.PLAIN).takeIf { Contrast.check(it).isEmpty() } ?: still
 }
 
 /**

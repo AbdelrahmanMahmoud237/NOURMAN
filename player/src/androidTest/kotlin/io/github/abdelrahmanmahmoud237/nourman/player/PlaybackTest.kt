@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.player
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.system.Os
 import androidx.media3.common.MediaItem
@@ -185,6 +186,26 @@ class PlaybackTest {
         waitFor("plays again") { player.isPlaying && player.playerError == null }
     }
 
+    /** A card that was put back gives its files new addresses, but the queue still has the old ones. */
+    @Test fun findsSongsThatMoved() {
+        val context = instrumentation.targetContext
+        val host = object : PlaybackHost {
+            override fun onPlayed(mediaId: String) = Unit
+            override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) = done(null)
+            override val playerSettings get() = error("not used")
+            override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
+            override suspend fun findItems(mediaIds: List<String>) = mediaIds.map { if (it == "7") MediaItem.fromUri(Uri.fromFile(Fixtures.file("flac.flac"))) else null }
+        }
+        fun gone(id: String) = MediaItem.Builder().setMediaId(id).setUri("content://media/external/audio/media/99999$id").build()
+        main {
+            player.release()
+            player = MpvPlayer(context, mapOf("ao" to "null"), host)
+            player.setMediaItems(listOf(gone("7"), gone("8"))); player.prepare(); player.play()
+        }
+        waitFor("the song plays from its new place") { player.isPlaying && player.currentMediaItemIndex == 0 }
+        waitFor("a song that is nowhere is an error") { player.playerError != null }
+    }
+
     /** Android ends apps that keep files on a card open while it is taken out. */
     @Test fun letsGoOfACardBeforeItIsGone() {
         val folder = Fixtures.file("flac.flac").parentFile!!
@@ -199,7 +220,8 @@ class PlaybackTest {
         val at = main { player.currentPosition }
         main { assertEquals(false, player.playWhenReady); assertTrue("$at", at > 300); assertEquals(0, player.currentMediaItemIndex) }
         main { player.prepare(); player.play() }
-        waitFor("goes on from there") { player.isPlaying && player.currentPosition >= at }
+        waitFor("goes on") { player.isPlaying }
+        main { assertTrue("from there: ${player.currentPosition}", player.currentPosition >= at) }
     }
 
     @Test fun removingTheCurrentItemPlaysTheNext() {

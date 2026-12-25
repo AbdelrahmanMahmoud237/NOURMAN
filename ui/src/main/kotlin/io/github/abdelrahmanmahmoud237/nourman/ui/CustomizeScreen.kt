@@ -86,6 +86,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import io.github.abdelrahmanmahmoud237.nourman.theme.Stop
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
 import java.util.Locale
@@ -116,7 +117,7 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
     val pages = remember(target, level) { target.pages.take(level + 1) }
     val page = pages.lastOrNull()
     val custom = LocalCustom.current
-    val theme by rememberTheme(appearance, pages)
+    val theme by rememberTheme(appearance, pages, designing = true)
     val basis by remember(pages) { appearance.look(pages.dropLast(1)) }.collectAsState(null)
     val styles by remember { appearance.pages }.collectAsState(emptyMap())
     val shown = theme ?: return
@@ -148,7 +149,8 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
     }
     val problems = remember(look, behind) { Contrast.check(look, behind) }
     // The controls themselves must stay readable whatever the colors are, and lie on a calm background.
-    val safe = remember(look) { Contrast.fix(look.copy(backdrop = Backdrop.PLAIN)) }
+    val calm by appearance.isCalm.collectAsStateWithLifecycle()
+    val safe = remember(look, calm) { Contrast.fix(look.copy(backdrop = Backdrop.PLAIN)).let { if (calm) it.calm() else it } }
 
     NourTheme(safe, shown.type) {
         Box(Modifier.fillMaxSize()) {
@@ -275,6 +277,12 @@ private fun LazyListScope.look(
     onRemoveCover: () -> Unit, onPreset: (Map<String, String>) -> Unit, onReset: () -> Unit,
 ) {
     if (unreadable) item { Text(stringResource(R.string.picture_unreadable), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Nour.colors.accent, lines = 2) }
+    if (page == null) item {
+        Choices(R.string.low_power) {
+            for (each in LowPower.entries) Choice(stringResource(each.label), custom.lowPower == each) { appearance.update { it.copy(lowPower = each) } }
+        }
+        Help(stringResource(R.string.low_power_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
+    }
     if (page == null) item { Presets(appearance, custom, onPreset) }
     else {
         item { Help(stringResource(R.string.look_of_page_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) }

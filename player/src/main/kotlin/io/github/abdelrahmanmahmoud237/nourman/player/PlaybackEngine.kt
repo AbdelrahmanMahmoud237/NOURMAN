@@ -28,12 +28,14 @@ internal class PlaybackEngine(
     private val context: Context,
     private val listener: Listener,
     private val extraOptions: Map<String, String> = emptyMap(),
+    /** Looks up where a song lies now. A memory card that was put back gives its files new addresses. */
+    private val relocate: (mediaId: String) -> Uri? = { null },
 ) {
     /**
      * [startMs] and [endMs] pick one song out of a longer file. All other positions here count from [startMs].
      * [beginMs] is where to begin when this source follows another one.
      */
-    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null, val beginMs: Long = 0)
+    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null, val beginMs: Long = 0, val mediaId: String = "")
 
     /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
@@ -232,8 +234,10 @@ internal class PlaybackEngine(
     }
 
     private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
-        sources[source.id] = source.uri
-        val url = "nourman://${source.id}/${Uri.encode(displayName(source.uri))}"
+        var uri = source.uri
+        val name = displayName(uri) ?: relocate(source.mediaId)?.let { uri = it; displayName(it) }
+        sources[source.id] = uri
+        val url = "nourman://${source.id}/${Uri.encode(name ?: uri.lastPathSegment ?: "audio")}"
         val start = "start=${(source.startMs + startMs) / 1000.0}" + source.endMs?.let { ",end=${it / 1000.0}" }.orEmpty()
         val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
         if (id > 0) entries[id] = Entry(source, gen)
@@ -323,16 +327,17 @@ internal class PlaybackEngine(
         -1
     }
 
-    /** Some formats are recognized by extension, which content URIs do not carry. */
-    private fun displayName(uri: Uri): String {
-        if (uri.scheme == "content") try {
+    /** Some formats are recognized by extension, which content URIs do not carry. Null if there is nothing at this address. */
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme != "content") return uri.lastPathSegment
+        try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0)?.let { name -> return name }
             }
         } catch (e: Exception) {
             Log.w(TAG, "No display name: ${e.javaClass.simpleName}")
         }
-        return uri.lastPathSegment ?: "audio"
+        return null
     }
 
     private fun property(name: String, value: String) = onControl { Mpv.setProperty(handle, name, value) }
