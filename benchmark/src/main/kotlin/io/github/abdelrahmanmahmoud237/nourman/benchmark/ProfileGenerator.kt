@@ -18,16 +18,22 @@ class ProfileGenerator {
 
     @Before fun songs() = prepare()
 
-    @Test fun start() = rule.collect(APP, includeInStartupProfile = true) {
+    @Test fun start() = rule.collect(APP, ROUNDS, STABLE, includeInStartupProfile = true) {
         pressHome()
         startActivityAndWait()
         waitForSongs()
     }
 
-    @Test fun use() = rule.collect(APP) {
+    @Test fun use() = rule.collect(APP, ROUNDS, STABLE) {
         pressHome()
         startActivityAndWait()
         waitForSongs()
         lookAround()
+    }
+
+    private companion object {
+        // Later rounds find almost nothing new, and each one takes most of a minute on an emulator.
+        const val ROUNDS = 5
+        const val STABLE = 2
     }
 }
