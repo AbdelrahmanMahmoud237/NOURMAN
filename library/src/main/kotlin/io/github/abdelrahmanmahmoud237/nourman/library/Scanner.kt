@@ -64,7 +64,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         val gone = known.values.filter { !it.missing && it.location !in present }.map { it.copy(missing = true) }
         // Before reading new files, so that a moved file finds the row it left behind.
         setFiles(gone + back)
-        reworded.forEach { (row, file) -> changeLyrics(row, file) }
+        changeLyrics(reworded)
 
         val writer = Writer(firstScan)
         progress(0, jobs.size)
@@ -105,17 +105,28 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
     private fun readLyrics(file: FoundFile): String? =
         attempt(file) { FileInputStream(it.fileDescriptor).readBytes() }?.let { if (it.isBinary()) "" else TextFile.decode(it) }
 
-    /** A lyrics file came, changed or went, while the music stayed the same. */
-    private suspend fun changeLyrics(row: FileRow, file: FoundFile?) {
-        val text = file?.let { readLyrics(it) ?: return }
-        dao.batch {
-            dao.update(row.copy(lyrics = file?.stamp()))
-            dao.tracks(row.id).singleOrNull()?.let { setLyrics(it.id, LyricsSource.FILE to text) }
+    /** Lyrics files came, changed or went, while the music stayed the same. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun changeLyrics(changes: List<Pair<FileRow, FoundFile?>>) = changes.asFlow()
+        .flatMapMerge(READERS) { (row, file) -> flow { emit(Triple(row, file, file?.let(::readLyrics))) } }
+        .chunked(BATCH)
+        .flowOn(Dispatchers.IO)
+        .collect { batch ->
+            // Every transaction makes the lists on screen look again, so there must be few.
+            dao.batch {
+                for ((row, file, text) in batch) {
+                    if (file != null && text == null) continue // the next scan tries again
+                    dao.update(row.copy(lyrics = file?.stamp()))
+                    dao.tracks(row.id).singleOrNull()?.let { setLyrics(it.id, LyricsSource.FILE to text) }
+                }
+            }
         }
-    }
 
     private suspend fun setLyrics(song: Long, vararg texts: Pair<LyricsSource, String?>) {
-        for ((source, text) in texts) lyrics.put(song, source, text?.takeUnless { Lrc.parse(it).isEmpty })
+        for ((source, text) in texts) {
+            val parsed = text?.let(Lrc::parse)?.takeUnless { it.isEmpty }
+            if (parsed == null) lyrics.delete(song, source.ordinal) else lyrics.insert(LyricsRow(song, source.ordinal, text, parsed.sync.ordinal))
+        }
         lyrics.index(song)
     }
 

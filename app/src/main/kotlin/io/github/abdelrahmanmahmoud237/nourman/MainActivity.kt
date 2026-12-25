@@ -18,12 +18,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
 import io.github.abdelrahmanmahmoud237.nourman.ui.LibraryAction
 import io.github.abdelrahmanmahmoud237.nourman.ui.LibraryViewModel
+import io.github.abdelrahmanmahmoud237.nourman.ui.LyricsViewModel
 import io.github.abdelrahmanmahmoud237.nourman.ui.NourmanUi
 import io.github.abdelrahmanmahmoud237.nourman.ui.PlayerConnection
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val library by viewModels<LibraryViewModel>()
+    private val lyrics by viewModels<LyricsViewModel>()
     private lateinit var connection: PlayerConnection
     private var openPlayer by mutableIntStateOf(0)
 
@@ -34,7 +36,7 @@ class MainActivity : ComponentActivity() {
         val app = application as NourmanApp
         connection = PlayerConnection(this, lifecycleScope)
         if (savedInstanceState == null) showPlayer(intent)
-        setContent { NourmanUi(library, connection, app.covers, openPlayer) }
+        setContent { NourmanUi(library, lyrics, connection, app.covers, openPlayer) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Permissions can change in the system settings while the app is in the background.

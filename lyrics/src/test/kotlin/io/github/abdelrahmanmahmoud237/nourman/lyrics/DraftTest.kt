@@ -77,4 +77,13 @@ class DraftTest {
         assertEquals(LyricsStyle(size = 72), LyricsStyle().with(mapOf("size" to "999", "weight" to "x", "align" to "?", "font" to "../x", "none" to "1")))
         assertEquals(emptyMap<String, String>(), LyricsStyle.decode(null))
     }
+
+    @Test fun newLinesAreTheNextToGetATime() {
+        val new = Draft.of(Lyrics(emptyList())).withText("One\nTwo")
+        assertEquals(0, new.line)
+        val done = new.stampLine(1000).stampLine(2000)
+        assertEquals(2, done.line)
+        assertEquals(2, done.withText("One\nTwo\nThree").line)
+        assertEquals("nothing is left to do", 2, done.withText("One\nTwo!").line)
+    }
 }

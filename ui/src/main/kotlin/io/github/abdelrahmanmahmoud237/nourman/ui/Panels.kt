@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,8 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
     val groupOrders by model.groupOrders.collectAsStateWithLifecycle()
     val columns by model.columns.collectAsStateWithLifecycle()
     val broken by model.broken.collectAsState(emptyList())
+    val waiting by model.imports.collectAsState(emptyList())
+    val open by model.importCount.collectAsState(0)
     LazyColumn(modifier.fillMaxWidth()) {
         when (ui.panel) {
             Panel.SORT -> {
@@ -89,8 +92,22 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
                         Icon(Icons.Forward, Nour.colors.muted)
                     }
                 }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { model.send(LibraryAction.Show(Panel.LYRICS)) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.import_lyrics), Modifier.weight(1f))
+                        if (open > 0) Text(pluralStringResource(R.plurals.import_open, open, open), style = Nour.type.small, color = Nour.colors.muted)
+                        Icon(Icons.Forward, Nour.colors.muted)
+                    }
+                }
             }
-            null -> Unit
+            Panel.LYRICS -> {
+                heading(model, R.string.import_lyrics, R.string.import_lyrics_help)
+                lyricsImport(model, waiting)
+            }
+            Panel.SEARCH, null -> Unit
         }
     }
 }

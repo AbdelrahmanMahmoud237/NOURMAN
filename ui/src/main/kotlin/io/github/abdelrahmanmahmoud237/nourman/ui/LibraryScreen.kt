@@ -82,7 +82,7 @@ private val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.FOLDERS)
 
 /** The library. Leaves room at the bottom for the closed player. */
 @Composable
-fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState) {
+fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenLyrics: () -> Unit) {
     val ui by model.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     fun withSongs(selectedOnly: Boolean, action: (List<Song>) -> PlayerAction) {
@@ -94,7 +94,19 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
     }
     BackHandler(ui.back() != null) { model.send(LibraryAction.Back) }
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().sidesPadding()) {
-        if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f))
+        if (ui.panel == Panel.SEARCH) SearchScreen(
+            model, ui, player, Modifier.weight(1f).fillMaxWidth(),
+            onPlay = { songs, index -> connection.send(PlayerAction.PlaySongs(songs, index)) },
+            onQueue = { song, next -> connection.send(PlayerAction.QueueSongs(listOf(song), next)) },
+            onLine = { lines, index ->
+                val line = lines[index]
+                // The song that plays already only jumps, and its queue stays.
+                if (line.song.id == player.current?.songId && line.startMs != null) { connection.send(PlayerAction.SeekTo(line.startMs!!)); connection.play() }
+                else connection.send(PlayerAction.PlaySongs(lines.map { it.song }, index, line.startMs ?: 0))
+                onOpenLyrics()
+            },
+        )
+        else if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f))
         else {
             if (ui.selected.isNotEmpty()) SelectionBar(ui, model::send) { next ->
                 withSongs(true) { if (next == null) PlayerAction.PlaySongs(it) else PlayerAction.QueueSongs(it, next) }
@@ -126,10 +138,7 @@ private fun TopBar(ui: LibraryUi, send: (LibraryAction) -> Unit) {
             IconButton(Icons.Back, stringResource(R.string.back)) { send(LibraryAction.Back) }
             Text(stringResource(ui.tab.label), Modifier.weight(1f), Nour.type.small, Nour.colors.muted)
         } else Wordmark(stringResource(R.string.brand_gray), stringResource(R.string.brand_white), Modifier.weight(1f).padding(start = 16.dp))
-        IconButton(
-            Icons.Search, stringResource(R.string.filter), tint = if (ui.filtering) Nour.colors.accent else Nour.colors.text,
-            state = stringResource(if (ui.filtering) R.string.on else R.string.off),
-        ) { send(LibraryAction.ToggleFilter) }
+        IconButton(Icons.Search, stringResource(R.string.search)) { send(LibraryAction.Show(Panel.SEARCH)) }
         IconButton(Icons.More, stringResource(R.string.sources)) { send(LibraryAction.Show(Panel.SOURCES)) }
     }
 }
@@ -178,6 +187,10 @@ private fun Title(model: LibraryViewModel, ui: LibraryUi, count: Int, onPlayAll:
                     Text(group.detail ?: stringResource(R.string.various_artists), Modifier.padding(top = 4.dp), color = Nour.colors.muted)
             }
             Text("$count", Modifier.padding(start = 12.dp), Nour.type.mono, Nour.colors.muted)
+            IconButton(
+                Icons.Filter, stringResource(R.string.filter), tint = if (ui.filtering) Nour.colors.accent else Nour.colors.text,
+                state = stringResource(if (ui.filtering) R.string.on else R.string.off),
+            ) { model.send(LibraryAction.ToggleFilter) }
             IconButton(Icons.Sort, stringResource(R.string.sort)) { model.send(LibraryAction.Show(Panel.SORT)) }
         }
         if (group != null && onPlayAll != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,9 +364,9 @@ private fun SelectionBar(ui: LibraryUi, send: (LibraryAction) -> Unit, queue: (n
 private fun Navigation(ui: LibraryUi, send: (LibraryAction) -> Unit) {
     Row(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().navigationBarsPadding().height(NavHeight)) {
         MainTabs.forEach { tab ->
-            NavTab(stringResource(tab.label), ui.tab == tab && ui.panel != Panel.MORE, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
+            NavTab(stringResource(tab.label), ui.tab == tab && ui.panel != Panel.MORE && ui.panel != Panel.LYRICS, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
         }
-        NavTab(stringResource(R.string.more), ui.panel == Panel.MORE || ui.tab !in MainTabs, Modifier.weight(1f)) {
+        NavTab(stringResource(R.string.more), ui.panel == Panel.MORE || ui.panel == Panel.LYRICS || ui.tab !in MainTabs, Modifier.weight(1f)) {
             send(LibraryAction.Show(if (ui.panel == Panel.MORE) null else Panel.MORE))
         }
     }

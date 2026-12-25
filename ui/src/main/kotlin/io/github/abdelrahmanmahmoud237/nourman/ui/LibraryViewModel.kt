@@ -12,15 +12,19 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Filter
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupSort
+import io.github.abdelrahmanmahmoud237.nourman.library.ImportState
+import io.github.abdelrahmanmahmoud237.nourman.library.ImportedLyrics
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
+import io.github.abdelrahmanmahmoud237.nourman.library.SearchResults
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,26 +59,39 @@ data class LibraryUi(
     val panel: Panel? = null,
     val folders: List<Uri> = emptyList(),
     val hasPermission: Boolean = false,
+    /** What is typed into the search over everything. */
+    val search: String = "",
 ) {
     val songs: Scope? get() = opened?.let { Scope.In(tab.kind!!, it.key) } ?: tab.scope
 
     /** One step back, or null where only leaving the app is left. */
     fun back(): LibraryUi? = when {
+        panel == Panel.LYRICS -> copy(panel = Panel.MORE)
+        panel == Panel.SEARCH -> copy(panel = null, search = "")
         panel != null -> copy(panel = null)
         selected.isNotEmpty() -> copy(selected = emptySet())
         filtering -> copy(filtering = false, filter = Filter())
-        opened != null -> copy(opened = null)
+        opened != null -> copy(opened = null, panel = if (search.isNotEmpty()) Panel.SEARCH else null)
         // These lists are opened from the More panel.
         tab in OtherTabs -> LibraryUi(panel = Panel.MORE, folders = folders, hasPermission = hasPermission)
         else -> null
     }
 }
 
-enum class Panel { SORT, SOURCES, MORE }
+enum class Panel { SORT, SOURCES, MORE, SEARCH, LYRICS }
 
 sealed interface LibraryAction {
     data class OpenTab(val tab: Tab) : LibraryAction
     data class OpenGroup(val group: Group) : LibraryAction
+    data class Search(val text: String) : LibraryAction
+    /** Opens an artist or album from the search. Going back leads to the search again. */
+    data class OpenFound(val tab: Tab, val group: Group) : LibraryAction
+    data class ImportLyrics(val files: List<Uri>) : LibraryAction
+    data class ImportLyricsFolder(val tree: Uri) : LibraryAction
+    data object CancelImport : LibraryAction
+    /** Says which song an imported file belongs to. Null throws the file away. */
+    data class DecideImport(val import: Long, val song: Long?) : LibraryAction
+    data object DiscardImports : LibraryAction
     data class SetFilter(val filter: Filter) : LibraryAction
     data object ToggleFilter : LibraryAction
     data class SetFavorite(val songs: Set<Long>, val favorite: Boolean) : LibraryAction
@@ -124,13 +142,34 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     val columns: StateFlow<Int> = library.gridColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 3)
 
+    /** Null while nothing is typed. The last results stay until the next ones are there. */
+    val results: StateFlow<SearchResults?> = state.map { it.search.trim() }.distinctUntilChanged().mapLatest { text ->
+        if (text.isEmpty()) return@mapLatest null
+        delay(TYPING_MS)
+        library.search(text)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    suspend fun findSongs(text: String): List<Song> = if (text.isBlank()) emptyList() else library.search(text).songs.take(6)
+
+    val importState: StateFlow<ImportState> = library.importState
+    val imports: Flow<List<ImportedLyrics>> by lazy { library.lyricsImports() }
+    val importCount: Flow<Int> by lazy { library.lyricsImportCount() }
+
     fun details(song: Long): Flow<SongDetails?> = library.details(song)
 
     fun send(action: LibraryAction) {
         when (action) {
-            is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, selected = emptySet(), panel = null) }
+            is LibraryAction.OpenTab -> mutableState.update { it.copy(tab = action.tab, opened = null, selected = emptySet(), panel = null, search = "") }
             is LibraryAction.OpenGroup ->
                 mutableState.update { it.copy(opened = action.group, filter = it.filter.copy(text = ""), filtering = it.filter.losslessOnly, selected = emptySet()) }
+            is LibraryAction.Search -> mutableState.update { it.copy(search = action.text) }
+            is LibraryAction.OpenFound ->
+                mutableState.update { it.copy(tab = action.tab, opened = action.group, panel = null, filter = Filter(), filtering = false, selected = emptySet()) }
+            is LibraryAction.ImportLyrics -> library.importLyrics(action.files)
+            is LibraryAction.ImportLyricsFolder -> library.importLyrics(action.tree)
+            LibraryAction.CancelImport -> library.cancelImport()
+            is LibraryAction.DecideImport -> viewModelScope.launch { library.decideImport(action.import, action.song) }
+            LibraryAction.DiscardImports -> viewModelScope.launch { library.discardImports() }
             is LibraryAction.SetFilter -> mutableState.update { it.copy(filter = action.filter, selected = emptySet()) }
             LibraryAction.ToggleFilter -> mutableState.update {
                 it.copy(filtering = !it.filtering, filter = if (it.filtering) Filter() else it.filter, selected = emptySet())
@@ -138,7 +177,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             is LibraryAction.SetFavorite -> viewModelScope.launch { library.setFavorite(action.songs, action.favorite) }
             is LibraryAction.SetColumns -> viewModelScope.launch { library.setGridColumns(action.columns) }
             is LibraryAction.Show -> mutableState.update {
-                it.copy(panel = action.panel, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
+                it.copy(panel = action.panel, search = if (action.panel == Panel.SEARCH && it.opened == null) "" else it.search, folders = if (action.panel == Panel.SOURCES) library.folders() else it.folders)
             }
             is LibraryAction.ToggleSelected -> mutableState.update {
                 it.copy(selected = if (action.song in it.selected) it.selected - action.song else it.selected + action.song)
@@ -180,4 +219,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val first = if (current == orders.firstOrNull()) current.copy(descending = !current.descending) else current
         return (listOf(first) + orders.filter { it.by != by }).take(3)
     }
+
+    /** Short enough to feel immediate, long enough not to search for every letter of a fast typist. */
+    private companion object { const val TYPING_MS = 60L }
 }

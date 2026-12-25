@@ -25,7 +25,9 @@ data class Draft(val lines: List<Line>, val line: Int = 0, val word: Int = 0) {
             }
         }
         val all = lines.subList(0, before) + middle + lines.subList(lines.size - after, lines.size)
-        return copy(lines = all, line = line.coerceIn(0, all.size), word = 0)
+        // When every line had its turn, new lines are next.
+        val next = if (line < lines.size) line.coerceAtMost(all.size) else all.indexOfFirst { it.startMs == null && it.text.isNotBlank() }
+        return copy(lines = all, line = if (next < 0) all.size else next, word = 0)
     }
 
     private fun Line.reworded(now: String) = if (now == text) this else Line(now, startMs)
