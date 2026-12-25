@@ -18,7 +18,12 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import java.io.File
 import java.io.FileNotFoundException
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /** Implemented by the application to learn what was listened to. */
 interface PlaybackHost {
@@ -27,6 +32,14 @@ interface PlaybackHost {
 
     /** Loads the picture behind an artwork address for the notification and lock screen. May answer on any thread. */
     fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit)
+
+    val playerSettings: PlayerSettings
+
+    /** Called on the main thread when a long recording was left at a position, or with 0 when it was heard to the end. */
+    fun onLeftAt(mediaId: String, positionMs: Long)
+
+    /** Looks up the songs of a saved queue, null for those that are gone. */
+    suspend fun findItems(mediaIds: List<String>): List<MediaItem?>
 }
 
 /** Lets the application supply artwork, because only it can read pictures inside music files. */
@@ -46,6 +59,8 @@ private class HostBitmapLoader(private val host: PlaybackHost) : BitmapLoader {
 /** Owns the player and publishes it to the system: notification, lock screen, Bluetooth and headsets. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = MainScope()
+    private var store: QueueStore? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -63,12 +78,25 @@ class PlaybackService : MediaSessionService() {
         (application as? PlaybackHost)?.let {
             player.addListener(PlayCounter(player, it))
             builder.setBitmapLoader(CacheBitmapLoader(HostBitmapLoader(it)))
+            connect(player, it)
         }
         packageManager.getLaunchIntentForPackage(packageName)?.let {
             it.putExtra(EXTRA_OPEN_PLAYER, true)
             builder.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
         session = builder.build()
+    }
+
+    private fun connect(player: MpvPlayer, host: PlaybackHost) {
+        val settings = host.playerSettings
+        player.onRemember = host::onLeftAt
+        player.onSlept = { settings.setSleep(null) }
+        player.onParameters = { speed, pitch ->
+            settings.update { it.copy(speed = speed.coerceIn(Sound.SPEEDS), pitch = pitch.coerceIn(Sound.PITCHES)) }
+        }
+        scope.launch { settings.sound.filterNotNull().collect(player::apply) }
+        scope.launch { settings.sleep.collect { player.sleep = it } }
+        store = QueueStore(File(noBackupFilesDir, "queue"), player, scope, host::findItems)
     }
 
     companion object {
@@ -90,6 +118,8 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        store?.close()
+        scope.cancel()
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()
@@ -101,6 +131,20 @@ class PlaybackService : MediaSessionService() {
             if (!session.isMediaNotificationController(controller)) super.onConnect(session, controller)
             else ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailablePlayerCommands(systemCommands(session.player.mediaItemCount)).build()
+
+        /** A headset button or the system wants to go on with what played last, perhaps days ago. */
+        @OptIn(UnstableApi::class)
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            scope.launch {
+                val saved = store?.saved?.await()
+                if (saved == null) future.setException(FileNotFoundException("Nothing was played"))
+                else future.set(MediaSession.MediaItemsWithStartPosition(saved.items, saved.index, saved.positionMs))
+            }
+            return future
+        }
 
         /** Controllers send only an item's request URI. Other apps may control playback but not open files. */
         override fun onAddMediaItems(

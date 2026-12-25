@@ -44,6 +44,10 @@ internal class Recording(val samples: ShortArray, val error: String?) {
         return best
     }
 
+    /** Loudness of the last [seconds], in dB. */
+    fun level(seconds: Double = 0.5): Double =
+        10 * kotlin.math.log10(samples.takeLast((seconds * 48000).toInt()).sumOf { it.toDouble() * it } / (seconds * 48000))
+
     fun longestSilence(): Int {
         var longest = 0
         var run = 0
@@ -55,7 +59,10 @@ internal class Recording(val samples: ShortArray, val error: String?) {
 }
 
 /** Decodes files through the real bridge into memory, as fast as the CPU allows. */
-internal fun record(vararg files: File): Recording {
+internal fun record(vararg files: File): Recording = record(files.toList())
+
+/** [whilePlaying] runs once, after the first sound was made and before the rest is. */
+internal fun record(files: List<File>, extra: Map<String, String> = emptyMap(), whilePlaying: ((handle: Long) -> Unit)? = null): Recording {
     val output = File.createTempFile("pcm", ".wav", Fixtures.cache)
     val handle = Mpv.create { id ->
         ParcelFileDescriptor.open(files[id.toInt()], ParcelFileDescriptor.MODE_READ_ONLY).detachFd()
@@ -63,7 +70,8 @@ internal fun record(vararg files: File): Recording {
     check(handle != 0L)
     val options = PlaybackEngine.DEFAULT_OPTIONS + mapOf(
         "ao" to "pcm", "ao-pcm-file" to output.path, "audio-format" to "s16", "audio-samplerate" to "48000",
-    )
+        "pause" to if (whilePlaying == null) "no" else "yes",
+    ) + extra
     options.forEach { (name, value) ->
         val result = Mpv.setOption(handle, name, value)
         check(result >= 0) { "$name=$value: ${Mpv.errorString(result)}" }
@@ -73,9 +81,15 @@ internal fun record(vararg files: File): Recording {
         Mpv.command(handle, arrayOf("loadfile", "nourman://$i/${file.name}", if (i == 0) "replace" else "append"))
     }
     var ended = 0
+    var changed = false
     var error: String? = null
     val sink = object : Mpv.Sink {
         override fun onEvent(event: Int, entryId: Long, reason: Int, error: Int) {
+            if (event == Mpv.EVENT_PLAYBACK_RESTART && !changed && whilePlaying != null) {
+                changed = true
+                whilePlaying(handle)
+                Mpv.setProperty(handle, "pause", "no")
+            }
             if (event != Mpv.EVENT_END_FILE) return
             ended++
             if (reason == Mpv.END_ERROR) errorText(Mpv.errorString(error))

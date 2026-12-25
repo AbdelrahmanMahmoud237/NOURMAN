@@ -4,15 +4,19 @@ package io.github.abdelrahmanmahmoud237.nourman
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.media3.common.MediaItem
 import androidx.work.Configuration
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackHost
+import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.ui.Covers
+import io.github.abdelrahmanmahmoud237.nourman.ui.toMediaItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Creates what lives as long as the process. Everything here must be cheap: it runs before the first frame. */
 class NourmanApp : Application(), LibraryHost, PlaybackHost, Configuration.Provider {
@@ -33,6 +37,16 @@ class NourmanApp : Application(), LibraryHost, PlaybackHost, Configuration.Provi
 
     /** Songs from the library have their id as media id. Files opened directly have an address. */
     override fun onPlayed(mediaId: String) { mediaId.toLongOrNull()?.let(library::countPlay) }
+
+    override val playerSettings by lazy { PlayerSettings(this) }
+
+    override fun onLeftAt(mediaId: String, positionMs: Long) { mediaId.toLongOrNull()?.let { library.setLeftAt(it, positionMs) } }
+
+    /** Files that were opened directly cannot be found again: the permission to read them ends with the app. */
+    override suspend fun findItems(mediaIds: List<String>): List<MediaItem?> {
+        val ids = mediaIds.map { it.toLongOrNull() ?: 0 }
+        return withContext(Dispatchers.Default) { library.songsById(ids).map { it?.toMediaItem() } }
+    }
 
     override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) {
         val art = Covers.art(uri) ?: return done(null)

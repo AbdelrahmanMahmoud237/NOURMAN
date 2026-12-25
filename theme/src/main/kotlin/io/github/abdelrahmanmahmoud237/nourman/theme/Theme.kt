@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -57,7 +58,8 @@ data class Typography(
     val large: TextStyle = TextStyle(fontFamily = Grotesk, fontSize = 17.sp, lineHeight = 24.sp),
     val body: TextStyle = TextStyle(fontFamily = Grotesk, fontSize = 16.sp, lineHeight = 22.sp),
     val small: TextStyle = TextStyle(fontFamily = Grotesk, fontSize = 14.sp, lineHeight = 19.sp),
-    val mono: TextStyle = TextStyle(fontFamily = DmMono, fontSize = 14.sp, lineHeight = 19.sp),
+    // Values with units, such as "1 kHz" or "+3", keep their order in right-to-left layouts, unless the unit is written that way.
+    val mono: TextStyle = TextStyle(fontFamily = DmMono, fontSize = 14.sp, lineHeight = 19.sp, textDirection = TextDirection.ContentOrLtr),
 )
 
 private val LocalPalette = staticCompositionLocalOf { Palette() }

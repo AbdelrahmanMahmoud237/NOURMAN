@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -65,7 +66,7 @@ private fun ImportButtons(model: LibraryViewModel, waiting: Int) {
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         when (val now = state) {
             is ImportState.Running -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Text(stringResource(R.string.scanning, now.done, now.total), Modifier.weight(1f), Nour.type.mono, Nour.colors.muted)
+                Box(Modifier.weight(1f)) { Text(stringResource(R.string.scanning, now.done, now.total), style = Nour.type.mono, color = Nour.colors.muted) }
                 TextButton(stringResource(R.string.cancel)) { model.send(LibraryAction.CancelImport) }
             }
             is ImportState.Idle -> {

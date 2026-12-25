@@ -45,7 +45,9 @@ import io.github.abdelrahmanmahmoud237.nourman.library.BrokenFile
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupSort
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
+import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Problem
+import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import io.github.abdelrahmanmahmoud237.nourman.theme.ControlShape
@@ -59,19 +61,20 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 
 /** Sorting, music folders and the other lists. They take the place of the list. */
 @Composable
-internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier) {
+internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier, onOpenSound: () -> Unit) {
     val songOrders by model.songOrders.collectAsStateWithLifecycle()
     val groupOrders by model.groupOrders.collectAsStateWithLifecycle()
     val columns by model.columns.collectAsStateWithLifecycle()
     val broken by model.broken.collectAsState(emptyList())
     val waiting by model.imports.collectAsState(emptyList())
     val open by model.importCount.collectAsState(0)
+    val playlists by model.playlists.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
         when (ui.panel) {
             Panel.SORT -> {
                 heading(model, R.string.sort, R.string.sort_help)
-                if (ui.songs != null) items(SongSort.entries) { by -> SortRow(by.label, songOrders, by) { model.send(LibraryAction.SortSongs(by)) } }
+                if (ui.songs != null) items(if (ui.place != null) SongSort.entries else Rules.SORTS) { by -> SortRow(by.label, songOrders, by) { model.send(LibraryAction.SortSongs(by)) } }
                 else items(GroupSort.entries) { by -> SortRow(by.label, groupOrders, by) { model.send(LibraryAction.SortGroups(by)) } }
                 if (ui.songs == null && ui.tab.kind == GroupKind.ALBUM) item { ColumnChoice(columns) { model.send(LibraryAction.SetColumns(it)) } }
             }
@@ -88,6 +91,15 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
             }
             Panel.MORE -> {
                 heading(model, R.string.more, null)
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onOpenSound).lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                        Arrangement.SpaceBetween, Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.sound_and_sleep))
+                        Icon(Icons.Forward, Nour.colors.muted)
+                    }
+                }
                 items(OtherTabs) { tab ->
                     Row(
                         Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenTab(tab)) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
@@ -112,20 +124,33 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
                 heading(model, R.string.import_lyrics, R.string.import_lyrics_help)
                 lyricsImport(model, waiting, list)
             }
+            Panel.ADD_TO -> { heading(model, R.string.add_to_playlist, null); addTo(model, ui, playlists.orEmpty()) }
+            Panel.NAME -> ui.draft?.let {
+                heading(model, if (it.kind == PlaylistKind.FOLDER) R.string.new_folder else R.string.new_playlist, null)
+                item { DraftName(it, model::send) }
+            }
+            Panel.RULES -> ui.draft?.let { heading(model, R.string.smart_playlist, R.string.smart_help); rules(model, it) }
+            Panel.OPTIONS -> ui.options?.let { heading(model, it.name, null); options(model, it, playlists.orEmpty()) }
+            Panel.MISSING -> {
+                heading(model, R.string.missing_songs, R.string.missing_help)
+                items((ui.notice as? ListNotice.Imported)?.playlist?.missing.orEmpty()) {
+                    Text(it, Modifier.fillMaxWidth().lineBelow().padding(horizontal = 20.dp, vertical = 12.dp), Nour.type.small, lines = 3)
+                }
+            }
             Panel.SEARCH, null -> Unit
         }
     }
 }
 
-private fun LazyListScope.heading(model: LibraryViewModel, title: Int, help: Int?) = item {
+private fun LazyListScope.heading(model: LibraryViewModel, title: Any, help: Int?) = item {
     IconButton(Icons.Back, stringResource(R.string.back), Modifier.padding(4.dp)) { model.send(LibraryAction.Back) }
-    Text(stringResource(title), Modifier.padding(horizontal = 20.dp).semantics { heading() }, Nour.type.display)
+    Text(if (title is Int) stringResource(title) else "$title", Modifier.padding(horizontal = 20.dp).semantics { heading() }, Nour.type.display)
     if (help != null) Help(stringResource(help), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
     Text("", Modifier.padding(bottom = 4.dp), Nour.type.small)
 }
 
 @Composable
-private fun Help(text: String, modifier: Modifier = Modifier) = BasicText(text, modifier, Nour.type.small.copy(color = Nour.colors.muted))
+internal fun Help(text: String, modifier: Modifier = Modifier) = BasicText(text, modifier, Nour.type.small.copy(color = Nour.colors.muted))
 
 @Composable
 private fun <T> SortRow(label: Int, orders: List<Order<T>>, by: T, onClick: () -> Unit) {

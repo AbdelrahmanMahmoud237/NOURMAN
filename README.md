@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 to 4 are built. There is no usable release yet.**
+**Status: in development. Phases 1 to 5 are built. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -19,9 +19,9 @@ A fully offline music player for Android: local files only, no network permissio
 | 2 | Scanner, database, library browsing | Built |
 | 3 | Now Playing, queue, gestures, design system | Built |
 | 4 | Lyrics and search | Built |
-| 5 | Playlists, folders, mixing, EQ | Not started |
+| 5 | Playlists, folders, mixing, EQ | Built, except smart mix |
 | 6 | Customization engine | Not started |
-| 7 | Vibe analysis | Not started |
+| 7 | Vibe analysis, smart mix by tempo and energy | Not started |
 | 8 | Performance, accessibility, edge cases, release build | Not started |
 
 ## Format support
@@ -71,11 +71,32 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Hold a song | Select several | Screen reader action |
 | Drag the handle of a queue entry | Move it | Tap the handle for Up, Down and Remove |
 | Swipe a queue entry | Remove it, with undo | Tap the handle |
+| Drag the handle of a song in a playlist | Move it | Tap the handle for Up, Down and Remove |
+| Hold a playlist or folder | Its options | Open it, then the button beside Shuffle |
+| Drag a band of the equalizer up or down | Change it | Buttons below the graph, screen reader actions |
 | Pinch the album grid | 2 to 5 covers per row | Buttons under Sort |
 
 Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
+After a restart, the queue is there again and waits where it was. Files you opened directly are the exception: Android takes back the permission to read them.
+
 Cars and watches that show the queue get it up to 200 songs. With longer queues they still show the current song and its buttons.
+
+## Playlists
+- Make playlists by hand and drag songs into order. A song can be in a playlist more than once.
+- Folders hold playlists, songs and other folders, as deep as you like. They exist only in the app. Playing a folder plays everything inside of it.
+- Smart playlists find their songs by rules, such as "genre contains jazz" and "not played in the last 30 days". They look at names, year, length, bit rate, plays, dates, favorites, lossless files and lyrics, and can stop after a number of songs.
+- Import and export M3U and M3U8. Songs are found by path, also when the list comes from a computer, then by name and length. The app names every song it did not find.
+- When a file goes missing, its place in the playlist is kept until it comes back.
+
+## Sound
+- Songs follow each other without a gap, or with a crossfade of 1 to 12 seconds. Songs of one album are not mixed unless you want that.
+- Equalizer with ten bands, up to ten free bands (around, below or above any frequency), presets and your own presets. The curve on screen is calculated with the same formulas that change the sound, and tests compare the two.
+- ReplayGain by song or by album, with a gain for files that have no such tag. The app does not measure loudness itself.
+- Speed from 50 to 200 % without changing the pitch, and pitch by half tones without changing the speed.
+- Shuffle can prefer favorites, or songs you have not heard for long. Every song still plays once.
+- Sleep timer by minutes, with a fade at the end, or after the current song.
+- Recordings of 15 minutes or more go on where you left them.
 
 ## Lyrics
 - Shown from inside the song file (ID3, Vorbis comments, MP4, APE tags, with times where the file has them) or from an `.lrc` or `.txt` file of the same name next to it. From Android 13 on, apps only see such files in folders you add yourself.
