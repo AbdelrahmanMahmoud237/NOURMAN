@@ -43,6 +43,8 @@ internal data class PageRow(@PrimaryKey val page: String, val look: String, val 
 private const val WAITING = "waiting/"
 /** Lyrics have a look of their own. In a [PortablePage] it travels with the other values. */
 private const val LYRICS = "lyrics."
+/** So does what the user said about the vibes of a song. */
+private const val VIBE = "vibe."
 
 internal data class SongPlace(val id: Long, val location: String, val segment: Int, val hash: String)
 
@@ -69,7 +71,7 @@ internal interface PageDao {
 }
 
 /** Looks and pictures of single pages. */
-internal class PageStore(db: LibraryDatabase) {
+internal class PageStore(db: LibraryDatabase, private val vibes: VibeStore = VibeStore(db)) {
     private val dao = db.pages()
 
     val all: Flow<Map<Page, PageStyle>> = dao.all().distinctUntilChanged().map { rows ->
@@ -121,6 +123,11 @@ internal class PageStore(db: LibraryDatabase) {
             val old = pages[key] ?: PageStyle()
             pages[key] = old.copy(look = old.look + decode(row.changes).mapKeys { LYRICS + it.key })
         }
+        for ((song, choices) in vibes.exportChoices()) {
+            val key = PageKind.SONG to (songs[song]?.place() ?: continue)
+            val old = pages[key] ?: PageStyle()
+            pages[key] = old.copy(look = old.look + choices.mapKeys { VIBE + it.key })
+        }
         return pages.map { (key, style) -> PortablePage(key.first, key.second, style) }
     }
 
@@ -152,11 +159,14 @@ internal class PageStore(db: LibraryDatabase) {
                     PageKind.FOLDER -> place!!.first().takeIf { dao.songsInFolder(it) > 0 }
                     PageKind.PLAYLIST -> playlists[place]?.toString()
                 } ?: continue
-                val (lyrics, look) = page.style.look.entries.partition { it.key.startsWith(LYRICS) }
+                val (choices, looks) = page.style.look.entries.partition { it.key.startsWith(VIBE) }
+                val (lyrics, look) = looks.partition { it.key.startsWith(LYRICS) }
                 if (look.isNotEmpty() || page.style.image != null)
                     dao.insert(PageRow(Page(page.kind, key).id, encode(look.associate { it.toPair() }), page.style.image))
                 if (lyrics.isNotEmpty() && page.kind == PageKind.SONG)
                     dao.insert(LookRow(key.toLong(), encode(lyrics.associate { it.key.removePrefix(LYRICS) to it.value })))
+                if (choices.isNotEmpty() && page.kind == PageKind.SONG)
+                    vibes.importChoices(key.toLong(), choices.associate { it.key.removePrefix(VIBE) to it.value })
                 dao.delete(row.page)
             }
         }

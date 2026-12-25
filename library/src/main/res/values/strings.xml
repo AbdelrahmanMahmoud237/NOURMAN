@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The vibes everybody begins with. Users can rename them. -->
+    <string-array name="default_vibes">
+        <item>Chill</item>
+        <item>Hype</item>
+        <item>Dark</item>
+        <item>Focus</item>
+        <item>Melancholy</item>
+    </string-array>
+    <string name="listening_channel">Vibe estimates</string>
+    <string name="listening">Estimating vibes</string>
+    <string name="listening_progress">%1$d of %2$d songs</string>
+    <string name="listening_stop">Stop</string>
+</resources>

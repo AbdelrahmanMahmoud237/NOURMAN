@@ -13,6 +13,8 @@ data class Song(
     val favorite: Boolean = false, val plays: Int = 0, val lastPlayed: Long? = null,
     /** Where a long recording was left. */
     val leftAtMs: Long = 0,
+    /** Estimates, or null if the song was not heard yet. A song without a steady beat has no tempo. */
+    val tempo: Int? = null, val energy: Int? = null,
 ) {
     /** Tells rows of one list apart, even when a playlist has the same song twice. */
     val key: Long get() = if (entry != 0L) entry else id
@@ -24,6 +26,8 @@ data class Group(val key: String, val name: String?, val detail: String?, val so
 /** What the player shows about one song beyond its names. */
 data class SongDetails(
     val albumId: Long?, val folder: String, val favorite: Boolean, val codec: String, val lossless: Boolean, val bits: Int, val sampleRate: Int, val bitrate: Int,
+    /** Estimates. All but [tempo] are null together, if the song was not heard yet. */
+    val tempo: Int? = null, val energy: Int? = null, val loudness: Int? = null, val brightness: Int? = null, val dynamics: Int? = null,
 )
 
 data class BrokenFile(val name: String, val folder: String, val problem: Problem)
@@ -41,13 +45,14 @@ sealed interface Scope {
     data class Smart(val id: Long, val rules: Rules) : Scope
 }
 
-enum class GroupKind { ALBUM, ARTIST, ALBUM_ARTIST, GENRE, FOLDER, YEAR }
+enum class GroupKind { ALBUM, ARTIST, ALBUM_ARTIST, GENRE, FOLDER, YEAR, VIBE }
 
 enum class SongSort(internal vararg val sql: String) {
     TITLE("t.titleKey"), ARTIST("t.artistKey"), ALBUM("a.nameKey"), TRACK_NUMBER("IFNULL(t.disc, 1)", "t.track"), YEAR("t.year"),
     /** The order the user gave a playlist. Only there. */
     POSITION("e.position"),
     DURATION("t.durationMs"), FORMAT("t.codec"), FILE_NAME("f.name COLLATE NOCASE"), ADDED("t.added"), PLAYS("t.plays"),
+    TEMPO("y.tempo"), ENERGY("y.energy"),
 }
 
 enum class GroupSort(internal val sql: String) { NAME("nameKey"), SONGS("songs"), DURATION("durationMs"), YEAR("year"), ADDED("added") }
@@ -65,9 +70,9 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         /** The user's picture for the song comes first, then the one for its album. */
         private val ART = "COALESCE(${image("song", "t.id")}, ${image("album", "t.albumId")}, $FILE_ART)"
         private val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art, " +
-            "t.favorite, t.plays, t.lastPlayed, IFNULL((SELECT positionMs FROM left_at WHERE trackId = t.id), 0) AS leftAtMs, "
+            "t.favorite, t.plays, t.lastPlayed, IFNULL((SELECT positionMs FROM left_at WHERE trackId = t.id), 0) AS leftAtMs, y.tempo, y.energy, "
         private const val NO_ENTRY = "0 AS entry"
-        private const val FROM = "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId"
+        private const val FROM = "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId LEFT JOIN analysis y ON y.trackId = t.id"
 
         private fun image(kind: String, key: String) = "(SELECT image FROM pages WHERE page = '$kind:' || $key)"
 
@@ -78,7 +83,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             val key = TextKey.of(text)
             return Query(
                 "SELECT $SONG$NO_ENTRY FROM song_search JOIN tracks t ON t.id = song_search.rowid JOIN files f ON f.id = t.fileId " +
-                    "LEFT JOIN albums a ON a.id = t.albumId WHERE song_search MATCH ? AND t.available " +
+                    "LEFT JOIN albums a ON a.id = t.albumId LEFT JOIN analysis y ON y.trackId = t.id WHERE song_search MATCH ? AND t.available " +
                     "ORDER BY t.titleKey = ? DESC, t.titleKey LIKE ? ESCAPE '\\' DESC, bm25(song_search, 10.0, 4.0, 2.0), t.id LIMIT ?",
                 listOf(search.allWords(), key, escaped(key) + "%", limit.toLong()),
             )
@@ -124,7 +129,42 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             return "t.id IN (SELECT t.id $FROM WHERE t.available AND $all ORDER BY ${order(listOf(rules.sort.sql.toList() to rules.descending), "t.id")} LIMIT $limit)"
         }
 
+        /**
+         * What makes the songs of a vibe those that fit [rules], as far as the user did not decide otherwise. Without rules only the user
+         * decides. With [songs], only these are looked at.
+         */
+        fun sort(vibe: Long, rules: Rules, songs: List<Long>?): List<Query> {
+            val args = mutableListOf<Any>()
+            val fits = if (rules.list.isEmpty()) "0" else matching(rules.copy(limit = null), args)
+            val choice = "(SELECT belongs FROM vibe_choices WHERE vibeId = $vibe AND trackId = t.id)"
+            fun among(column: String) = if (songs == null) "" else " AND $column IN (${songs.joinToString()})"
+            val belonging = "SELECT t.id $FROM WHERE IFNULL($choice, IFNULL($fits, 0))${among("t.id")}"
+            return listOf(
+                Query("DELETE FROM vibe_songs WHERE vibeId = $vibe${among("trackId")} AND trackId NOT IN ($belonging)", args),
+                Query("INSERT OR IGNORE INTO vibe_songs (vibeId, trackId) SELECT $vibe, id FROM ($belonging)", args),
+            )
+        }
+
+        /** All vibes, even if they have no songs, and then the songs without one. */
+        private fun vibes(orders: List<Order<GroupSort>>, filter: Filter): Query {
+            val args = mutableListOf<Any>()
+            val lossless = if (filter.losslessOnly) " AND t.lossless" else ""
+            val columns = "COUNT(t.id) AS songs, IFNULL(SUM(t.durationMs), 0) AS durationMs, NULL AS art"
+            val last = "MAX(t.year) AS year, MAX(t.added) AS added"
+            val pattern = pattern(filter)?.also { args += it }
+            val named = "SELECT CAST(g.id AS TEXT) AS \"key\", g.name AS name, NULL AS detail, $columns, g.nameKey AS nameKey, $last " +
+                "FROM vibes g LEFT JOIN vibe_songs x ON x.vibeId = g.id LEFT JOIN tracks t ON t.id = x.trackId AND t.available$lossless " +
+                (if (pattern == null) "" else "WHERE g.nameKey LIKE ? ESCAPE '\\' ") + "GROUP BY g.id"
+            val others = "SELECT '', NULL, NULL, $columns, NULL, $last FROM tracks t " +
+                "WHERE t.available$lossless AND NOT EXISTS (SELECT 1 FROM vibe_songs x WHERE x.trackId = t.id) HAVING COUNT(*) > 0"
+            return Query(
+                "SELECT * FROM ($named${if (pattern == null) " UNION ALL $others" else ""}) " +
+                    "ORDER BY ${order(orders.map { listOf(it.by.sql) to it.descending }, "nameKey")}", args,
+            )
+        }
+
         fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null): Query {
+            if (kind == GroupKind.VIBE) return vibes(orders, filter)
             val args = mutableListOf<Any>()
             // Songs without the property form one group with an empty key, shown last by name.
             val (id, name, nameKey, join) = when (kind) {
@@ -139,7 +179,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
                     "LEFT JOIN track_genres x ON x.trackId = t.id LEFT JOIN genres g ON g.id = x.genreId",
                 )
                 GroupKind.FOLDER -> listOf("f.folder", "f.folder", "f.folder COLLATE NOCASE", "JOIN files f ON f.id = t.fileId")
-                GroupKind.YEAR -> listOf("t.year", "CAST(t.year AS TEXT)", "t.year", "")
+                GroupKind.YEAR, GroupKind.VIBE -> listOf("t.year", "CAST(t.year AS TEXT)", "t.year", "")
             }
             // Albums show their artist, unless their songs disagree on it.
             val detail = if (kind != GroupKind.ALBUM) "NULL"
@@ -171,6 +211,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
                 GroupKind.FOLDER -> if (none) { args += ""; "f.folder = ?" } else "f.folder = ?"
                 GroupKind.ARTIST -> link("track_artists", "artistId")
                 GroupKind.GENRE -> link("track_genres", "genreId")
+                GroupKind.VIBE -> link("vibe_songs", "vibeId")
             }
         }
 
