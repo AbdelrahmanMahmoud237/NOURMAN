@@ -59,7 +59,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Songs under a title. In the playlists there may be folders and playlists above them, and in a playlist's own order songs can be moved. */
 @Composable
 internal fun Songs(
-    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, onPlay: (Song) -> Unit, onQueue: (Song, next: Boolean) -> Unit,
+    model: LibraryViewModel, ui: LibraryUi, player: PlayerState, onPlay: (Song) -> Unit, onAction: (Song, GestureAction) -> Unit,
     onPlayAll: (shuffle: Boolean) -> Unit,
 ) {
     val songs = model.songs.collectAsLazyPagingItems()
@@ -80,8 +80,7 @@ internal fun Songs(
     val isEmpty = songs.isEmpty() && inside.isEmpty() && (ui.tab != Tab.PLAYLISTS || playlists != null)
     val first = 1 + inside.size + if (isEmpty) 1 else 0
     reorder.rows = first until first + songs.itemCount
-    val nextLabel = stringResource(R.string.play_next)
-    val lastLabel = stringResource(R.string.add_to_queue)
+    val actions = rememberSongActions(onAction)
 
     /** Which song is shown at [position] while one is being dragged. Once the list has the new order itself, it is just that. */
     fun source(position: Int): Int {
@@ -101,9 +100,8 @@ internal fun Songs(
         if (isEmpty) item { Empty(model, ui) }
         items(songs.itemCount, { songs.at(source(it))?.key ?: "none $it" }, { "song" }) { position ->
             val index = source(position)
-            val song = songs[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(60.dp).lineBelow())
-            val next = remember(song, nextLabel) { RowAction(nextLabel, Icons.PlayNext) { onQueue(song, true) } }
-            val last = remember(song, lastLabel) { RowAction(lastLabel, Icons.AddToQueue) { onQueue(song, false) } }
+            val song = songs[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(Nour.row).lineBelow())
+            val own = remember(song, actions) { actions.of(song) }
             val now by rememberUpdatedState(index)
             val dragged = reorder.key == song.key
             // The song before the one above, and the song below, are what this one comes to follow.
@@ -120,10 +118,10 @@ internal fun Songs(
                 if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift() }.background(Nour.colors.raised)
                 else if (movable) Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null) else Modifier,
             ) {
-                SwipeRow(next, last) {
+                SwipeRow(own.toEnd, own.toStart) {
                     SongRow(
                         song, song.id == player.current?.songId, player.isPlaying, song.key in ui.selected,
-                        Modifier.rowActions(next, last, up, down, remove), onLongClick = { model.send(LibraryAction.ToggleSelected(song.key)) },
+                        Modifier.rowActions(*own.all, up, down, remove), onLongClick = { model.send(LibraryAction.ToggleSelected(song.key)) },
                         handle = if (!movable) null else {
                             {
                                 val label = stringResource(R.string.move_entry, song.title)
@@ -157,3 +155,23 @@ internal fun Songs(
 
 /** Looks without loading, and without failing when the list just became shorter. */
 private fun LazyPagingItems<Song>.at(index: Int): Song? = if (index in 0 until itemCount) peek(index) else null
+
+/** What can be done with the song of a row. All of it is offered to screen readers, whatever the swipes do. */
+internal class SongActions(val all: Array<RowAction>, val toEnd: RowAction?, val toStart: RowAction?)
+
+internal class SongActionMaker(private val labels: Map<GestureAction, String>, private val toEnd: GestureAction, private val toStart: GestureAction, private val run: (Song, GestureAction) -> Unit) {
+    fun of(song: Song): SongActions {
+        val made = labels.mapValues { (action, label) -> RowAction(label, action.icon) { run(song, action) } }
+        return SongActions(made.values.toTypedArray(), made[toEnd], made[toStart])
+    }
+}
+
+@Composable
+internal fun rememberSongActions(run: (Song, GestureAction) -> Unit): SongActionMaker {
+    val custom = LocalCustom.current
+    val latest by rememberUpdatedState(run)
+    val labels = (Gesture.ROW_TO_END.choices - GestureAction.NONE).associateWith { stringResource(it.label) }
+    return remember(custom.gestures, labels) {
+        SongActionMaker(labels, custom.action(Gesture.ROW_TO_END), custom.action(Gesture.ROW_TO_START)) { song, action -> latest(song, action) }
+    }
+}

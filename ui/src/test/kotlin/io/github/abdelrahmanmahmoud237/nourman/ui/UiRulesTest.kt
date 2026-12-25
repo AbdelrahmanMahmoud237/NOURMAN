@@ -45,7 +45,7 @@ class UiRulesTest {
 
     @Test fun `formats say what matters`() {
         fun details(codec: String, lossless: Boolean, bits: Int, rate: Int, bitrate: Int) =
-            format(SongDetails(null, false, codec, lossless, bits, rate, bitrate))
+            format(SongDetails(null, "", false, codec, lossless, bits, rate, bitrate))
         assertEquals("FLAC 24/96", details("flac", true, 24, 96000, 2500))
         assertEquals("FLAC 16/44.1", details("flac", true, 16, 44100, 900))
         assertEquals("MP3 320 kbps", details("mp3", false, 0, 44100, 320))

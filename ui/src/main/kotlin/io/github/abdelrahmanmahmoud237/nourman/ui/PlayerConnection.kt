@@ -119,6 +119,23 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
     /** An entry of the queue. Read per visible row, because copying 10,000 entries on every change is slow. */
     fun itemAt(index: Int): QueueItem? = controller?.takeIf { index in 0 until it.mediaItemCount }?.getMediaItemAt(index)?.let(::queueItem)
 
+    // The queue remembers which cover a song had when it was added.
+    private var newCovers = emptyMap<Long, String?>()
+    /** Shows these covers from now on for songs that are queued already. */
+    fun setCovers(covers: Map<Long, String?>) {
+        newCovers = newCovers + covers
+        controller?.let { publish(it, queue = true) }
+    }
+
+    /** The notification takes the cover from the player itself, so the current song gets it there, too. */
+    private fun giveCover(p: Player) {
+        val item = p.currentMediaItem ?: return
+        val song = item.mediaId.toLongOrNull()?.takeIf { it in newCovers } ?: return
+        val uri = newCovers[song]?.let(Covers::uri)
+        if (item.mediaMetadata.artworkUri != uri)
+            p.replaceMediaItem(p.currentMediaItemIndex, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(uri).build()).build())
+    }
+
     fun forgetRemoved() { mutableRemoved.value = null }
 
     fun send(action: PlayerAction) {
@@ -211,11 +228,12 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         songId = item.mediaId.toLongOrNull(),
         title = item.mediaMetadata.title?.toString(),
         artist = item.mediaMetadata.artist?.toString(),
-        art = item.mediaMetadata.artworkUri?.let(Covers::art),
+        art = item.mediaId.toLongOrNull().let { id -> if (id in newCovers) newCovers[id] else item.mediaMetadata.artworkUri?.let(Covers::art) },
         durationMs = item.mediaMetadata.durationMs,
     )
 
     private fun publish(p: Player, queue: Boolean = false, position: Boolean = false) {
+        if (newCovers.isNotEmpty()) giveCover(p)
         val old = mutableState.value
         mutableState.value = PlayerState(
             count = p.mediaItemCount,

@@ -139,12 +139,12 @@ internal fun LookPanel(model: LyricsViewModel, ui: LyricsUi, modifier: Modifier,
     }
 }
 
-private val Lights = listOf(0xFFF2F3F4, 0xFFD5D7DA, 0xFFA0A5AC, 0xFFFFE9C9, 0xFFFFD6CF, 0xFFCFE6FF, 0xFFD3F5DF, 0xFFE4DAFF).map { it.toInt() }
-private val Accents = listOf(0xFFFF6B57, 0xFFFFB454, 0xFFF4E04D, 0xFF63D68B, 0xFF4CC9E0, 0xFF7FA6FF, 0xFFC08BFF, 0xFFFF7EB6).map { it.toInt() }
-private val Darks = listOf(0xFF08090A, 0xFF000000, 0xFF1A0F12, 0xFF1B1409, 0xFF0B1712, 0xFF0A1420, 0xFF150F22, 0xFF22262B).map { it.toInt() }
+internal val Lights = listOf(0xFFF2F3F4, 0xFFD5D7DA, 0xFFA0A5AC, 0xFFFFE9C9, 0xFFFFD6CF, 0xFFCFE6FF, 0xFFD3F5DF, 0xFFE4DAFF).map { it.toInt() }
+internal val Accents = listOf(0xFFFF6B57, 0xFFFFB454, 0xFFF4E04D, 0xFF63D68B, 0xFF4CC9E0, 0xFF7FA6FF, 0xFFC08BFF, 0xFFFF7EB6).map { it.toInt() }
+internal val Darks = listOf(0xFF08090A, 0xFF000000, 0xFF1A0F12, 0xFF1B1409, 0xFF0B1712, 0xFF0A1420, 0xFF150F22, 0xFF22262B).map { it.toInt() }
 
 @Composable
-private fun name(font: String) = when (font) {
+internal fun name(font: String) = when (font) {
     "grotesk" -> "Hanken Grotesk"
     "mono" -> "DM Mono"
     "sans" -> stringResource(R.string.font_sans)
@@ -228,31 +228,47 @@ internal fun Slider(label: String, value: Int, range: IntRange, step: Int, text:
     }
 }
 
-/** A few colors that fit, and a field for any other. */
+/** A few colors that fit, a field for any other, and sliders to mix one. */
 @Composable
-private fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) -> Unit) {
+internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) -> Unit) {
     fun hex(color: Int) = String.format(Locale.ROOT, "%06X", color and 0xFFFFFF)
-    Choices(title) {
-        val outline = Nour.colors
-        for (color in choices) {
-            val code = "#" + hex(color)
-            Box(
-                Modifier.size(48.dp).border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, Nour.shape).padding(5.dp)
-                    .background(Color(color)).clickable(role = Role.RadioButton) { onChange(color) }.semantics { contentDescription = code; selected = color == value },
-            )
+    var mixing by remember { mutableStateOf(false) }
+    Column {
+        Choices(title) {
+            val outline = Nour.colors
+            for (color in choices) {
+                val code = "#" + hex(color)
+                Box(
+                    Modifier.size(48.dp).border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, Nour.shape).padding(5.dp)
+                        .background(Color(color)).clickable(role = Role.RadioButton) { onChange(color) }.semantics { contentDescription = code; selected = color == value },
+                )
+            }
+            var text by remember(value) { mutableStateOf(hex(value)) }
+            val label = stringResource(R.string.color_code, stringResource(title))
+            Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(16.dp).background(Color(value)))
+                Row {
+                    Text("#", style = Nour.type.mono, color = outline.muted)
+                    BasicTextField(
+                        text, {
+                            text = it.trim().removePrefix("#").filter { c -> c.isDigit() || c.uppercaseChar() in 'A'..'F' }.take(6).uppercase(Locale.ROOT)
+                            if (text.length == 6) text.toInt(16).or(0xFF shl 24).let { color -> if (color != value) onChange(color) }
+                        },
+                        Modifier.width(64.dp).semantics { contentDescription = label }, textStyle = Nour.type.mono.copy(color = outline.text), singleLine = true,
+                        cursorBrush = SolidColor(outline.accent),
+                    )
+                }
+            }
+            TextButton(stringResource(R.string.mix_color), active = mixing) { mixing = !mixing }
         }
-        var text by remember(value) { mutableStateOf(hex(value)) }
-        val label = stringResource(R.string.color_code, stringResource(title))
-        Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("#", style = Nour.type.mono, color = outline.muted)
-            BasicTextField(
-                text, {
-                    text = it.trim().removePrefix("#").filter { c -> c.isDigit() || c.uppercaseChar() in 'A'..'F' }.take(6).uppercase(Locale.ROOT)
-                    if (text.length == 6) text.toInt(16).or(0xFF shl 24).let { color -> if (color != value) onChange(color) }
-                },
-                Modifier.width(64.dp).semantics { contentDescription = label }, textStyle = Nour.type.mono.copy(color = outline.text), singleLine = true,
-                cursorBrush = SolidColor(outline.accent),
-            )
+        if (mixing) {
+            // Hue and saturation are kept here, because gray and black have none.
+            var hsv by remember { mutableStateOf(FloatArray(3).also { android.graphics.Color.colorToHSV(value, it) }) }
+            if (android.graphics.Color.HSVToColor(hsv) != value) hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(value, it) }
+            fun put(i: Int, part: Float) { hsv = hsv.clone().also { it[i] = part }; onChange(android.graphics.Color.HSVToColor(hsv)) }
+            Slider(R.string.hue, hsv[0].roundToInt(), 0..360, 1, "°") { put(0, it.toFloat()) }
+            Slider(R.string.saturation, (hsv[1] * 100).roundToInt(), 0..100, 1, "%") { put(1, it / 100f) }
+            Slider(R.string.brightness, (hsv[2] * 100).roundToInt(), 0..100, 1, "%") { put(2, it / 100f) }
         }
     }
 }

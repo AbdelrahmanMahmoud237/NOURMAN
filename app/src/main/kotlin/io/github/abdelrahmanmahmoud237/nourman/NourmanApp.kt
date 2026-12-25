@@ -10,6 +10,9 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
+import io.github.abdelrahmanmahmoud237.nourman.ui.Appearance
+import io.github.abdelrahmanmahmoud237.nourman.ui.AppearanceHost
+import io.github.abdelrahmanmahmoud237.nourman.ui.Backup
 import io.github.abdelrahmanmahmoud237.nourman.ui.Covers
 import io.github.abdelrahmanmahmoud237.nourman.ui.toMediaItem
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Creates what lives as long as the process. Everything here must be cheap: it runs before the first frame. */
-class NourmanApp : Application(), LibraryHost, PlaybackHost, Configuration.Provider {
+class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Configuration.Provider {
     override val library by lazy { Library(this) }
     val covers by lazy { Covers(this, library::artwork) }
     override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
@@ -32,13 +35,15 @@ class NourmanApp : Application(), LibraryHost, PlaybackHost, Configuration.Provi
         if (started) return
         started = true
         library.start()
-        background.launch { covers.trim() }
+        background.launch { covers.trim(); appearance.clean() }
     }
 
     /** Songs from the library have their id as media id. Files opened directly have an address. */
     override fun onPlayed(mediaId: String) { mediaId.toLongOrNull()?.let(library::countPlay) }
 
     override val playerSettings by lazy { PlayerSettings(this) }
+    override val appearance by lazy { Appearance(this, library) }
+    val backup by lazy { Backup(this, library, playerSettings, appearance) }
 
     override fun onLeftAt(mediaId: String, positionMs: Long) { mediaId.toLongOrNull()?.let { library.setLeftAt(it, positionMs) } }
 

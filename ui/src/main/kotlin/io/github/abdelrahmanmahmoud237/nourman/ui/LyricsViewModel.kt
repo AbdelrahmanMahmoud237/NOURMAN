@@ -15,12 +15,15 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Sync
+import io.github.abdelrahmanmahmoud237.nourman.theme.Look
+import io.github.abdelrahmanmahmoud237.nourman.theme.mix
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -93,7 +96,12 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
     private val fontStore = LyricsFonts(application)
     private val song = MutableStateFlow<Long?>(null)
 
-    private val general = library.lyricsLook().map { LyricsStyle().with(it) }
+    // Lyrics start out in the colors of the app.
+    private val basis = (application as AppearanceHost).appearance.custom.filterNotNull().map { it.general }.distinctUntilChanged().map { look ->
+        if (look.text == Look().text && look.accent == Look().accent) LyricsStyle()
+        else LyricsStyle(current = look.text, sung = look.accent, others = mix(look.text, look.surface, 0.13f), background = look.surface)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LyricsStyle())
+    private val general = combine(basis, library.lyricsLook(), LyricsStyle::with)
     private val style = song.flatMapLatest { id ->
         combine(general, if (id == null) flowOf(emptyMap()) else library.lyricsLook(id)) { general, own -> general to general.with(own) }
     }.distinctUntilChanged()
@@ -168,7 +176,7 @@ class LyricsViewModel(application: Application) : AndroidViewModel(application) 
             }
             is LyricsAction.SetLook -> viewModelScope.launch {
                 if (action.thisSong) state.value.let { ui -> ui.songId?.let { library.setLyricsLook(it, action.style.changesFrom(ui.general)) } }
-                else library.setLyricsLook(action.style.changesFrom(LyricsStyle()))
+                else library.setLyricsLook(action.style.changesFrom(basis.value))
             }
             is LyricsAction.ResetLook -> viewModelScope.launch {
                 if (action.thisSong) state.value.songId?.let { library.setLyricsLook(it, emptyMap()) } else library.setLyricsLook(emptyMap())

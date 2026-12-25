@@ -46,9 +46,10 @@ class LyricsModelTest {
         assertEquals(emptyList<String>(), fonts.imported())
     }
 
-    private class Host(base: Context) : Application(), LibraryHost {
+    private class Host(base: Context) : Application(), LibraryHost, AppearanceHost {
         init { attachBaseContext(base) }
         override val library = Library(base)
+        override val appearance by lazy { Appearance(base, library) }
     }
 
     private fun editing(test: suspend (LyricsViewModel) -> Unit) = runBlocking(Dispatchers.Main) {

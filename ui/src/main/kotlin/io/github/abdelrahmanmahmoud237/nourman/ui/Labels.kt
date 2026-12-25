@@ -4,8 +4,13 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupSort
+import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
 import io.github.abdelrahmanmahmoud237.nourman.library.Test
+import io.github.abdelrahmanmahmoud237.nourman.theme.Backdrop
+import io.github.abdelrahmanmahmoud237.nourman.theme.Density
+import io.github.abdelrahmanmahmoud237.nourman.theme.IconStyle
+import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 
 internal val Tab.label get() = when (this) {
     Tab.SONGS -> R.string.tab_songs
@@ -83,4 +88,95 @@ internal val GroupSort.label get() = when (this) {
     GroupSort.DURATION -> R.string.sort_duration
     GroupSort.YEAR -> R.string.sort_year
     GroupSort.ADDED -> R.string.sort_added
+}
+
+internal val Column.label get() = when (this) {
+    Column.COVER -> R.string.cover
+    Column.NUMBER -> R.string.sort_track_number
+    Column.ARTIST -> R.string.sort_artist
+    Column.ALBUM -> R.string.sort_album
+    Column.PLAYS -> R.string.sort_plays
+    Column.TIME -> R.string.sort_duration
+    Column.FORMAT -> R.string.sort_format
+}
+
+internal val Module.label get() = when (this) {
+    Module.COVER -> R.string.cover
+    Module.NAMES -> R.string.module_names
+    Module.TIMELINE -> R.string.position
+    Module.CONTROLS -> R.string.controls
+    Module.LYRICS -> R.string.module_lyrics
+    Module.QUEUE -> R.string.up_next
+}
+
+internal val Control.label get() = when (this) {
+    Control.SHUFFLE -> R.string.shuffle
+    Control.PREVIOUS -> R.string.previous
+    Control.SEEK_BACK -> R.string.seek_back
+    Control.PLAY -> R.string.play
+    Control.SEEK_FORWARD -> R.string.seek_forward
+    Control.NEXT -> R.string.next
+    Control.REPEAT -> R.string.repeat
+    Control.FAVORITE -> R.string.favorite
+}
+
+internal val Tool.label get() = when (this) {
+    Tool.SOUND -> R.string.sound_and_sleep
+    Tool.LOOK -> R.string.look_of_song
+    Tool.LYRICS -> R.string.lyrics
+    Tool.QUEUE -> R.string.queue
+}
+
+internal val Gesture.label get() = when (this) {
+    Gesture.ROW_TO_END -> R.string.gesture_row_to_end
+    Gesture.ROW_TO_START -> R.string.gesture_row_to_start
+    Gesture.COVER_SWIPE -> R.string.gesture_cover_swipe
+    Gesture.COVER_TAP_LEFT -> R.string.gesture_cover_tap_left
+    Gesture.COVER_TAP_RIGHT -> R.string.gesture_cover_tap_right
+    Gesture.COVER_HOLD -> R.string.gesture_cover_hold
+    Gesture.MINI_SWIPE -> R.string.gesture_mini_swipe
+    Gesture.GRID_PINCH -> R.string.gesture_grid_pinch
+}
+
+internal val GestureAction.label get() = when (this) {
+    GestureAction.NONE -> R.string.nothing
+    GestureAction.SKIP -> R.string.action_skip
+    GestureAction.COLUMNS -> R.string.covers_per_row
+    GestureAction.PLAY_NEXT -> R.string.play_next
+    GestureAction.ADD_TO_QUEUE -> R.string.add_to_queue
+    GestureAction.FAVORITE -> R.string.favorite
+    GestureAction.ADD_TO_PLAYLIST -> R.string.add_to_playlist
+    GestureAction.SEEK_BACK -> R.string.seek_back
+    GestureAction.SEEK_FORWARD -> R.string.seek_forward
+    GestureAction.PREVIOUS -> R.string.previous
+    GestureAction.NEXT -> R.string.next
+    GestureAction.PLAY_PAUSE -> R.string.action_play_pause
+    GestureAction.OPEN_LYRICS -> R.string.open_lyrics
+    GestureAction.OPEN_QUEUE -> R.string.open_queue
+    GestureAction.OPEN_SOUND -> R.string.sound_and_sleep
+}
+
+internal val GestureAction.icon get() = when (this) {
+    GestureAction.PLAY_NEXT -> Icons.PlayNext
+    GestureAction.ADD_TO_QUEUE -> Icons.AddToQueue
+    GestureAction.FAVORITE -> Icons.Heart
+    GestureAction.ADD_TO_PLAYLIST -> Icons.Playlist
+    else -> Icons.More
+}
+
+internal val IconStyle.label get() = when (this) {
+    IconStyle.SHARP -> R.string.icons_sharp; IconStyle.FINE -> R.string.icons_fine; IconStyle.BOLD -> R.string.icons_bold; IconStyle.ROUND -> R.string.icons_round
+}
+
+internal val Density.label get() = when (this) {
+    Density.COMPACT -> R.string.density_compact; Density.NORMAL -> R.string.density_normal; Density.ROOMY -> R.string.density_roomy
+}
+
+internal val Backdrop.label get() = when (this) {
+    Backdrop.PLAIN -> R.string.backdrop_plain; Backdrop.GRADIENT -> R.string.backdrop_gradient; Backdrop.IMAGE -> R.string.backdrop_image
+}
+
+internal val PageKind.label get() = when (this) {
+    PageKind.SONG -> R.string.this_song; PageKind.ALBUM -> R.string.this_album; PageKind.ARTIST -> R.string.this_artist
+    PageKind.FOLDER -> R.string.this_folder; PageKind.PLAYLIST -> R.string.this_playlist
 }

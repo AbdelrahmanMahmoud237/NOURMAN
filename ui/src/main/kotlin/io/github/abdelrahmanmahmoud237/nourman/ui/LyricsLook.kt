@@ -20,6 +20,7 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import io.github.abdelrahmanmahmoud237.nourman.theme.Fonts
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,7 +54,7 @@ data class LyricsLook(val style: LyricsStyle, private val family: FontFamily, pr
     }
 }
 
-/** Fonts for lyrics: those of the app, those of the phone, and files the user imported. */
+/** Fonts for lyrics and the app: those of the app, those of the phone, and files the user imported. */
 class LyricsFonts(context: Context) {
     private val app = context.applicationContext
     private val folder = File(app.filesDir, "fonts")
@@ -82,25 +83,33 @@ class LyricsFonts(context: Context) {
 
     /** Copies a font file into the app. Returns its name, or null if the file is no font. */
     suspend fun import(uri: Uri): String? = withContext(Dispatchers.IO) {
-        folder.mkdirs()
-        val name = LyricsFiles.name(app, uri).replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trimStart('.').take(60).ifEmpty { "font" }
-        val part = File.createTempFile("new", null, app.cacheDir)
         try {
-            val copied = app.contentResolver.openInputStream(uri)?.use { input ->
-                part.outputStream().use { output -> input.copyTo(output) } in 1..MAX_FONT
-            } ?: false
-            if (!copied || load(part, 400) == null) return@withContext null
-            part.copyTo(File(folder, name), overwrite = true)
-            LyricsStyle.FILE + name
+            app.contentResolver.openInputStream(uri)?.use { add(LyricsFiles.name(app, uri), it) }
         } catch (e: IOException) {
             null
         } catch (e: RuntimeException) { // storage providers of other apps can throw anything
             Log.w("nourman", "Cannot import a font: ${e.javaClass.simpleName}")
             null
+        }
+    }
+
+    suspend fun add(name: String, content: ByteArray): String? = withContext(Dispatchers.IO) { add(name, content.inputStream()) }
+
+    private fun add(name: String, content: InputStream): String? {
+        folder.mkdirs()
+        val clean = name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trimStart('.').take(60).ifEmpty { "font" }
+        val part = File.createTempFile("new", null, app.cacheDir)
+        try {
+            if (part.outputStream().use(content::copyTo) !in 1..MAX_FONT || load(part, 400) == null) return null
+            part.copyTo(File(folder, clean), overwrite = true)
+            return LyricsStyle.FILE + clean
         } finally {
             part.delete()
         }
     }
+
+    /** The content of an imported font, named without [LyricsStyle.FILE]. */
+    fun open(font: String): InputStream? = file(font).takeIf { it.isFile }?.inputStream()
 
     suspend fun remove(font: String) { withContext(Dispatchers.IO) { file(font).delete() } }
 

@@ -60,7 +60,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 
 /** Sorting, music folders and the other lists. They take the place of the list. */
 @Composable
-internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier, onOpenSound: () -> Unit) {
+internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier, onOpenSound: () -> Unit, onDesign: () -> Unit) {
     val songOrders by model.songOrders.collectAsStateWithLifecycle()
     val groupOrders by model.groupOrders.collectAsStateWithLifecycle()
     val columns by model.columns.collectAsStateWithLifecycle()
@@ -69,6 +69,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
     val open by model.importCount.collectAsState(0)
     val playlists by model.playlists.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
+    val others = LocalCustom.current.tabs.shown - ui.bar.toSet()
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
         when (ui.panel) {
             Panel.SORT -> {
@@ -90,16 +91,16 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
             }
             Panel.MORE -> {
                 heading(model, R.string.more, null)
-                item {
+                items(listOf(R.string.sound_and_sleep to onOpenSound, R.string.customize to onDesign)) { (label, open) ->
                     Row(
-                        Modifier.fillMaxWidth().clickable(onClick = onOpenSound).lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().clickable(onClick = open).lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                         Arrangement.SpaceBetween, Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.sound_and_sleep))
+                        Text(stringResource(label))
                         Icon(Icons.Forward, Nour.colors.muted)
                     }
                 }
-                items(OtherTabs) { tab ->
+                items(others) { tab ->
                     Row(
                         Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenTab(tab)) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                         Arrangement.SpaceBetween, Alignment.CenterVertically,
