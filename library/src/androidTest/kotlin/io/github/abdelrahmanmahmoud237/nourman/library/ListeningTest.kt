@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
+import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room3.withWriteTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -15,11 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.IOException
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 
 /** Two albums by two artists, one song by both of them, and what somebody heard of it in March 2026. */
 @RunWith(AndroidJUnit4::class)
@@ -216,4 +218,41 @@ class ListeningTest {
         assertEquals(1, browse.number(Query.heard(ada).toRoom()).first())
         assertEquals(listOf(1L), browse.songList(Query.songs(Scope.RecentlyPlayed, listOf(Order(SongSort.LAST_PLAYED, true)), Filter()).toRoom()).map { it.id })
     }
+
+    /** Somebody who hears 55 songs a day has 100,000 listens after five years. The page must open at once even then. */
+    @Test fun staysQuickWithALongHistory() = runBlocking {
+        val scan = db.scan()
+        db.withWriteTransaction {
+            for (i in 5L..5000L) {
+                scan.insert(FileRow(i, "test:$i.mp3", "file:///$i.mp3", "$i.mp3", "/a", 5, 9, "h$i", cue = null, problem = null, art = NO_ART))
+                usePrepared(
+                    "INSERT INTO tracks (id, fileId, segment, startMs, title, titleKey, artistKey, albumId, durationMs, codec, lossless, sampleRate, channels, bits, bitrate, available, added, plays, favorite) " +
+                        "VALUES ($i, $i, 0, 0, 'Song $i', 'song $i', '', ${1 + i % 2}, 200000, 'mp3', 0, 44100, 2, 0, 192, 1, 1, 0, 0)",
+                ) { it.step() }
+                usePrepared("INSERT INTO track_artists (trackId, artistId) VALUES ($i, ${1 + i % 2})") { it.step() }
+            }
+            usePrepared("INSERT INTO listens (startedAt, trackId, zone, heardMs, counted) VALUES (?, ?, 120, 200000, 1)") { row ->
+                for (i in 0L until 100_000) { row.bindLong(1, START + i * 1_570_000); row.bindLong(2, 1 + i * 7919 % 5000); row.step(); row.reset() }
+            }
+        }
+        val first = START / 86_400_000
+        val year = Span(first + 900, first + 1265)
+        val all = Span(first, first + 1830)
+        suspend fun measure(name: String, block: suspend () -> Unit): Long {
+            block()
+            val before = System.nanoTime()
+            block()
+            return ((System.nanoTime() - before) / 1_000_000).also { Log.i("nourman-perf", "$name: $it ms") }
+        }
+        for ((name, span) in listOf("a year of five" to year, "five years" to all)) {
+            val ms = measure("$name, totals") { listening.totals(span) } + measure("$name, days") { listening.days(span) } +
+                measure("$name, hours") { listening.hours(span) } + measure("$name, new") { listening.discovered(span) } + measure("$name, songs") { listening.songs(span, 50) } +
+                measure("$name, artists") { listening.groups(GroupKind.ARTIST, span, 12) } + measure("$name, albums") { listening.groups(GroupKind.ALBUM, span, 12) } +
+                measure("$name, genres") { listening.groups(GroupKind.GENRE, span, 6) } + measure("$name, mood") { listening.mood(span) }
+            Log.i("nourman-perf", "$name, together: $ms ms")
+            assertTrue("$name took $ms ms", ms < 6000)
+        }
+    }
+
+    private companion object { const val START = 1_600_000_000_000 }
 }
