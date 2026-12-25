@@ -43,8 +43,9 @@ class MainActivity : ComponentActivity() {
                 library.send(LibraryAction.PermissionChanged)
             }
         }
-        // Reading files competes with drawing the first screen, so it starts after that.
-        window.decorView.post { app.startLibrary() }
+        // Reading files competes with loading the first list, so it starts after that, or soon if there is no list.
+        fullyDrawnReporter.addOnReportDrawnListener(app::startLibrary)
+        window.decorView.postDelayed(app::startLibrary, 3000)
     }
 
     override fun onNewIntent(intent: Intent) {

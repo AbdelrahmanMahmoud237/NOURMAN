@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -268,6 +269,7 @@ internal fun SongRow(
 @Composable
 private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) {
     val groups = model.groups.collectAsLazyPagingItems()
+    ReportDrawnWhen { groups.loadState.refresh is LoadState.NotLoading }
     val kind = ui.tab.kind ?: return
     if (kind == GroupKind.ALBUM) return Albums(model, ui, groups, player)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.ime.asPaddingValues()) {

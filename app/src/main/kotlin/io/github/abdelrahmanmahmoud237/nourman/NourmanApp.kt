@@ -18,6 +18,7 @@ import io.github.abdelrahmanmahmoud237.nourman.ui.toMediaItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,6 +30,13 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Con
 
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var started = false
+
+    override fun onCreate() {
+        super.onCreate()
+        // The first screen needs both. Reading the settings and opening the database at the same time makes it appear sooner.
+        appearance
+        background.launch { library.pages.first() }
+    }
 
     /** Starts looking for music, once per process. */
     fun startLibrary() {

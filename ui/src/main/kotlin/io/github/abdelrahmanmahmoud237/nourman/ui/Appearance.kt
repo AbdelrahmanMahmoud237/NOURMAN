@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -117,7 +118,8 @@ class Appearance(context: Context, private val library: Library) {
         Theme(look, type(look.font), look.image?.takeIf { look.backdrop == Backdrop.IMAGE }?.let { picture(it) })
     }
 
-    fun look(pages: List<Page>): Flow<Look> = combine(custom.filterNotNull(), this.pages) { custom, styles ->
+    /** The general look does not wait for the database, so the app can show itself early. */
+    fun look(pages: List<Page>): Flow<Look> = if (pages.isEmpty()) custom.filterNotNull().map { it.general }.distinctUntilChanged() else combine(custom.filterNotNull(), this.pages) { custom, styles ->
         pages.fold(custom.general) { look, page -> look.with(styles[page]?.look.orEmpty().filterKeys(Look.OF_PAGES::contains)) }
     }.distinctUntilChanged()
 

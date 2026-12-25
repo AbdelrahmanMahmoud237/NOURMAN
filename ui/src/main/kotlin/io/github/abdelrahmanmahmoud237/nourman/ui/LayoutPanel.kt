@@ -165,7 +165,7 @@ internal fun BackupPanel(appearance: Appearance, backup: Backup) {
             BackupState.RESTORED -> R.string.backup_restored
             BackupState.READ_FAILED -> R.string.backup_read_failed
         }
-        if (text != null) Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.small, lines = 4)
+        if (text != null && chosen == null) Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.small, lines = 4)
         Text(stringResource(R.string.reset), Modifier.padding(top = 20.dp).semantics { heading() }, Nour.type.large)
         Help(stringResource(R.string.reset_help))
         if (!resetting) TextButton(stringResource(R.string.reset_all)) { resetting = true }

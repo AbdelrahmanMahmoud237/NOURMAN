@@ -381,7 +381,7 @@
     <string name="customize">Customize</string>
     <string name="look_of_song">Look of this song</string>
     <string name="look_of_page">Look of this page</string>
-    <string name="look_of_page_help">What you change here is only for this page. Everything else follows the album, the folder and the app.</string>
+    <string name="look_of_page_help">Changes count here and for everything inside. What you do not change follows the folder, the album and the app.</string>
     <string name="part_look">Look</string>
     <string name="part_layout">Layout</string>
     <string name="part_gestures">Gestures</string>

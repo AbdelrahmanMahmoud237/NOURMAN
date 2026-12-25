@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
@@ -63,6 +65,7 @@ internal fun Songs(
     onPlayAll: (shuffle: Boolean) -> Unit,
 ) {
     val songs = model.songs.collectAsLazyPagingItems()
+    ReportDrawnWhen { songs.loadState.refresh is LoadState.NotLoading } // the start counts until the list is there
     val playlists by model.playlists.collectAsStateWithLifecycle()
     val orders by model.songOrders.collectAsStateWithLifecycle()
     val inside = remember(playlists, ui.tab, ui.place?.id, ui.filter) {
