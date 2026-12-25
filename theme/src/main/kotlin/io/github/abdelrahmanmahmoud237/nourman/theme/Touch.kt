@@ -142,22 +142,24 @@ private class TiltNode(source: InteractionSource) : TouchNode(source) {
     override fun ContentDrawScope.touched(amount: Float, at: Offset, light: Color) {
         val reach = hypot(size.width, size.height).coerceAtMost(220.dp.toPx())
         val brush = glow?.takeIf { it.first == Triple(at, reach, light) }?.second
-            ?: Brush.radialGradient(listOf(light, light.copy(alpha = 0.32f), Color.Transparent), at, reach).also { glow = Triple(at, reach, light) to it }
-        // The edges sink by the same distance everywhere, so a wide row turns by a small angle and a tile by a larger one.
-        val sinks = 13.dp.toPx() * amount
+            ?: Brush.radialGradient(listOf(light, light.copy(alpha = 0.34f), Color.Transparent), at, reach).also { glow = Triple(at, reach, light) to it }
+        // The middle sinks, the pressed edge sinks twice as far, and the edge across from it stays. The distance is the same
+        // everywhere, so a wide row turns by a small angle and a tile by a larger one.
+        val sinks = 22.dp.toPx() * amount
         val x = ((at.x / size.width) * 2 - 1).coerceIn(-1f, 1f)
         val y = ((at.y / size.height) * 2 - 1).coerceIn(-1f, 1f)
-        lying({ drawRect(brush, alpha = 0.2f * amount) }) {
-            cameraDistance = camera(420.dp.toPx())
+        lying({ drawRect(brush, alpha = 0.24f * amount) }) {
+            val away = 420.dp.toPx()
+            cameraDistance = camera(away)
             pivotOffset = this@touched.size.center
             rotationY = turn(sinks, this@touched.size.width) * x
             rotationX = -turn(sinks, this@touched.size.height) * y
-            scaleX = 1 - 0.018f * amount
+            scaleX = away / (away + sinks)
             scaleY = scaleX
         }
     }
 
-    private fun turn(sinks: Float, length: Float) = Math.toDegrees(asin((sinks / (length / 2)).coerceAtMost(1f)).toDouble()).toFloat().coerceAtMost(13f)
+    private fun turn(sinks: Float, length: Float) = Math.toDegrees(asin((sinks / (length / 2)).coerceAtMost(1f)).toDouble()).toFloat().coerceAtMost(15f)
 }
 
 private class CoronaNode(source: InteractionSource) : TouchNode(source) {

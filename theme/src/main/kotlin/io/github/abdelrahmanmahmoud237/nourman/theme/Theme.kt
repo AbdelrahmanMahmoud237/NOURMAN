@@ -9,6 +9,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -112,6 +113,7 @@ object Nour {
 fun NourTheme(look: Look = Look(), typography: Typography = Typography(), picture: ImageBitmap? = null, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalLook provides look, LocalPicture provides picture, LocalPalette provides remember(look) { Palette(look) },
-        LocalTypography provides typography, LocalIndication provides TiltIndication, content = content,
+        LocalTypography provides typography, LocalIndication provides TiltIndication, LocalOverscrollFactory provides if (Nour.calm) null else TableFactory,
+        content = content,
     )
 }
