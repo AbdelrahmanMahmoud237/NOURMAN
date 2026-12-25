@@ -14,7 +14,7 @@ class CustomTest {
             mapOf("accent" to "00FF00", "font" to "file:a b.ttf"), listOf(LookPreset("own:My look", "My look", mapOf("fog" to "0", "gradient" to "10 0:000000 100:FFFFFF"))),
             tabs = Custom().tabs.move(Tab.FOLDERS, -9).toggle(Tab.SONGS), columns = Custom().columns.toggle(Column.COVER).move(Column.ALBUM, -1),
             modules = Custom().modules.move(Module.CONTROLS, -2), controls = Custom().controls.toggle(Control.FAVORITE), tools = Custom().tools.toggle(Tool.SOUND),
-            gestures = mapOf(Gesture.COVER_HOLD to GestureAction.PLAY_PAUSE, Gesture.ROW_TO_END to GestureAction.NONE), lowPower = LowPower.OFF,
+            gestures = mapOf(Gesture.COVER_HOLD to GestureAction.PLAY_PAUSE, Gesture.ROW_TO_END to GestureAction.NONE), lowPower = LowPower.OFF, widgets = 60,
         )
         assertEquals(custom, Custom.decode(custom.encode()))
         assertEquals(Custom(), Custom.decode(Custom().encode()))
@@ -29,7 +29,7 @@ class CustomTest {
         val custom = Custom.decode(
             mapOf(
                 "tabs" to none, "controls" to Control.entries.joinToString(",") { "-$it" }, "gestures" to "ROW_TO_END=SKIP,X=Y,,COVER_HOLD=NEXT",
-                "columns" to "TIME,TIME,NOPE,-ARTIST", "look" to "accent=zzz\nimage=../x", "presets" to "\n \tx=y\nA\tfog=9999",
+                "columns" to "TIME,TIME,NOPE,-ARTIST", "look" to "accent=zzz\nimage=../x", "presets" to "\n \tx=y\nA\tfog=9999", "widgets" to "900",
             ),
         )
         assertEquals("at least one list must be left", Custom().tabs, custom.tabs)
@@ -39,6 +39,7 @@ class CustomTest {
         assertEquals(Column.entries.size, custom.columns.order.size)
         assertTrue(Column.ARTIST in custom.columns.hidden)
         assertEquals(emptyMap<String, String>(), custom.look)
+        assertEquals(100, custom.widgets)
         assertEquals(listOf(LookPreset("own:A", "A", mapOf("fog" to "100"))), custom.presets)
         assertTrue(Custom.decode(mapOf("controls" to Control.entries.joinToString(","))).controls.shown.let { Control.PLAY in it && it.size == Custom.MAX_CONTROLS })
     }

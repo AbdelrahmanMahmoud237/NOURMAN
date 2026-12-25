@@ -29,6 +29,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Mix
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Recent
 import io.github.abdelrahmanmahmoud237.nourman.library.RemovedEntries
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
@@ -97,7 +98,7 @@ data class Draft(
 )
 
 /** Pages that are not lists of music. */
-enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING, HISTORY }
+enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING, HISTORY, WIDGETS }
 
 /** A page that lies on top of a list of the bar. */
 sealed interface Place {
@@ -248,6 +249,8 @@ sealed interface LibraryAction {
     data object Rescan : LibraryAction
     data object PermissionChanged : LibraryAction
     data object Back : LibraryAction
+    /** Something outside of the app opens a list: one of the bar, named after [Entry.TAB], or a [Recent] by its id. */
+    data class OpenList(val id: String) : LibraryAction
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -259,6 +262,8 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
     val scan: StateFlow<ScanState> = library.scanState
     val broken: Flow<List<BrokenFile>> by lazy { library.brokenFiles() }
     val permission get() = library.permission
+    /** Null in tests of single parts. */
+    internal val widgets: Widgets? get() = (getApplication<Application>() as? WidgetHost)?.widgets
 
     private val scope = state.map { it.songs }.distinctUntilChanged()
     private val kind = state.map { it.shown?.kind }.distinctUntilChanged()
@@ -441,6 +446,16 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 if (action.tab !in it.bar) it.open(Place.OfTab(action.tab))
                 else if (it.tab == action.tab && it.trail.isEmpty() && it.panel == null) it.copy(rewinds = it.rewinds + 1)
                 else it.copy(tab = action.tab, trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "")
+            }
+            is LibraryAction.OpenList -> launch {
+                val recent = if (action.id.startsWith(Entry.TAB)) null else library.recent(action.id) ?: return@launch
+                val tab = if (recent == null) Tab.entries.find { Entry.TAB + it.name == action.id } ?: return@launch else recent.tab
+                // Whatever is open belongs to another errand.
+                mutableState.update { it.copy(trail = emptyList(), draft = null, options = null, adding = emptyList(), selected = emptySet(), panel = null, search = "") }
+                val kind = (recent?.scope as? Scope.In)?.kind
+                if (tab != null) send(LibraryAction.OpenTab(tab))
+                else if (kind != null) recent.group?.let { send(LibraryAction.OpenGroup(kind, it)) }
+                else recent?.playlist?.let { send(LibraryAction.OpenPlaylist(it)) }
             }
             is LibraryAction.OpenGroup -> mutableState.update { it.open(Place.OfGroup(action.kind, action.group)) }
             is LibraryAction.OpenArtist -> launch {

@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -25,6 +26,26 @@ class HomeTest {
         assertTrue(Dial.light(Dial.of(Home.sky(LocalDate.of(2026, 3, 3), ZoneOffset.UTC))) > 0.99f)
         assertTrue(Dial.light(Dial.of(Home.sky(LocalDate.of(2026, 3, 18), ZoneOffset.UTC))) < 0.01f)
         assertEquals(0.5f, Dial.light(Dial.of(Home.sky(LocalDate.of(2026, 3, 11), ZoneOffset.UTC))), 0.08f)
+    }
+
+    @Test fun `widgets wake up when the evening and the morning begin`() {
+        for (hour in 0..47) {
+            val time = LocalDate.of(2026, 12, 26).atTime(0, 30).plusHours(hour.toLong())
+            val night = Home.night(time)
+            val next = Home.change(night)
+            assertTrue("$time", next > time)
+            assertEquals("just before $next", night, Home.night(next.minusMinutes(1)))
+            assertTrue("$next", Home.night(next) != night)
+        }
+    }
+
+    @Test fun `the signs on widgets are those of the app`() {
+        // The launcher draws them, so they are files of their own.
+        val icons = File("../theme/src/main/kotlin/io/github/abdelrahmanmahmoud237/nourman/theme/Icons.kt").readText()
+        for (name in listOf("Play", "Pause", "Previous", "Next")) {
+            val drawn = Regex("val $name = solid\\(\"([^\"]+)\"").find(icons)!!.groupValues[1]
+            assertTrue(name, "pathData=\"$drawn\"" in File("src/main/res/drawable/widget_${name.lowercase()}.xml").readText())
+        }
     }
 
     @Test fun `the review is looked at when a year ends and when the next one begins`() {

@@ -74,6 +74,8 @@ data class Custom(
     val tools: Ordered<Tool> = Ordered(Tool.entries),
     val gestures: Map<Gesture, GestureAction> = emptyMap(),
     val lowPower: LowPower = LowPower.AUTO,
+    /** How dense the background of widgets is, in percent. */
+    val widgets: Int = 100,
 ) {
     val general: Look get() = Look().with(look)
     val bar: List<Tab> get() = tabs.shown.take(BAR)
@@ -84,7 +86,7 @@ data class Custom(
         "look" to Look.encode(look),
         "presets" to presets.joinToString("\n") { preset -> (listOf(preset.name) + preset.changes.map { "${it.key}=${it.value}" }).joinToString("\t") },
         "tabs" to tabs.encode(), "columns" to columns.encode(), "modules" to modules.encode(), "controls" to controls.encode(), "tools" to tools.encode(),
-        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" }, "power" to lowPower.name,
+        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" }, "power" to lowPower.name, "widgets" to "$widgets",
     )
 
     companion object {
@@ -116,7 +118,7 @@ data class Custom(
                     val gesture = Gesture.entries.find { it.name == text.substringBefore('=') } ?: return@mapNotNull null
                     gesture.choices.find { it.name == text.substringAfter('=') }?.let { gesture to it }
                 }.toMap(),
-                LowPower.entries.find { it.name == saved["power"] } ?: d.lowPower,
+                LowPower.entries.find { it.name == saved["power"] } ?: d.lowPower, saved["widgets"]?.toIntOrNull()?.coerceIn(0, 100) ?: d.widgets,
             )
         }
 

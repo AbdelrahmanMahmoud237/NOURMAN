@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The cover as a moon on the wallpaper. The disc itself plays and pauses. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+    <FrameLayout android:id="@+id/widget_play" android:layout_width="wrap_content" android:layout_height="wrap_content" android:animateLayoutChanges="true" android:foreground="@drawable/widget_press_round">
+            <ImageView android:id="@+id/widget_cover_a" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/widget_cover_b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" android:visibility="gone" />
+        <ImageView android:id="@+id/widget_sign" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center" android:importantForAccessibility="no" android:src="@drawable/widget_play" />
+    </FrameLayout>
+    <TextView android:id="@+id/widget_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_press" android:ellipsize="end" android:gravity="center_horizontal" android:maxLines="1" android:paddingHorizontal="8dp" android:paddingVertical="4dp" android:shadowColor="#C0000000" android:shadowDy="1" android:shadowRadius="4" android:textColor="#FFF" android:textSize="13sp" />
+</LinearLayout>

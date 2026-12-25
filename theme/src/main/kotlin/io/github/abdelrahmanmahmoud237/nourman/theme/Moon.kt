@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.theme
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapFactory.Options
@@ -40,11 +41,13 @@ private var kept = SoftReference<ImageBitmap>(null)
 @Composable
 fun rememberMoon(): ImageBitmap? {
     val context = LocalContext.current
-    val moon by produceState(kept.get()) {
-        if (value == null) value = withContext(Dispatchers.IO) { BitmapFactory.decodeResource(context.resources, R.drawable.moon, Options().apply { inScaled = false }).asImageBitmap() }.also { kept = SoftReference(it) }
-    }
+    val moon by produceState(kept.get()) { if (value == null) value = fullMoon(context) }
     return moon
 }
+
+suspend fun fullMoon(context: Context): ImageBitmap = kept.get() ?: withContext(Dispatchers.IO) {
+    BitmapFactory.decodeResource(context.resources, R.drawable.moon, Options().apply { inScaled = false }).asImageBitmap()
+}.also { kept = SoftReference(it) }
 
 /** Draws the [picture] of the full moon, and over it its [night] at [phase]. */
 fun DrawScope.moonlight(picture: ImageBitmap, middle: Offset, radius: Float, night: Night? = null, phase: Float = 0.5f) {

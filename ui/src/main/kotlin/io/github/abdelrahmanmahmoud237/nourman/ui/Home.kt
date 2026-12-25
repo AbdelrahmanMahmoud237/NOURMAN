@@ -19,6 +19,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Tonight
 import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.acos
@@ -92,9 +93,15 @@ internal class Home(private val library: Library) {
         private const val ENOUGH = 100
 
         /** The night of a day lasts until the morning after it. */
-        const val MORNING = 5
+        private const val MORNING = 5
         /** From then on people look at the moon. */
-        const val EVENING = 17
+        private const val EVENING = 17
+
+        /** The day whose night it is at [time] or will be next, and whether it is evening already. */
+        fun night(time: LocalDateTime): Pair<LocalDate, Boolean> = time.minusHours(MORNING.toLong()).toLocalDate() to (time.hour >= EVENING || time.hour < MORNING)
+
+        /** When [night] will be another one. */
+        fun change(night: Pair<LocalDate, Boolean>): LocalDateTime = night.let { (day, isEvening) -> if (isEvening) day.plusDays(1).atTime(MORNING, 0) else day.atTime(EVENING, 0) }
 
         /** Where the moon stands late in the evening of [day], as in [Moon.phase]. */
         fun sky(day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Float = Moon.phase(day.atTime(22, 0).atZone(zone).toInstant().toEpochMilli())

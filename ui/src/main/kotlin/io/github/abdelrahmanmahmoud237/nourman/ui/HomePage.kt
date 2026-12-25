@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import android.content.res.Resources
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -190,12 +192,10 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
 /** The day whose night it is or will be next, and whether it is evening already. */
 @Composable
 private fun rememberNight(): Pair<LocalDate, Boolean> {
-    fun now() = LocalDateTime.now().let { it.minusHours(Home.MORNING.toLong()).toLocalDate() to (it.hour >= Home.EVENING || it.hour < Home.MORNING) }
+    fun now() = Home.night(LocalDateTime.now())
     var night by remember { mutableStateOf(now()) }
     LaunchedEffect(night) {
-        val (day, isEvening) = night
-        val next = if (isEvening) day.plusDays(1).atTime(Home.MORNING, 0) else day.atTime(Home.EVENING, 0)
-        delay(Duration.between(LocalDateTime.now(), next).toMillis().coerceAtLeast(0) + 500)
+        delay(Duration.between(LocalDateTime.now(), Home.change(night)).toMillis().coerceAtLeast(0) + 500)
         night = now()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { night = now() }
@@ -269,8 +269,8 @@ private fun LazyListState.up(density: Density): Float {
     return near * near
 }
 
-/** The light around the moon, and the stars, which can only be seen while the moon is dark. */
-private class Moonshine(size: IntSize, private val middle: Offset, private val radius: Float, private val color: Color) {
+/** The light around the moon, and the [stars], which can only be seen while the moon is dark. */
+internal class Moonshine(stars: List<Offset>, private val middle: Offset, private val radius: Float, private val color: Color) {
     private val glow = Brush.radialGradient(
         0f to color.copy(alpha = 0.34f), 0.5f to color.copy(alpha = 0.13f), 0.75f to color.copy(alpha = 0.035f), 1f to Color.Transparent, center = middle, radius = REACH * radius,
     )
@@ -278,11 +278,7 @@ private class Moonshine(size: IntSize, private val middle: Offset, private val r
     private val bright: List<Offset>
 
     init {
-        val random = Random(7)
-        // Around the moon, but not where the name of the page stands.
-        val side = if (middle.x > size.width / 2) 1 else -1
-        val stars = List(90) { Offset(random.nextFloat() * size.width, random.nextFloat() * 2.35f * radius) }
-            .filter { (it - middle).getDistance() > radius * 1.06f && (it.x - middle.x) * side > -radius * 1.05f }
+        val random = Random(3)
         stars.partition { random.nextFloat() < 0.8f }.let { small = it.first; bright = it.second }
     }
 
@@ -294,7 +290,15 @@ private class Moonshine(size: IntSize, private val middle: Offset, private val r
         drawPoints(bright, PointMode.Points, color, 2.dp.toPx(), StrokeCap.Round, alpha = 0.9f * strength)
     }
 
-    private companion object { const val REACH = 2.1f }
+    companion object {
+        private const val REACH = 2.1f
+
+        /** [count] places in the sky, always the same ones, where [free] leaves room for them. */
+        fun stars(count: Int, width: Float, height: Float, free: (Offset) -> Boolean): List<Offset> {
+            val random = Random(7)
+            return List(count) { Offset(random.nextFloat() * width, random.nextFloat() * height) }.filter(free)
+        }
+    }
 }
 
 /** Draws the [Moonshine] behind the list, and also behind the bar above it. */
@@ -308,7 +312,11 @@ private fun Modifier.moonshine(dial: Dial, grown: () -> Float, list: LazyListSta
     val moonshine = remember(size, color, density, diameter, atStart) {
         with(density) {
             val x = MoonSide.toPx() + diameter.toPx() / 2
-            Moonshine(size, Offset(if (atStart) x else size.width - x, MoonTop.toPx() + diameter.toPx() / 2), diameter.toPx() / 2, color)
+            val middle = Offset(if (atStart) x else size.width - x, MoonTop.toPx() + diameter.toPx() / 2)
+            val radius = diameter.toPx() / 2
+            // Around the moon, but not where the name of the page stands.
+            val side = if (middle.x > size.width / 2) 1 else -1
+            Moonshine(Moonshine.stars(90, size.width.toFloat(), 2.35f * radius) { (it - middle).getDistance() > radius * 1.06f && (it.x - middle.x) * side > -radius * 1.05f }, middle, radius, color)
         }
     }
     val draw: DrawScope.(Float, Boolean) -> Unit = remember(moonshine, dial, grown, list) {
@@ -435,8 +443,13 @@ private fun Turned(art: String?, place: Int, modifier: Modifier) {
     Box(modifier.graphicsLayer { rotationY = turn.value; cameraDistance = 260.dp.toPx() / 72 }) { Cover(shown, Covers.Size.SMALL) }
 }
 
-/** The list a [Scope] is, if it is one of the main ones. */
-private fun tabOf(scope: Scope): Tab = Tab.entries.find { it.scope == scope } ?: Tab.SONGS
+/** The list of the app that this is, or null if it is a group or a playlist. */
+internal val Recent.tab: Tab? get() = if (group == null && playlist == null) Tab.entries.find { it.scope == scope } ?: Tab.SONGS else null
+
+internal val Recent.isPeople get() = (scope as? Scope.In)?.kind.let { it == GroupKind.ARTIST || it == GroupKind.ALBUM_ARTIST }
+
+internal fun Recent.name(resources: Resources): String =
+    tab?.let { resources.getString(it.label) } ?: playlist?.name ?: group?.name ?: resources.getString(((scope as? Scope.In)?.kind ?: GroupKind.ALBUM).unknown)
 
 /** What was played from last, two beside each other. */
 @Composable
@@ -461,8 +474,8 @@ private fun RecentTile(desk: Desk, ui: LibraryUi, recent: Recent, modifier: Modi
     val kind = (recent.scope as? Scope.In)?.kind
     val group = recent.group
     val playlist = recent.playlist
-    val tab = if (group == null && playlist == null) tabOf(recent.scope) else null
-    val people = kind == GroupKind.ARTIST || kind == GroupKind.ALBUM_ARTIST
+    val tab = recent.tab
+    val people = recent.isPeople
     val arts = if (tab != null) emptyList() else if (group?.art != null) listOf(group.art!!) else rememberCovers(desk.model, recent.scope)
     val departure = rememberDeparture(if (group != null && kind != null) ui.next(Place.OfGroup(kind, group)) else "")
     Row(
@@ -477,8 +490,7 @@ private fun RecentTile(desk: Desk, ui: LibraryUi, recent: Recent, modifier: Modi
         if (people) MoonDisc(arts?.firstOrNull(), Covers.Size.SMALL, cover.padding(5.dp))
         else if (arts?.isEmpty() == true) Box(Modifier.size(56.dp).background(Nour.colors.raised), Alignment.Center) { Icon(tab?.icon ?: playlist?.kind?.icon ?: kind?.icon ?: Icons.Playlist, Nour.colors.muted) }
         else Box(cover) { if (arts != null) Cover(arts[0], Covers.Size.SMALL) }
-        val name = if (tab != null) stringResource(tab.label) else playlist?.name ?: group?.name ?: stringResource((kind ?: GroupKind.ALBUM).unknown)
-        Text(name, Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), Nour.type.small.copy(fontWeight = FontWeight(500)), lines = 2)
+        Text(recent.name(LocalResources.current), Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), Nour.type.small.copy(fontWeight = FontWeight(500)), lines = 2)
     }
 }
 

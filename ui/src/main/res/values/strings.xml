@@ -671,6 +671,27 @@
     <string name="all_vibes">All vibes</string>
     <string name="all_recent">All songs by the day they were added</string>
     <string name="this_week">This week</string>
+    <string name="brand" translatable="false">NOURMAN</string>
+    <string name="widgets">Home screen widgets</string>
+    <string name="widgets_help">They show what the app knows right now, in the colors you chose for it.</string>
+    <string name="widgets_help_by_hand">They show what the app knows right now, in the colors you chose for it. To add one, hold an empty place on your home screen and choose Widgets.</string>
+    <string name="widgets_ground">Widget background</string>
+    <string name="widget_player">Player</string>
+    <string name="widget_player_help">The current song with its buttons. One row high it is a strip, and three rows high it also shows what comes next.</string>
+    <string name="widget_eclipse">Eclipse</string>
+    <string name="widget_eclipse_help">The cover as a moon on your wallpaper. Tap it to play or pause.</string>
+    <string name="widget_tonight">Tonight\'s moon</string>
+    <string name="widget_tonight_help">The moon as it stands in the sky, and the mix for it.</string>
+    <string name="widget_week">Listening this week</string>
+    <string name="widget_week_help">Seven moons. The longer you listened on a day, the fuller it is.</string>
+    <string name="widget_week_spoken">Listened this week: %1$s</string>
+    <string name="widget_recents">Jump back in</string>
+    <string name="widget_recents_help">Albums, artists and playlists you played last.</string>
+    <string name="widget_nothing">Songs you play appear here</string>
+    <string name="widget_no_recents">Albums, artists and playlists you play appear here</string>
+    <string name="open_app">Open NOURMAN</string>
+    <string name="add">Add</string>
+    <string name="widget_add">Add %1$s to the home screen</string>
     <string name="mix_tonight">Tonight\'s mix</string>
     <string name="mix_tonight_help">As lively as the moon is bright. It begins quietly, rises to the middle and sets again.</string>
     <string name="mix_lot_help">Drawn by lot, and different every day.</string>

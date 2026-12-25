@@ -85,10 +85,11 @@ internal fun MorePage(desk: Desk, ui: LibraryUi) {
         item { Text("", Modifier.padding(top = 8.dp)) }
         item { MoreRow(Icons.Sound, stringResource(R.string.sound_and_sleep), entrance, 2 + others.size, onClick = desk.openSound) }
         item { MoreRow(Icons.Appearance, stringResource(R.string.customize), entrance, 3 + others.size) { desk.openDesign(Target()) } }
-        item { MoreRow(Icons.Folder, stringResource(R.string.sources), entrance, 4 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) } }
+        if (desk.model.widgets != null) item { MoreRow(Icons.Home, stringResource(R.string.widgets), entrance, 4 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.WIDGETS)) } }
+        item { MoreRow(Icons.Folder, stringResource(R.string.sources), entrance, 5 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) } }
         item {
             MoreRow(
-                Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 5 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
+                Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 6 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
             ) { desk.send(LibraryAction.OpenScreen(Screen.LYRICS)) }
         }
     }

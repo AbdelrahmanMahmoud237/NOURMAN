@@ -193,6 +193,7 @@ class PlaybackTest {
         override val playerSettings get() = error("not used")
         override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
         override suspend fun findItems(mediaIds: List<String>) = List<MediaItem?>(mediaIds.size) { null }
+        override fun onPlayer(player: Player?) = Unit
     }
 
     /** The history must say what was heard, not what was opened or jumped over. */

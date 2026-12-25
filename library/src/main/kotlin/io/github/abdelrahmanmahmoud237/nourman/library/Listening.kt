@@ -62,7 +62,10 @@ data class Listen(@Embedded val song: Song, val startedAt: Long, val zone: Int, 
 }
 
 /** A list the user played from. [group] or [playlist] tell more about it, if it is one. */
-data class Recent(val scope: Scope, val group: Group?, val playlist: Playlist?)
+data class Recent(val scope: Scope, val group: Group?, val playlist: Playlist?) {
+    /** Finds it again, see [Library.recent]. */
+    val id: String get() = scope.save().orEmpty()
+}
 
 /** Days in a row with music. [last] is the longest one's last day. */
 data class Streak(val now: Int, val longest: Int, val last: Long) {

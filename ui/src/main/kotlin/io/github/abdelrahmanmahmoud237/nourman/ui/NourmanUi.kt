@@ -59,11 +59,14 @@ internal val NavHeight = 56.dp
 /** Two lines of text and some room, more for those who need large text. */
 internal val MiniHeight: Dp @Composable get() = max(64.dp, with(LocalDensity.current) { 41.sp.toDp() } + 14.dp)
 
+/** The user comes from outside of the app, from the notification or a widget, and wants to see the player or a list. Each time is another one. */
+class Arrival(val toPlayer: Boolean)
+
 /** The whole app: the library at the back, the player as a sheet over it, and the queue and the lyrics as sheets over the player. */
 @Composable
 fun NourmanUi(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings,
-    appearance: Appearance, backup: Backup, openPlayer: Int,
+    appearance: Appearance, backup: Backup, arrival: Arrival?,
 ) {
     val custom by appearance.custom.collectAsStateWithLifecycle()
     val state by connection.state.collectAsStateWithLifecycle()
@@ -94,8 +97,10 @@ fun NourmanUi(
     // The focus moves away instead of being cleared, because old Android versions give a cleared focus back to the field.
     val away = remember { FocusRequester() }
     LaunchedEffect(player.isOpen) { if (player.isOpen) away.requestFocus() }
-    // Each notification tap raises the number.
-    LaunchedEffect(openPlayer) { if (openPlayer > 0) player.open() }
+    LaunchedEffect(arrival) {
+        if (arrival?.toPlayer == true) player.open()
+        else if (arrival != null) for (sheet in listOf(design, sound, orbit, lyrics, queue, player)) sheet.close()
+    }
     // Reading the look takes a moment after the app starts. Showing another one first would be a flash.
     val behind = general ?: return
     val list = listTheme ?: return

@@ -50,9 +50,12 @@ internal fun Formed(form: Form, content: @Composable () -> Unit) = BoxWithConstr
 /** The density a [form] has on this screen. */
 internal fun ComposeTestRule.densityOf(form: Form) = Density(onNodeWithTag("form", true).fetchSemanticsNode().size.width / form.wide.toFloat(), form.text)
 
-/** Keeps a picture of the screen, for people to look at. Gradle copies it to build/outputs/connected_android_test_additional_output. */
-internal fun ComposeTestRule.picture(name: String) {
+/** Keeps a picture of the screen, for people to look at. */
+internal fun ComposeTestRule.picture(name: String) = keep(name, onNodeWithTag("form", true).captureToImage().asAndroidBitmap())
+
+/** Keeps a picture. Gradle copies it to build/outputs/connected_android_test_additional_output. */
+internal fun keep(name: String, picture: Bitmap) {
     val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir("pictures")!!
     folder.mkdirs()
-    File(folder, "$name.png").outputStream().use { onNodeWithTag("form", true).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 }

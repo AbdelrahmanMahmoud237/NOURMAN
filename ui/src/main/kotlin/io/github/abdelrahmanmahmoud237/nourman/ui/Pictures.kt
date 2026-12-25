@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -55,6 +56,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.Palette
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 
@@ -73,6 +75,20 @@ internal fun rememberTone(art: String?): Int? {
     return tone
 }
 
+/** Draws the moon that stands for a day. */
+internal fun dayMoon(size: Size, phase: Float, colors: Palette): DrawScope.() -> Unit {
+    val r = size.minDimension / 2
+    val middle = Offset(size.width / 2, size.height / 2)
+    // A ball in the light, not a flat disc.
+    val light = Brush.radialGradient(listOf(lerp(colors.raised, colors.text, 0.86f), lerp(colors.raised, colors.text, 0.4f)), middle + Offset(0.3f * r, -0.34f * r), 1.6f * r)
+    val path = Path().also { Moon.outline(it, middle, r, phase) }
+    return {
+        drawCircle(colors.raised, r)
+        drawPath(path, light)
+        drawCircle(colors.line, r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+    }
+}
+
 /**
  * A picture as a moon. [phase] says how much of it is lit, as [Moon.phase] does; without one all of it is. The edge between light
  * and shadow is soft, and the lit rim is thin and bright.
@@ -81,20 +97,7 @@ internal fun rememberTone(art: String?): Int? {
 internal fun MoonDisc(art: String?, size: Covers.Size, modifier: Modifier = Modifier, phase: Float? = null) {
     val colors = Nour.colors
     // Without a picture it is a moon like those that stand for days.
-    if (art == null && phase != null) return Spacer(modifier.drawWithCache {
-        val path = Path()
-        val r = this.size.minDimension / 2
-        val middle = Offset(this.size.width / 2, this.size.height / 2)
-        // A ball in the light, not a flat disc.
-        val light = Brush.radialGradient(listOf(lerp(colors.raised, colors.text, 0.86f), lerp(colors.raised, colors.text, 0.4f)), middle + Offset(0.3f * r, -0.34f * r), 1.6f * r)
-        path.rewind()
-        Moon.outline(path, middle, r, phase)
-        onDrawBehind {
-            drawCircle(colors.raised, r)
-            drawPath(path, light)
-            drawCircle(colors.line, r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
-        }
-    })
+    if (art == null && phase != null) return Spacer(modifier.drawWithCache { onDrawBehind(dayMoon(this.size, phase, colors)) })
     Box(modifier.drawWithCache {
         val middle = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2

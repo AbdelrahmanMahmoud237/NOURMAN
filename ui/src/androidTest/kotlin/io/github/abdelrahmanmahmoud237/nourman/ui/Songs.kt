@@ -19,9 +19,10 @@ import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 
 /** What the app is for its screens. */
-internal class Host(base: Context, override val library: Library) : Application(), LibraryHost, AppearanceHost {
+internal class Host(base: Context, override val library: Library) : Application(), LibraryHost, AppearanceHost, WidgetHost {
     init { attachBaseContext(base) }
     override val appearance by lazy { Appearance(base, library) }
+    override val widgets by lazy { Widgets(base, library, drawnCovers(base), appearance) }
 }
 
 /** Writes the songs A to E into the database of the library, because real files would need a permission. Then [more] can be added. */

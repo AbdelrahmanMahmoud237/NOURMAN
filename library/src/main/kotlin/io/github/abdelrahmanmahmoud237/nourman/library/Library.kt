@@ -378,14 +378,17 @@ class Library(context: Context) {
 
     /** The lists the user played from, the latest first. Those that are gone or empty are left out. */
     fun recents(limit: Int): Flow<List<Recent>> = combine(listening.recents, lists.all) { scopes, playlists ->
-        scopes.asFlow().mapNotNull { scope ->
-            when (scope) {
-                is Scope.In -> group(scope.kind, scope.key)?.let { Recent(scope, it, null) }
-                is Scope.Playlist -> playlists.find { it.id == scope.id }?.let { Recent(it.scope, null, it) }
-                else -> Recent(scope, null, null)
-            }
-        }.take(limit).toList()
+        scopes.asFlow().mapNotNull { recent(it, playlists) }.take(limit).toList()
     }.distinctUntilChanged()
+
+    /** The list with this [Recent.id]. Null if it is gone. */
+    suspend fun recent(id: String): Recent? = scopeOf(id)?.let { recent(it, lists.all.first()) }
+
+    private suspend fun recent(scope: Scope, playlists: List<Playlist>): Recent? = when (scope) {
+        is Scope.In -> group(scope.kind, scope.key)?.let { Recent(scope, it, null) }
+        is Scope.Playlist -> playlists.find { it.id == scope.id }?.let { Recent(it.scope, null, it) }
+        else -> Recent(scope, null, null)
+    }
 
     private val mixes by lazy { Mixes(db, listening) }
     /** Songs for the night of [day], as lively as [light] (0 to 1) says, or by chance if that is null. */

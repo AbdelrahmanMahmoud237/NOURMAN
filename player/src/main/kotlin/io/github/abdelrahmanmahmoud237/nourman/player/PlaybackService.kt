@@ -18,7 +18,6 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -46,6 +45,9 @@ interface PlaybackHost {
 
     /** Looks up the songs of a saved queue, null for those that are gone. */
     suspend fun findItems(mediaIds: List<String>): List<MediaItem?>
+
+    /** Called on the main thread with the player when one starts, and with null before it ends. Its queue is still empty then. */
+    fun onPlayer(player: Player?)
 }
 
 /** Lets the application supply artwork, because only it can read pictures inside music files. */
@@ -103,7 +105,8 @@ class PlaybackService : MediaSessionService() {
         }
         scope.launch { settings.sound.filterNotNull().collect(player::apply) }
         scope.launch { settings.sleep.collect { player.sleep = it } }
-        store = QueueStore(File(noBackupFilesDir, "queue"), player, scope, host::findItems)
+        store = QueueStore(QueueStore.file(this), player, scope, host::findItems)
+        host.onPlayer(player)
     }
 
     companion object {
@@ -125,6 +128,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        (application as? PlaybackHost)?.onPlayer(null)
         store?.close()
         counter?.close()
         scope.cancel()

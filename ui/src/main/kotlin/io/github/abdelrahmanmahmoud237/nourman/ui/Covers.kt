@@ -8,8 +8,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,10 +22,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
+import io.github.abdelrahmanmahmoud237.nourman.theme.Palette
 import io.github.abdelrahmanmahmoud237.nourman.theme.Tone
 import java.io.File
 import java.io.IOException
@@ -156,10 +157,12 @@ fun Cover(art: String?, size: Covers.Size, modifier: Modifier = Modifier) {
     LaunchedEffect(art, size) { if (image == null && art != null) image = covers.load(art, size) }
     val shown = image ?: art?.let { covers.cached(it, Covers.Size.SMALL) }
     if (shown != null) return Image(shown, null, modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    val line = Nour.colors.line
-    Box(
-        modifier.fillMaxSize().background(Nour.colors.raised).drawBehind {
-            drawCircle(line, this.size.minDimension * 0.33f, style = Stroke(1.dp.toPx()))
-        },
-    )
+    val colors = Nour.colors
+    Spacer(modifier.fillMaxSize().drawBehind { noCover(colors) })
+}
+
+/** The empty moon. */
+internal fun DrawScope.noCover(colors: Palette) {
+    drawRect(colors.raised)
+    drawCircle(colors.line, size.minDimension * 0.33f, style = Stroke(1.dp.toPx()))
 }
