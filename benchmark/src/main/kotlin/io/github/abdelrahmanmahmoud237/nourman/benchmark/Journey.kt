@@ -11,6 +11,8 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.nio.ByteBuffer
+import java.util.Locale
 
 internal const val APP = "io.github.abdelrahmanmahmoud237.nourman"
 
@@ -20,14 +22,36 @@ internal fun prepare() {
     val device = UiDevice.getInstance(instrumentation)
     device.executeShellCommand("pm grant $APP android.permission.${if (Build.VERSION.SDK_INT >= 33) "READ_MEDIA_AUDIO" else "READ_EXTERNAL_STORAGE"}")
     if (device.executeShellCommand("ls /sdcard/Music").isNotBlank()) return
-    val folder = instrumentation.context.getExternalFilesDir(null)!!
-    device.executeShellCommand("mkdir -p /sdcard/Music/Benchmark")
-    for (name in listOf("flac.flac", "mp3.mp3", "opus.opus", "vorbis.ogg", "aac.m4a", "gapless_a.flac", "gapless_b.flac", "wav_16.wav")) {
-        val file = File(folder, name)
-        instrumentation.context.assets.open(name).use { from -> file.outputStream().use(from::copyTo) }
-        repeat(25) { device.executeShellCommand("cp ${file.path} /sdcard/Music/Benchmark/$it-$name") }
-    }
+    val folder = File(instrumentation.context.getExternalFilesDir(null)!!, "Benchmark").apply { mkdirs() }
+    val sound = withoutTag(instrumentation.context.assets.open("mp3.mp3").use { it.readBytes() })
+    repeat(SONGS) { File(folder, "$it.mp3").writeBytes(tag(it) + sound) }
+    device.executeShellCommand("cp -r ${folder.path} /sdcard/Music/")
     device.executeShellCommand("content call --uri content://media --method scan_volume --arg external_primary")
+}
+
+private const val SONGS = 240
+private val WORDS = "paper river glass signal echo harbor velvet orbit dust copper winter neon hollow tide window".split(' ')
+
+private fun withoutTag(mp3: ByteArray): ByteArray {
+    if (String(mp3, 0, 3, Charsets.ISO_8859_1) != "ID3") return mp3
+    val size = (6..9).fold(0) { sum, i -> (sum shl 7) + mp3[i] }
+    return mp3.copyOfRange(10 + size, mp3.size)
+}
+
+/** An ID3 tag with made-up names and lyrics, so that lists, albums and the search in lyrics have something to do. */
+private fun tag(song: Int): ByteArray {
+    fun words(from: Int, count: Int) = (0 until count).joinToString(" ") { WORDS[(from * 7 + it * (3 + from % 4)) % WORDS.size] }
+    fun number(n: Int) = ByteBuffer.allocate(4).putInt(n).array()
+    fun frame(id: String, before: ByteArray, text: String): ByteArray {
+        val body = before + text.toByteArray(Charsets.ISO_8859_1)
+        return id.toByteArray() + number(body.size) + ByteArray(2) + body
+    }
+    val latin = byteArrayOf(0)
+    val lyrics = (0 until 30).joinToString("\n") { "[00:%02d.00]%s".format(Locale.ROOT, it, words(song + it, 6)) }
+    val frames = frame("TIT2", latin, words(song, 2) + " $song") + frame("TPE1", latin, words(song / 12, 1) + " band") +
+        frame("TALB", latin, words(song / 8, 2)) + frame("USLT", latin + "eng".toByteArray() + 0, lyrics)
+    val size = ByteArray(4) { (frames.size shr (21 - 7 * it) and 0x7F).toByte() }
+    return "ID3".toByteArray() + byteArrayOf(3, 0, 0) + size + frames
 }
 
 private const val WAIT_MS = 10_000L
@@ -65,8 +89,8 @@ private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 3) 
 internal fun MacrobenchmarkScope.lookAround() {
     fling()
     tap(By.desc("Search"))
-    (device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS) ?: error("No field to search")).text = "a"
-    device.waitForIdle()
+    (device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS) ?: error("No field to search")).text = "paper"
+    check(device.wait(Until.hasObject(By.text("Lyrics")), WAIT_MS)) { "The search found no lyrics" }
     tap(By.desc("Back"))
     tap(By.text("Albums"))
     fling(1)
