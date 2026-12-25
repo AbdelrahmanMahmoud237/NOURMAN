@@ -2,7 +2,9 @@
 package io.github.abdelrahmanmahmoud237.nourman.player
 
 import android.app.PendingIntent
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -18,6 +20,7 @@ interface PlaybackHost {
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val player = MpvPlayer(this)

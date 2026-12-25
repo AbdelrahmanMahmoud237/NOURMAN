@@ -44,7 +44,7 @@ def main():
             album, artist = i // 10, i // 40
             words = ARABIC if artist % 5 == 0 else WORDS
             name = " ".join(rng.sample(words, 2))
-            tags = {"TIT2": f"{name} {i}", "TPE1": f"{words[artist % len(words)]} {artist}", "TALB": f"{rng.choice(words)} {album}",
+            tags = {"TIT2": f"{name} {i}", "TPE1": f"{words[artist % len(words)]} {artist}", "TALB": f"{words[album % len(words)]} {album}",
                     "TRCK": f"{i % 10 + 1}/10", "TYER": 1970 + album % 55, "TCON": GENRES[artist % len(GENRES)]}
             data = id3(tags) + audio
             info = tarfile.TarInfo(f"Artist {artist}/Album {album}/{i % 10 + 1:02} {i}.mp3")

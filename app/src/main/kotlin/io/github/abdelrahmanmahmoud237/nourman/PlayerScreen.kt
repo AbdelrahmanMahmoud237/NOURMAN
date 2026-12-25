@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +61,8 @@ fun PlayerScreen(connection: PlayerConnection, onClose: () -> Unit) {
 
 @Composable
 private fun Queue(connection: PlayerConnection, state: PlayerState, onClick: (Int) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    // Starts at the current song: a queue can hold thousands.
+    LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(state.currentIndex.coerceAtLeast(0))) {
         items(state.count) { index ->
             BasicText(
                 connection.titleAt(index) ?: stringResource(R.string.unknown_file),

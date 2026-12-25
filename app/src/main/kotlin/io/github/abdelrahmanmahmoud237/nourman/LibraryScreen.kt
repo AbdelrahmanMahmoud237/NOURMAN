@@ -219,7 +219,7 @@ private fun Empty(model: LibraryViewModel, ui: LibraryUi) {
 private fun ScanStatus(model: LibraryViewModel) {
     val scan by model.scan.collectAsStateWithLifecycle()
     val text = when (val s = scan) {
-        is ScanState.Running -> stringResource(R.string.scanning, s.done, s.total)
+        is ScanState.Running -> if (s.total > 0) stringResource(R.string.scanning, s.done, s.total) else return
         is ScanState.Idle -> if (s.failed) stringResource(R.string.scan_failed) else return
     }
     BasicText(text, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = Mono.copy(color = Muted))

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +38,7 @@ import kotlinx.coroutines.withContext
 sealed interface ScanState {
     /** [last] is null until a scan has finished. */
     data class Idle(val last: ScanResult? = null, val failed: Boolean = false) : ScanState
+    /** [total] is 0 until the changed files are known. */
     data class Running(val done: Int, val total: Int) : ScanState
 }
 
@@ -53,6 +55,7 @@ class Library(context: Context) {
     private val scanner by lazy { Scanner(db, AllSources(app)) }
     private val scanning = Mutex()
     private val requests = Channel<Unit>(Channel.CONFLATED)
+    private var last: ScanResult? = null
     private val mutableScanState = MutableStateFlow<ScanState>(ScanState.Idle())
     val scanState: StateFlow<ScanState> = mutableScanState
 
@@ -73,13 +76,17 @@ class Library(context: Context) {
         scope.launch(Dispatchers.IO) { ScanWorker.schedule(app) }
     }
 
-    fun requestScan() { requests.trySend(Unit) }
+    fun requestScan() {
+        // Shown at once: the scan itself can start a few seconds later.
+        mutableScanState.update { if (it is ScanState.Idle) ScanState.Running(0, 0) else it }
+        requests.trySend(Unit)
+    }
 
     /** Runs one scan, after any scan already running. Returns false if it failed. */
     internal suspend fun scan(): Boolean = scanning.withLock {
-        val last = (mutableScanState.value as? ScanState.Idle)?.last
         try {
             val result = scanner.scan { done, total -> if (total > 0) mutableScanState.value = ScanState.Running(done, total) }
+            last = result
             mutableScanState.value = ScanState.Idle(result)
             true
         } catch (e: CancellationException) {

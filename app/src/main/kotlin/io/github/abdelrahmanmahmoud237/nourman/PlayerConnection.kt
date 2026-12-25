@@ -54,6 +54,7 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
     private val future = MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java)))
         .buildAsync()
     private var controller: MediaController? = null
+    private var early: PlayerAction? = null
 
     init {
         future.addListener({
@@ -64,13 +65,16 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
                 })
                 publish(c)
             }
+            early?.let(::send)
+            early = null
         }, ContextCompat.getMainExecutor(app))
     }
 
     fun positionMs(): Long = controller?.currentPosition ?: 0
 
     fun send(action: PlayerAction) {
-        val c = controller ?: return
+        // Connecting takes a moment after the app starts. The last tap in that time must not get lost.
+        val c = controller ?: run { early = action; return }
         when (action) {
             is PlayerAction.PlaySongs -> scope.launch {
                 val items = withContext(Dispatchers.Default) { action.songs.map(::mediaItem) }
