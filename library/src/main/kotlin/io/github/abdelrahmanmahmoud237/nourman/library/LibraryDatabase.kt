@@ -186,6 +186,10 @@ internal interface BrowseDao {
     fun groupsNow(query: RoomRawQuery): Flow<List<Group>>
 
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
+    @RawQuery suspend fun mixRows(query: RoomRawQuery): List<MixRow>
+    /** The albums whose songs came last. */
+    @Sql("SELECT albumId FROM tracks WHERE available AND albumId IS NOT NULL GROUP BY albumId ORDER BY MAX(added) DESC, albumId DESC LIMIT :limit")
+    fun newAlbums(limit: Int): Flow<List<Long>>
 
     @RawQuery suspend fun songList(query: RoomRawQuery): List<Song>
     @RawQuery suspend fun groupList(query: RoomRawQuery): List<Group>

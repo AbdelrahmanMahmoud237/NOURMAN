@@ -47,10 +47,12 @@ sealed interface Scope {
     /** The songs directly in a playlist or folder. */
     data class Playlist(val id: Long) : Scope
     data class Smart(val id: Long, val rules: Rules) : Scope
+    /** These songs in this order. */
+    data class Mix(val songs: List<Long>) : Scope
 }
 
-/** How a list is called where it has to be saved. */
-internal fun Scope.save(): String = when (this) {
+/** How a list is called where it has to be saved. Null for a mix, which is another one tomorrow. */
+internal fun Scope.save(): String? = when (this) {
     Scope.All -> "all"
     Scope.RecentlyAdded -> "added"
     Scope.RecentlyPlayed -> "played"
@@ -59,6 +61,7 @@ internal fun Scope.save(): String = when (this) {
     is Scope.In -> "in:${kind.name}:$key"
     is Scope.Playlist -> "playlist:$id"
     is Scope.Smart -> "playlist:$id"
+    is Scope.Mix -> null
 }
 
 /** Smart playlists come back as ordinary ones, because only the database has their rules. */
@@ -77,7 +80,7 @@ enum class GroupKind { ALBUM, ARTIST, ALBUM_ARTIST, GENRE, FOLDER, YEAR, VIBE }
 
 enum class SongSort(internal vararg val sql: String) {
     TITLE("t.titleKey"), ARTIST("t.artistKey"), ALBUM("a.nameKey"), TRACK_NUMBER("IFNULL(t.disc, 1)", "t.track"), YEAR("t.year"),
-    /** The order the user gave a playlist. Only there. */
+    /** The order the user gave a playlist, or that of a mix. Only there. */
     POSITION("e.position"),
     DURATION("t.durationMs"), FORMAT("t.codec"), FILE_NAME("f.name COLLATE NOCASE"), ADDED("t.added"), PLAYS("t.plays"),
     TEMPO("y.tempo"), ENERGY("y.energy"), LAST_PLAYED("t.lastPlayed"),
@@ -136,16 +139,22 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
                 is Scope.In -> where += inGroup(scope, args)
                 is Scope.Playlist -> { where += "e.playlistId = ?"; args += scope.id }
                 is Scope.Smart -> where += matching(scope.rules, args)
+                is Scope.Mix -> Unit // the join leaves only its songs
             }
-            // Only playlists have an order of their own.
-            val known = if (scope is Scope.Playlist) orders else orders.filter { it.by != SongSort.POSITION }
+            // Only playlists and mixes have an order of their own.
+            val known = if (scope is Scope.Playlist || scope is Scope.Mix) orders else orders.filter { it.by != SongSort.POSITION }
+            val join = when (scope) {
+                is Scope.Playlist -> "JOIN playlist_entries e ON e.trackId = t.id "
+                is Scope.Mix -> "JOIN (${scope.songs.withIndex().joinToString(" UNION ALL ") { "SELECT ${it.value} AS id, ${it.index} AS position" }.ifEmpty { "SELECT 0 AS id, 0 AS position" }}) e ON e.id = t.id "
+                else -> ""
+            }
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let {
                 where += "(t.titleKey LIKE ? ESCAPE '\\' OR t.artistKey LIKE ? ESCAPE '\\' OR a.nameKey LIKE ? ESCAPE '\\')"
                 repeat(3) { _ -> args += it }
             }
             return Query(
-                "SELECT $columns $FROM ${if (scope is Scope.Playlist) "JOIN playlist_entries e ON e.trackId = t.id " else ""}" +
+                "SELECT $columns $FROM $join" +
                     "WHERE ${where.joinToString(" AND ")} ORDER BY ${order(known.map { it.by.sql.toList() to it.descending }, if (scope is Scope.Playlist) "e.id" else "t.id")}", args,
             )
         }
@@ -237,7 +246,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
 
         /** The pictures of up to [limit] different albums in [scope], in the order of a playlist or else the newest first. */
         fun covers(scope: Scope, limit: Int): Query {
-            val order = if (scope is Scope.Playlist) "e.position" else "-IFNULL(t.year, 0)"
+            val order = if (scope is Scope.Playlist || scope is Scope.Mix) "e.position" else "-IFNULL(t.year, 0)"
             val all = songs("$ART AS art, IFNULL(t.albumId, -t.id) AS album, $order AS place", scope, emptyList(), Filter())
             return Query("SELECT art, MIN(place) FROM (${all.sql}) WHERE art IS NOT NULL GROUP BY album ORDER BY MIN(place), album LIMIT $limit", all.args)
         }
@@ -273,6 +282,41 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
 
         fun history(): Query =
             Query("SELECT $SONG$NO_ENTRY, l.startedAt, l.zone, l.heardMs, t.available AS here FROM listens l JOIN tracks t ON t.id = l.trackId $REST ORDER BY l.startedAt DESC, l.trackId", emptyList())
+
+        /** Looks like chance, but is the same for the same song on the same [day]. [Mixes.chance] does the same. */
+        private fun chance(day: Long) = "((t.id * 48271 + $day * 16807) % 65521) / 65521.0"
+        private const val ARTIST = "IFNULL(t.albumArtistId, -t.id)"
+        /** Neither jingles nor recordings of whole evenings. */
+        private const val SONGLIKE = "t.available AND t.durationMs BETWEEN 45000 AND 900000"
+
+        /** The best songs by [score] (the lowest first). No artist gets more than a few of the places as long as there are others. */
+        private fun mix(score: String, where: String, limit: Int, from: String = "FROM tracks t") = Query(
+            "SELECT id FROM (SELECT id, score, ROW_NUMBER() OVER (PARTITION BY artist ORDER BY score, id) AS place FROM " +
+                "(SELECT t.id AS id, $ARTIST AS artist, $score AS score $from WHERE $SONGLIKE AND $where)) ORDER BY place > ${Mixes.BY_ONE}, score, id LIMIT $limit", emptyList(),
+        )
+
+        /** Songs whose place between the quietest and the liveliest one is close to [light]. */
+        fun byLight(light: Float, day: Long, limit: Int) = mix(
+            "ABS(PERCENT_RANK() OVER (ORDER BY y.energy) - ${light.coerceIn(0f, 1f).toDouble()}) + 0.3 * ${chance(day)} - 0.06 * t.favorite", "y.energy IS NOT NULL", limit,
+            "FROM tracks t JOIN analysis y ON y.trackId = t.id",
+        )
+        fun byChance(day: Long, limit: Int) = mix(chance(day), "1", limit)
+        fun unheard(day: Long, limit: Int) = mix(chance(day), "t.plays = 0 AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.trackId = t.id)", limit)
+        fun restedFavorites(day: Long, limit: Int) = mix(chance(day), "t.favorite AND IFNULL(t.lastPlayed, 0) < ${(day - 30) * 86_400_000}", limit)
+        fun ofGenre(genre: Long, day: Long, limit: Int) = mix("${chance(day)} - 0.1 * t.favorite", "t.id IN (SELECT trackId FROM track_genres WHERE genreId = $genre)", limit)
+        /** Of the songs that were played most until two months ago, some others each day. */
+        fun forgotten(day: Long, limit: Int) = mix(
+            chance(day), "t.id IN (SELECT id FROM tracks WHERE available AND plays > 2 AND lastPlayed < ${(day - 60) * 86_400_000} ORDER BY plays DESC, id LIMIT ${4 * limit})", limit,
+        )
+
+        /** What there is to compare all songs with [song]. */
+        fun around(song: Long): Query {
+            fun shares(table: String, id: String) = "t.id IN (SELECT a.trackId FROM $table a WHERE a.$id IN (SELECT b.$id FROM $table b WHERE b.trackId = $song))"
+            return Query(
+                "SELECT t.id, $ARTIST AS artist, t.year, y.tempo, y.energy, y.brightness, ${shares("track_genres", "genreId")} AS sameGenre, ${shares("track_artists", "artistId")} AS sameArtist " +
+                    "FROM tracks t LEFT JOIN analysis y ON y.trackId = t.id WHERE $SONGLIKE OR t.id = $song", emptyList(),
+            )
+        }
 
         private fun inGroup(scope: Scope.In, args: MutableList<Any>): String {
             val none = scope.key.isEmpty()

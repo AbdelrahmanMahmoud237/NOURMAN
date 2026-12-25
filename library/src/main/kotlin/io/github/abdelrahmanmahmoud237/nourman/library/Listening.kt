@@ -252,7 +252,8 @@ class Listening internal constructor(private val db: LibraryDatabase, private va
     fun history(): Flow<PagingData<Listen>> = Pager(PagingConfig(pageSize = 60, maxSize = 420)) { dao.history(Query.history().toRoom()) }.flow
 
     internal suspend fun played(scope: Scope) {
-        if (on.first()) dao.batch { dao.setRecent(scope.save(), System.currentTimeMillis()); dao.trimRecents() }
+        val name = scope.save() ?: return
+        if (on.first()) dao.batch { dao.setRecent(name, System.currentTimeMillis()); dao.trimRecents() }
     }
     internal val recents: Flow<List<Scope>> get() = dao.recents().distinctUntilChanged().map { all -> all.mapNotNull(::scopeOf) }
 

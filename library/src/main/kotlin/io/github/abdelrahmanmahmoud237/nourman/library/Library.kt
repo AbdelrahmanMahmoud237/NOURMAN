@@ -387,6 +387,16 @@ class Library(context: Context) {
         }.take(limit).toList()
     }.distinctUntilChanged()
 
+    private val mixes by lazy { Mixes(db, listening) }
+    /** Songs for the night of [day], as lively as [light] (0 to 1) says. */
+    suspend fun tonight(light: Float, day: Long): Tonight = withContext(Dispatchers.IO) { mixes.tonight(light, day) }
+    /** The other lists that were put together for [day]. */
+    suspend fun mixes(day: Long): List<Mix> = withContext(Dispatchers.IO) { mixes.of(day) }
+    /** Songs that sound like this one, which comes first. Another choice each time. Null if too little is known about it. */
+    suspend fun similar(song: Song): Mix? = withContext(Dispatchers.Default) { mixes.similar(song, System.nanoTime() and 0xFFFF) }
+    /** The albums that were added last. */
+    fun newAlbums(limit: Int): Flow<List<Group>> = db.browse().newAlbums(limit).distinctUntilChanged().map { ids -> ids.mapNotNull { group(GroupKind.ALBUM, "$it") } }
+
     /** The whole history, for a backup. */
     suspend fun exportListens(): List<PortableListens> = withContext(Dispatchers.IO) { listening.export() }
     /** Adds the history of a backup. Songs that are not in the library yet get theirs when a scan finds them. */
@@ -446,9 +456,9 @@ class Library(context: Context) {
     suspend fun setGridColumns(columns: Int) { app.listSettings.edit { it[GRID_COLUMNS] = columns } }
 
     /** The order the user chose for this kind of list. All albums share one order, all artists another. */
-    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = if (scope is Scope.Smart) flowOf(PlaylistStore.order(scope)) else orders(name(scope), default(scope), SongSort::valueOf)
-    /** A smart playlist keeps its order with its rules instead. */
-    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) { if (scope !is Scope.Smart) save(name(scope), orders) }
+    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = if (scope is Scope.Smart || scope is Scope.Mix) flowOf(default(scope)) else orders(name(scope), default(scope), SongSort::valueOf)
+    /** A smart playlist keeps its order with its rules instead, and a mix has only one. */
+    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) { if (scope !is Scope.Smart && scope !is Scope.Mix) save(name(scope), orders) }
     fun groupOrders(kind: GroupKind): Flow<List<Order<GroupSort>>> = orders("groups.$kind", listOf(Order(GroupSort.NAME)), GroupSort::valueOf)
     suspend fun setGroupOrders(kind: GroupKind, orders: List<Order<GroupSort>>) = save("groups.$kind", orders)
 
@@ -474,6 +484,7 @@ class Library(context: Context) {
         is Scope.In -> "songs.${scope.kind}"
         is Scope.Playlist -> "songs.playlist.${scope.id}"
         is Scope.Smart -> "songs.smart"
+        is Scope.Mix -> "songs.mix"
     }
 
     private fun default(scope: Scope): List<Order<SongSort>> = when (scope) {
@@ -482,6 +493,7 @@ class Library(context: Context) {
         Scope.RecentlyPlayed -> listOf(Order(SongSort.LAST_PLAYED, true))
         Scope.MostPlayed -> listOf(Order(SongSort.PLAYS, true), Order(SongSort.TITLE))
         is Scope.Playlist, is Scope.Smart -> PlaylistStore.order(scope)
+        is Scope.Mix -> listOf(Order(SongSort.POSITION))
         is Scope.In -> when (scope.kind) {
             GroupKind.ALBUM -> listOf(Order(SongSort.TRACK_NUMBER), Order(SongSort.FILE_NAME))
             GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> listOf(Order(SongSort.YEAR), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
