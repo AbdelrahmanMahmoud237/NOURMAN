@@ -4,9 +4,30 @@ package io.github.abdelrahmanmahmoud237.nourman.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+
+/** A drawing that comes in every [IconStyle]. Each is made when it is first shown. */
+class Glyph internal constructor(private val path: String, private val mirror: Boolean, private val solid: Boolean) {
+    private val made = arrayOfNulls<ImageVector>(IconStyle.entries.size)
+
+    fun vector(style: IconStyle): ImageVector = made[style.ordinal] ?: ImageVector.Builder(path, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror).apply {
+        val white = SolidColor(Color.White)
+        val round = style == IconStyle.ROUND
+        val width = when {
+            solid -> if (round) 1.6f else 0f
+            style == IconStyle.FINE -> 1f
+            style == IconStyle.BOLD -> 2.4f
+            else -> 1.6f
+        }
+        addPath(
+            addPathNodes(path), fill = if (solid) white else null, stroke = if (width > 0) white else null, strokeLineWidth = width,
+            strokeLineCap = if (round) StrokeCap.Round else StrokeCap.Square, strokeLineJoin = if (round) StrokeJoin.Round else StrokeJoin.Miter,
+        )
+    }.build().also { made[style.ordinal] = it }
+}
 
 /** Thin square-ended lines for tools, solid shapes for playback. Drawn on a 24 by 24 grid. Arc flags need spaces around them here. */
 object Icons {
@@ -37,6 +58,14 @@ object Icons {
     val Undo = line("M8 5L4 9l4 4M4 9h11a5 5 0 0 1 0 10h-5", mirror = true)
     val Redo = line("M16 5l4 4-4 4M20 9H9a5 5 0 0 0 0 10h5", mirror = true)
     val Sound = line("M6 4v6M6 14v6M3.5 12h5M12 4v2M12 10v10M9.5 8h5M18 4v10M18 18v2M15.5 16h5")
+    val Layout = line("M4 4h16v16H4zM4 10h16M10 10v10")
+    val Gesture = line("M9 13V5a1.5 1.5 0 0 1 3 0v6h5a2 2 0 0 1 2 2v3a5 5 0 0 1 -5 5h-2L6 15l1.5 -1.5z")
+    val Picture = line("M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 8.5h.5")
+    val Backup = line("M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6")
+    val Hidden = line("M4 4l16 16M9.5 6.5A9 9 0 0 1 21 12a11 11 0 0 1 -2.5 3.2M6 8.5A11 11 0 0 0 3 12a10 10 0 0 0 11.5 5.2")
+    val Shown = line("M3 12a10 10 0 0 1 18 0a10 10 0 0 1 -18 0zM12 10a2 2 0 1 0 0 4a2 2 0 1 0 0 -4z")
+    val SeekBack = line("M11 6l-6 6 6 6M19 6l-6 6 6 6")
+    val SeekForward = line("M5 6l6 6-6 6M13 6l6 6-6 6")
     val Playlist = line("M6 4h12M4 8h16v12H4zM10.5 11.5v5l4-2.5z")
     val Folder = line("M3 6h6l2 2h10v11H3z")
     val Smart = line("M4 6h16M4 12h6M4 18h6M16.5 10l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z")
@@ -45,12 +74,6 @@ object Icons {
     val Previous = solid("M19 5v14L8 12zM5 5h2v14H5z")
     val Next = solid("M5 5v14l11-7zM17 5h2v14h-2z")
 
-    private fun line(path: String, mirror: Boolean = false) = icon(path, mirror) { nodes ->
-        addPath(nodes, stroke = SolidColor(Color.White), strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Square)
-    }
-    private fun solid(path: String) = icon(path, false) { nodes -> addPath(nodes, fill = SolidColor(Color.White)) }
-
-    private fun icon(
-        path: String, mirror: Boolean, draw: ImageVector.Builder.(List<androidx.compose.ui.graphics.vector.PathNode>) -> Unit,
-    ) = ImageVector.Builder(path, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror).apply { draw(addPathNodes(path)) }.build()
+    private fun line(path: String, mirror: Boolean = false) = Glyph(path, mirror, solid = false)
+    private fun solid(path: String) = Glyph(path, mirror = false, solid = true)
 }

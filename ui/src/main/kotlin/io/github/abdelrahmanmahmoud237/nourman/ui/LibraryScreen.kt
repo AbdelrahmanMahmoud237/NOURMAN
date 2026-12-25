@@ -225,7 +225,7 @@ internal fun SongRow(
         modifier.fillMaxWidth().then(if (selected) Modifier.background(colors.line) else Modifier)
             .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = onClick)
             .semantics { if (selected) this.selected = true; if (current) stateDescription = nowPlaying }
-            .lineBelow().heightIn(min = 60.dp).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
+            .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -252,7 +252,7 @@ private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) 
         items(groups.itemCount, groups.itemKey { it.key }, { "group" }) { index ->
             val group = groups[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(60.dp).lineBelow())
             Row(
-                Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenGroup(group)) }.lineBelow().heightIn(min = 60.dp)
+                Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenGroup(group)) }.lineBelow().heightIn(min = Nour.row)
                     .padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

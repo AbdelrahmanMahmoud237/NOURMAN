@@ -99,7 +99,7 @@ private fun LazyListScope.songs(
         val last = RowAction(stringResource(R.string.add_to_queue), Icons.AddToQueue) { onQueue(song, false) }
         SwipeRow(next, last) {
             Row(
-                Modifier.rowActions(next, last).fillMaxWidth().clickable { onPlay(found.songs, index) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                Modifier.rowActions(next, last).fillMaxWidth().clickable { onPlay(found.songs, index) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -121,7 +121,7 @@ private fun LazyListScope.groups(title: Int, kind: String, groups: List<Group>, 
     heading(title)
     items(groups, { "$kind ${it.key}" }, { "group" }) { group ->
         Row(
-            Modifier.fillMaxWidth().clickable { onOpen(group) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().clickable { onOpen(group) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             if (kind == "album") Box(Modifier.size(44.dp)) { Cover(group.art, Covers.Size.SMALL) }
@@ -137,7 +137,7 @@ private fun LazyListScope.groups(title: Int, kind: String, groups: List<Group>, 
 @Composable
 private fun LineRow(result: LineResult, search: SearchText, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(if (result.startMs == null) R.string.play else R.string.play_from_here), onClick = onClick)
-        .lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        .lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp, vertical = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {

@@ -58,7 +58,6 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Highlight
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Motion
-import io.github.abdelrahmanmahmoud237.nourman.theme.ControlShape
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
@@ -158,7 +157,7 @@ private fun name(font: String) = when (font) {
 internal fun Choice(label: String, active: Boolean, onClick: () -> Unit) {
     val colors = Nour.colors
     Box(
-        Modifier.border(1.dp, if (active) colors.text else colors.line, ControlShape).clickable(role = Role.RadioButton, onClick = onClick)
+        Modifier.border(1.dp, if (active) colors.text else colors.line, Nour.shape).clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { selected = active }.height(48.dp).padding(horizontal = 14.dp), Alignment.Center,
     ) { Text(label, style = Nour.type.small, color = if (active) colors.text else colors.muted) }
 }
@@ -238,13 +237,13 @@ private fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) -
         for (color in choices) {
             val code = "#" + hex(color)
             Box(
-                Modifier.size(48.dp).border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, ControlShape).padding(5.dp)
+                Modifier.size(48.dp).border(if (color == value) 2.dp else 1.dp, if (color == value) outline.text else outline.line, Nour.shape).padding(5.dp)
                     .background(Color(color)).clickable(role = Role.RadioButton) { onChange(color) }.semantics { contentDescription = code; selected = color == value },
             )
         }
         var text by remember(value) { mutableStateOf(hex(value)) }
         val label = stringResource(R.string.color_code, stringResource(title))
-        Row(Modifier.border(1.dp, outline.line, ControlShape).height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("#", style = Nour.type.mono, color = outline.muted)
             BasicTextField(
                 text, {

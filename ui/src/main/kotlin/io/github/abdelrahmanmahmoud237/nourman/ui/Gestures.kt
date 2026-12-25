@@ -31,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import io.github.abdelrahmanmahmoud237.nourman.theme.Glyph
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
@@ -138,7 +138,7 @@ fun Modifier.dragsSheet(sheet: SheetState): Modifier = draggable(
 )
 
 /** Something that can be done with a row. */
-class RowAction(val label: String, val icon: ImageVector, val removesRow: Boolean = false, val run: () -> Unit)
+class RowAction(val label: String, val icon: Glyph, val removesRow: Boolean = false, val run: () -> Unit)
 
 /** Offers [actions] to screen readers and switches, which cannot swipe. */
 fun Modifier.rowActions(vararg actions: RowAction?) = semantics {
