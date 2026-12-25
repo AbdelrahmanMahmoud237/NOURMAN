@@ -8,6 +8,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Mix
+import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
@@ -41,6 +43,9 @@ class RestoreTest {
         assertEquals(found to null, again(found))
         val more = LibraryUi(tab = Tab.ARTISTS, trail = listOf(Place.OfScreen(Screen.MORE), Place.OfTab(Tab.GENRES)))
         assertEquals(more to null, again(more))
+        // A mix is only made once, so it must not be another one.
+        val mix = LibraryUi(trail = listOf(Place.OfMix(Mix(MixKind.SIMILAR, listOf(9, 3, 7), "Qamar")), album))
+        assertEquals(mix to null, again(mix))
         // Playlists are read again before they open, and so is what was opened from them.
         val lists = LibraryUi(tab = Tab.PLAYLISTS, trail = listOf(
             Place.OfPlaylist(Playlist(3, null, PlaylistKind.FOLDER, "a", null, 0, 0)), Place.OfPlaylist(Playlist(4, 3, PlaylistKind.SONGS, "b", null, 0, 0)), album,

@@ -9,6 +9,8 @@ import kotlin.math.log2
 enum class MixKind {
     /** As lively as the moon is bright. */
     TONIGHT,
+    /** For the night too, but drawn by lot. */
+    LOT,
     /** Played most in the last weeks. */
     ON_REPEAT,
     /** Played often once, and not for a long time. */
@@ -32,7 +34,7 @@ data class Mix(val kind: MixKind, val songs: List<Long>, val name: String? = nul
 
 /** The mix of one night. [byMoon] is false as long as too few songs were analyzed for the moon to choose. */
 data class Tonight(val songs: List<Song>, val byMoon: Boolean) {
-    val mix: Mix get() = Mix(MixKind.TONIGHT, songs.map { it.id })
+    val mix: Mix get() = Mix(if (byMoon) MixKind.TONIGHT else MixKind.LOT, songs.map { it.id })
 }
 
 /** A song as a mix looks at it. [artist] is any number that songs by the same people share. */
@@ -49,12 +51,13 @@ internal data class MixRow(
 internal class Mixes(private val db: LibraryDatabase, private val listening: Listening) {
     /**
      * Songs as lively as [light] says, from 0 (the quietest of this library) to 1 (the liveliest). They begin quietly, rise to the
-     * middle and set again.
+     * middle and set again. Without [light], or if hardly any song was analyzed, chance decides.
      */
-    suspend fun tonight(light: Float, day: Long): Tonight {
-        val chosen = songs(Query.byLight(light, day, SIZE))
-        if (chosen.size >= FEW) return Tonight(riseAndSet(chosen) { it.energy ?: 0 }, true)
-        return Tonight(songs(Query.byChance(day, SIZE)), false)
+    suspend fun tonight(light: Float?, day: Long): Tonight {
+        // At most a third of the songs, or a quiet night would sound like a lively one.
+        val chosen = if (light == null) emptyList() else ids(Query.byLight(light, day, 3 * SIZE)).let { it.take(it.size / 3) }
+        if (chosen.size >= FEW) return Tonight(riseAndSet(songs(chosen)) { it.energy ?: 0 }, true)
+        return Tonight(songs(ids(Query.byChance(day, SIZE))), false)
     }
 
     /** All mixes for [day] that have enough songs. */
@@ -82,8 +85,8 @@ internal class Mixes(private val db: LibraryDatabase, private val listening: Lis
     }
 
     private suspend fun ids(query: Query) = db.browse().ids(query.toRoom())
-    private suspend fun songs(query: Query): List<Song> {
-        val ids = ids(query).ifEmpty { return emptyList() }
+    private suspend fun songs(ids: List<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
         val found = db.browse().songList(Query.songs(ids).toRoom()).associateBy { it.id }
         return ids.mapNotNull(found::get)
     }

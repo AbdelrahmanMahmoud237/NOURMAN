@@ -3,11 +3,20 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.core.graphics.createBitmap
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
+import java.io.ByteArrayOutputStream
+import kotlin.random.Random
 
 /** What the app is for its screens. */
 internal class Host(base: Context, override val library: Library) : Application(), LibraryHost, AppearanceHost {
@@ -33,4 +42,15 @@ internal fun fillSongs(context: Context, more: (SQLiteConnection) -> Unit = {}) 
         )
     }
     more(db)
+}
+
+/** Draws a cover for each name, so that pages look as they do with music. */
+internal fun drawnCovers(context: Context) = Covers(context) { art ->
+    val random = Random(art.hashCode())
+    fun color(light: Float) = Color.HSVToColor(floatArrayOf(random.nextFloat() * 360, 0.45f, light))
+    val picture = createBitmap(240, 240)
+    val canvas = Canvas(picture)
+    canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 240f, color(0.25f), color(0.65f), Shader.TileMode.CLAMP) })
+    canvas.drawCircle(60 + random.nextFloat() * 120, 50 + random.nextFloat() * 70, 22 + random.nextFloat() * 34, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color(0.95f) })
+    ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }

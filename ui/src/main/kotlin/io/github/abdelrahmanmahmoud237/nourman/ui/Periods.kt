@@ -67,6 +67,9 @@ internal data class Period(val stretch: Stretch, val first: LocalDate, val end: 
             Stretch.YEAR -> day.withDayOfYear(1).let { Period(stretch, it, it.plusYears(1)) }
             Stretch.ALWAYS -> Period(stretch, day, day.plusDays(1))
         }
+
+        /** The whole [year]. */
+        fun of(year: Int) = LocalDate.of(year, 1, 1).let { Period(Stretch.YEAR, it, it.plusYears(1)) }
     }
 }
 

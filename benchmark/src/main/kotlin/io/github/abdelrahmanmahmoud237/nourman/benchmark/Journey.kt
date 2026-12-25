@@ -19,6 +19,9 @@ internal const val APP = "io.github.abdelrahmanmahmoud237.nourman"
 /** The length of a song. Only in the app, because the clock of the phone also says things like 18:02. */
 internal val SONG: BySelector = By.pkg(APP).textContains(":0")
 
+/** The first page, once it knows songs. */
+internal val HOME: BySelector = By.desc("Play tonight's mix")
+
 /** Lets the app see music, and puts some there if the phone has none. A library that is there already is left alone. */
 internal fun prepare() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -65,9 +68,14 @@ internal fun MacrobenchmarkScope.tap(what: BySelector) {
     device.waitForIdle()
 }
 
-/** Until the list shows songs, which takes a scan after the first start. */
-internal fun MacrobenchmarkScope.waitForSongs() {
-    check(device.wait(Until.hasObject(SONG), 60_000)) { "No songs in the list" }
+/** Until the first page shows songs, which takes a scan after the first start. */
+internal fun MacrobenchmarkScope.waitForHome() {
+    check(device.wait(Until.hasObject(HOME), 60_000)) { "No songs on the first page" }
+}
+
+internal fun MacrobenchmarkScope.openSongs() {
+    tap(By.text("Songs"))
+    check(device.wait(Until.hasObject(SONG), WAIT_MS)) { "No songs in the list" }
 }
 
 /** Down and up again. A short list, such as few albums, does not scroll and is left as it is. */
@@ -88,8 +96,10 @@ private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 3) 
     device.waitForIdle()
 }
 
-/** Once around the app, by everything people use every day. Begins with the list of songs. */
+/** Once around the app, by everything people use every day. Begins with the first page. */
 internal fun MacrobenchmarkScope.lookAround() {
+    fling()
+    openSongs()
     fling()
     tap(By.desc("Search"))
     (device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS) ?: error("No field to search")).text = "paper"
@@ -97,7 +107,12 @@ internal fun MacrobenchmarkScope.lookAround() {
     tap(By.desc("Back"))
     tap(By.text("Albums"))
     fling(1)
-    tap(By.text("Songs"))
+    tap(By.desc("More"))
+    tap(By.text("Listening"))
+    fling(1)
+    device.pressBack()
+    tap(By.desc("Back"))
+    openSongs()
     tap(SONG)
     // The small player lies above the tabs, with its button for the next song at the end.
     val next = device.wait(Until.findObject(By.desc("Next")), WAIT_MS) ?: error("Nothing plays")

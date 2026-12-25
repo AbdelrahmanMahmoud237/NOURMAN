@@ -94,6 +94,14 @@ class PlayerConnectionTest {
                 player.send(PlayerAction.Undo)
                 settled("everything is back") { state().count == 6 && state().currentIndex == 4 && player.positionMs() in 11_000..13_000 }
                 assertNotEquals(0L, state().current?.key)
+
+                // A list is shuffled if that is on, but a mix has an order of its own.
+                player.send(PlayerAction.ToggleShuffle)
+                settled("shuffle is on") { state().shuffled }
+                player.send(PlayerAction.PlaySongs(songs(40)))
+                settled("a list is shuffled") { state().count == 40 && titles() != (0 until 40).toList() }
+                player.send(PlayerAction.PlaySongs(songs(40), inOrder = true))
+                settled("a mix is not") { !state().shuffled && titles() == (0 until 40).toList() && state().currentIndex == 0 }
             } finally {
                 player.send(PlayerAction.Clear)
                 delay(200)

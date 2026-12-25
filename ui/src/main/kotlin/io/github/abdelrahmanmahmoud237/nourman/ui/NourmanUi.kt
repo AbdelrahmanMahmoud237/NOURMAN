@@ -112,6 +112,8 @@ fun NourmanUi(
                     Player(
                         model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null, front,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
+                        // The songs, or that there are none, are shown by the library.
+                        onSimilar = { state.current?.songId?.let { model.send(LibraryAction.OpenSimilar(it)); player.close() } },
                     ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))) } }
                 }
                 Drawer(model, drawer)
@@ -147,7 +149,7 @@ private fun Sheet(sheet: SheetState, title: Int, content: @Composable () -> Unit
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, own: Theme, onDesign: () -> Unit, onVibes: () -> Unit,
+    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean, own: Theme, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -176,7 +178,7 @@ private fun Player(
         }.onGloballyPositioned { flight.sheet = it }.horizon(player, colors.raised),
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, flight, onDesign, onVibes) } }
+            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps, flight, onDesign, onSimilar, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(

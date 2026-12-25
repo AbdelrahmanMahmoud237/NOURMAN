@@ -96,6 +96,7 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
         is ListNotice.Exported -> stringResource(if (notice.done) R.string.exported else R.string.export_failed)
         ListNotice.NotSaved -> stringResource(R.string.not_saved)
         ListNotice.StartedOver -> stringResource(R.string.started_over)
+        ListNotice.NothingSimilar -> stringResource(R.string.nothing_similar)
         is ListNotice.Imported -> notice.playlist?.let { made ->
             if (made.found == 0) stringResource(R.string.import_none)
             else pluralStringResource(R.plurals.import_found, made.found, made.found, made.name) +

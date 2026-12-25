@@ -164,7 +164,7 @@ private fun Big(text: String, modifier: Modifier = Modifier, size: TextUnit = 32
 internal fun Note(text: String, modifier: Modifier = Modifier) = BasicText(text, modifier, Nour.type.body.copy(color = Nour.colors.muted, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading), maxLines = 8)
 
 @Composable
-private fun percent(part: Float, words: Words): String = remember(part, words) { NumberFormat.getPercentInstance(words.locale).format(part) }
+internal fun percent(part: Float, words: Words): String = remember(part, words) { NumberFormat.getPercentInstance(words.locale).format(part) }
 
 /** The name of the review. The number stands out from the word, as in the name of the app. */
 @Composable

@@ -63,6 +63,7 @@ class PlaylistScreenTest {
         rule.runOnUiThread {
             model = LibraryViewModel(Host(context, library), SavedStateHandle())
             connection = PlayerConnection(context, scope)
+            model.send(LibraryAction.OpenTab(Tab.SONGS))
         }
         rule.setContent {
             CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {

@@ -32,9 +32,13 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -44,6 +48,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -104,8 +111,10 @@ internal fun LazyGridState.gone(): Float =
 @Composable
 internal fun TopBar(title: String, gone: () -> Float, onBack: (() -> Unit)?, solid: Boolean = false, actions: @Composable RowScope.() -> Unit) {
     val colors = Nour.colors
+    val shine = LocalShine.current
     fun change() = ((gone() - 0.65f) / 0.35f).coerceIn(0f, 1f)
     Box(Modifier.fillMaxWidth().drawBehind {
+        shine.draw?.let { draw -> clipRect { translate(top = size.height) { draw(shine.strength()) } } }
         val change = change()
         val line = 1.dp.toPx()
         if (solid && change > 0f) drawRect(colors.raised, alpha = change)
@@ -129,6 +138,17 @@ internal fun TopBar(title: String, gone: () -> Float, onBack: (() -> Unit)?, sol
         }
     }
 }
+
+/**
+ * Light from a page that also falls behind the bar above it. The page sets [draw]. It gets the [strength], which says how much of
+ * the page is there, and draws as on the page itself.
+ */
+@Stable
+internal class Shine(val strength: () -> Float = { 1f }) {
+    var draw by mutableStateOf<(DrawScope.(strength: Float) -> Unit)?>(null)
+}
+
+internal val LocalShine = staticCompositionLocalOf { Shine() }
 
 /** Everything [content] adds to the list comes in with [entrance], one after the other. */
 internal fun LazyListScope.arriving(entrance: Entrance, how: Arrival = Arrivals.Swing, content: LazyListScope.() -> Unit) {

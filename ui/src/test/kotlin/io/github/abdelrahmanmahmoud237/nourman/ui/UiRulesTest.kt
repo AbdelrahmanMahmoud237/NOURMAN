@@ -71,7 +71,7 @@ class UiRulesTest {
         assertEquals(listOf(album, album, album, null), deep.map { it.opened })
         // Lists from the More page go back to it.
         assertEquals(
-            listOf(Tab.FAVORITES to null, null to Screen.MORE, Tab.SONGS to null),
+            listOf(Tab.FAVORITES to null, null to Screen.MORE, Tab.HOME to null),
             steps(LibraryUi().open(Place.OfScreen(Screen.MORE)).open(Place.OfTab(Tab.FAVORITES))).map { it.shown to it.screen },
         )
         // A drawer closes before the page it lies on.
@@ -80,7 +80,7 @@ class UiRulesTest {
 
     @Test fun `a page keeps its own filter`() {
         val filter = io.github.abdelrahmanmahmoud237.nourman.library.Filter("moon")
-        val songs = LibraryUi(filters = mapOf(Tab.SONGS.name to filter))
+        val songs = LibraryUi(tab = Tab.SONGS, filters = mapOf(Tab.SONGS.name to filter))
         assertEquals(filter, songs.filter)
         val inside = songs.open(Place.OfTab(Tab.FAVORITES))
         assertEquals(false, inside.filtering)

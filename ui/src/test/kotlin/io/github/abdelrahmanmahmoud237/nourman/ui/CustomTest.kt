@@ -19,7 +19,7 @@ class CustomTest {
         assertEquals(custom, Custom.decode(custom.encode()))
         assertEquals(Custom(), Custom.decode(Custom().encode()))
         assertEquals(Custom(), Custom.decode(emptyMap()))
-        assertEquals(listOf(Tab.FOLDERS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES), custom.bar)
+        assertEquals(listOf(Tab.FOLDERS, Tab.HOME, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS), custom.bar)
         assertEquals(GestureAction.PLAY_PAUSE, custom.action(Gesture.COVER_HOLD))
         assertEquals(GestureAction.ADD_TO_QUEUE, custom.action(Gesture.ROW_TO_START))
     }
@@ -45,8 +45,10 @@ class CustomTest {
 
     @Test fun newThingsAppearBesideTheirNeighbors() {
         // As saved by a version that knew fewer tools.
-        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
-        assertEquals(listOf(Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
+        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
+        assertEquals(listOf(Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
+        // The home page comes first, also for those who put their lists in order before there was one.
+        assertEquals(listOf(Tab.HOME, Tab.FOLDERS), Custom().tabs.decode("FOLDERS,SONGS,-ALBUMS,ARTISTS").order.take(2))
     }
 
     @Test fun movingStopsAtTheEnds() {

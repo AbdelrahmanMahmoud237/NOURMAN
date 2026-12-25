@@ -13,6 +13,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.IconStyle
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 
 internal val Tab.label get() = when (this) {
+    Tab.HOME -> R.string.tab_home
     Tab.SONGS -> R.string.tab_songs
     Tab.ALBUMS -> R.string.tab_albums
     Tab.ARTISTS -> R.string.tab_artists
@@ -30,6 +31,7 @@ internal val Tab.label get() = when (this) {
 }
 
 internal val Tab.icon get() = when (this) {
+    Tab.HOME -> Icons.Home
     Tab.SONGS -> Icons.Song
     Tab.ALBUMS -> Icons.Album
     Tab.ARTISTS, Tab.ALBUM_ARTISTS -> Icons.Artist
@@ -161,6 +163,7 @@ internal val Tool.label get() = when (this) {
     Tool.SOUND -> R.string.sound_and_sleep
     Tool.LOOK -> R.string.look_of_song
     Tool.VIBES -> R.string.vibes_of_song
+    Tool.SIMILAR -> R.string.similar_songs
     Tool.LYRICS -> R.string.lyrics
     Tool.QUEUE -> R.string.queue
 }
@@ -187,6 +190,7 @@ internal val GestureAction.label get() = when (this) {
     GestureAction.FAVORITE -> R.string.favorite
     GestureAction.ADD_TO_PLAYLIST -> R.string.add_to_playlist
     GestureAction.VIBES -> R.string.vibes_of_song
+    GestureAction.SIMILAR -> R.string.similar_songs
     GestureAction.SEEK_BACK -> R.string.seek_back
     GestureAction.SEEK_FORWARD -> R.string.seek_forward
     GestureAction.PREVIOUS -> R.string.previous
@@ -203,6 +207,7 @@ internal val GestureAction.icon get() = when (this) {
     GestureAction.FAVORITE -> Icons.Heart
     GestureAction.ADD_TO_PLAYLIST -> Icons.Playlist
     GestureAction.VIBES -> Icons.Vibe
+    GestureAction.SIMILAR -> Icons.Radio
     else -> Icons.More
 }
 

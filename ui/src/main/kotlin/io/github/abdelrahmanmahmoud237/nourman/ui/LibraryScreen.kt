@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -66,9 +67,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.LineResult
+import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
@@ -76,6 +79,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Landing
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import kotlin.math.PI
 import kotlin.math.abs
@@ -107,13 +111,17 @@ internal class Desk(
     /** Plays [songs] from number [index] on. */
     fun playThese(songs: List<Song>, index: Int = 0) { if (songs.isNotEmpty()) connection.send(PlayerAction.PlaySongs(songs, index.coerceAtLeast(0))) }
 
+    /** A mix has an order that makes sense, so it is not shuffled. */
+    fun playMix(songs: List<Song>) { if (songs.isNotEmpty()) connection.send(PlayerAction.PlaySongs(songs, inOrder = true)) }
+    private val inMix get() = model.state.value.mix != null
+
     /** Plays the list on screen from this song on. */
     fun play(song: Song) = note().also { playFrom(song) }
-    private fun playFrom(song: Song) = withSongs { list -> PlayerAction.PlaySongs(list, list.indexOfFirst { it.key == song.key }.coerceAtLeast(0)) }
+    private fun playFrom(song: Song) = withSongs { list -> PlayerAction.PlaySongs(list, list.indexOfFirst { it.key == song.key }.coerceAtLeast(0), inOrder = inMix) }
 
     fun playAll(shuffle: Boolean) {
         note()
-        fun play(songs: List<Song>) = if (shuffle) PlayerAction.ShuffleSongs(songs) else PlayerAction.PlaySongs(songs)
+        fun play(songs: List<Song>) = if (shuffle) PlayerAction.ShuffleSongs(songs) else PlayerAction.PlaySongs(songs, inOrder = inMix)
         // A folder plays with everything in the folders and playlists inside of it.
         val folder = model.state.value.place?.takeIf { it.kind == PlaylistKind.FOLDER } ?: return withSongs(action = ::play)
         scope.launch { model.playlistSongs(folder.id).let { if (it.isNotEmpty()) connection.send(play(it)) } }
@@ -139,6 +147,7 @@ internal class Desk(
         GestureAction.FAVORITE -> send(LibraryAction.SetFavorite(setOf(song.id), !song.favorite))
         GestureAction.ADD_TO_PLAYLIST -> send(LibraryAction.AddSong(song.id))
         GestureAction.VIBES -> send(LibraryAction.ShowVibes(listOf(song.id)))
+        GestureAction.SIMILAR -> send(LibraryAction.OpenSimilar(song.id))
         else -> Unit
     }
 }
@@ -187,7 +196,8 @@ private fun Lists(desk: Desk, ui: LibraryUi, player: PlayerState, deck: DeckStat
     val swipes = LocalCustom.current.action(Gesture.PAGE_SWIPE) == GestureAction.PAGES
     val flights = LocalFlights.current
     var search by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Column(Modifier.fillMaxSize()) {
+    val shine = remember(deck) { ui.bar.indexOf(Tab.HOME).let { home -> Shine { (1 - abs(deck.place - home)).coerceIn(0f, 1f) } } }
+    CompositionLocalProvider(LocalShine provides shine) { Column(Modifier.fillMaxSize()) {
         val shown = ui.bar.getOrNull(deck.page) ?: ui.tab
         Prism(ui.selected.isNotEmpty(), {
             TopBar(stringResource(shown.label), { if (deck.other == DeckState.NONE) gone[shown]?.invoke() ?: 0f else 0f }, null) {
@@ -199,7 +209,7 @@ private fun Lists(desk: Desk, ui: LibraryUi, player: PlayerState, deck: DeckStat
         Deck(deck, ui.bar, swipes && ui.selected.isEmpty() && !ui.filtering, { ui.bar.getOrNull(it)?.let { tab -> if (tab != desk.model.state.value.tab) desk.send(LibraryAction.OpenTab(tab)) } }, Modifier.weight(1f)) { tab, visible ->
             MainList(desk, ui.copy(tab = tab, trail = emptyList(), selected = if (tab == ui.tab) ui.selected else emptySet()), player, visible) { gone[tab] = it }
         }
-    }
+    } }
 }
 
 /** One of the main lists. [onScroll] gets what tells how far its title has left the screen. */
@@ -213,6 +223,7 @@ private fun MainList(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Bo
     Rewinds(ui, visible) { list.animateScrollToItem(0) }
     when {
         kind != null -> Groups(desk, ui, kind, visible, list)
+        tab == Tab.HOME -> HomePage(desk, ui, visible, list)
         tab == Tab.PLAYLISTS -> Playlists(desk, ui, visible, list)
         tab == Tab.LISTENING -> ListeningPage(desk, ui, player, visible, list)
         else -> Songs(desk, ui, player, visible, list) { count, entrance -> SongsTitle(desk, ui, stringResource(tab.label), count, entrance) }
@@ -266,6 +277,27 @@ private fun Opened(desk: Desk, ui: LibraryUi, player: PlayerState) {
                 }
             }
         }
+        is Place.OfMix -> {
+            val mix = top.mix
+            val name = mix.title()
+            val head = !ui.filtering
+            Page(desk, ui, name, list::gone, head, back) {
+                Songs(desk, ui, player, true, list) { count, entrance ->
+                    if (!head) return@Songs
+                    SleevesHead(desk, name, mix.scope, listOf(pluralStringResource(R.plurals.songs, count ?: mix.songs.size, count ?: mix.songs.size)), list, entrance) {
+                        Help(mix.detail(), Modifier.padding(horizontal = 20.dp).arrives(entrance, 3, Arrivals.Rise))
+                        PlayRow(desk::playAll) {
+                            FilterButton(ui, desk::send)
+                            val words = rememberWords()
+                            val today = rememberToday()
+                            // Tomorrow it is another one, so the day belongs to the name.
+                            val saved = if (mix.kind == MixKind.SIMILAR) name else stringResource(R.string.mix_of_day, name, words.date(today))
+                            IconButton(Icons.Playlist, stringResource(R.string.save_mix)) { desk.send(LibraryAction.MakePlaylist(saved, mix.songs)) }
+                        }
+                    }
+                }
+            }
+        }
         is Place.OfPlaylist -> {
             val playlist = top.playlist
             val head = !ui.filtering
@@ -288,7 +320,8 @@ private fun Opened(desk: Desk, ui: LibraryUi, player: PlayerState) {
 @Composable
 internal fun Page(desk: Desk, ui: LibraryUi, title: String, gone: () -> Float, reaches: Boolean, onBack: () -> Unit, content: @Composable () -> Unit) {
     val pages = ui.pages
-    Box(Modifier.fillMaxSize()) {
+    val shine = remember { Shine() }
+    CompositionLocalProvider(LocalShine provides shine) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (!reaches) Spacer(Modifier.statusBarsPadding().height(BarHeight))
             if (ui.filtering) FilterBar(ui, desk::send)
@@ -299,7 +332,7 @@ internal fun Page(desk: Desk, ui: LibraryUi, title: String, gone: () -> Float, r
                 if (pages.isNotEmpty()) IconButton(Icons.Appearance, stringResource(R.string.look_of_page)) { desk.openDesign(Target(pages, title)) }
             }
         }) { SelectionBar(desk, ui) }
-    }
+    } }
 }
 
 /** What can be done with an opened group or playlist. */

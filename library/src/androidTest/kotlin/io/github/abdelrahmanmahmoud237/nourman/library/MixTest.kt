@@ -71,6 +71,20 @@ class MixTest {
         assertTrue("others tomorrow", mixes.tonight(0f, today + 1).songs.map { it.id }.intersect(dark.songs.map { it.id }.toSet()).size < 20)
     }
 
+    @Test fun aSmallLibraryHasQuietAndLivelyNightsToo() = runBlocking {
+        fill(36)
+        val dark = mixes.tonight(0f, today).songs.map { it.id }
+        val bright = mixes.tonight(1f, today).songs.map { it.id }
+        assertEquals(listOf(12, 12), listOf(dark.size, bright.size))
+        assertEquals(emptySet<Long>(), dark.intersect(bright.toSet()))
+        // Among a handful of songs none is quiet or lively.
+        run("DELETE FROM analysis WHERE trackId > 14")
+        assertFalse(mixes.tonight(0f, today).byMoon)
+        assertEquals(30, mixes.tonight(0f, today).songs.size)
+        // As long as most songs are unknown, the moon is not asked.
+        assertFalse(mixes.tonight(null, today).byMoon)
+    }
+
     @Test fun withoutAnalysisChanceDecides() = runBlocking {
         fill(60, analyzed = false)
         val night = mixes.tonight(0.7f, today)

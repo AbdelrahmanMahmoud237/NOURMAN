@@ -6,6 +6,8 @@ import android.util.Log
 import androidx.core.os.BundleCompat
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Mix
+import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
@@ -44,6 +46,11 @@ private fun Place.toBundle() = Bundle().apply {
         is Place.OfTab -> putString("tab", tab.name)
         is Place.OfScreen -> putString("screen", screen.name)
         is Place.OfPlaylist -> putLong("playlist", playlist.id)
+        is Place.OfMix -> {
+            putString("mix", mix.kind.name)
+            putString("name", mix.name)
+            putLongArray("songs", mix.songs.toLongArray())
+        }
         is Place.OfGroup -> {
             putString("kind", kind.name)
             putStringArray("group", arrayOf(group.key, group.name, group.detail, group.art))
@@ -56,6 +63,7 @@ private fun Place.toBundle() = Bundle().apply {
 private fun place(from: Bundle): Place? = when {
     from.containsKey("tab") -> Tab.entries.find { it.name == from.getString("tab") }?.let(Place::OfTab)
     from.containsKey("screen") -> Screen.entries.find { it.name == from.getString("screen") }?.let(Place::OfScreen)
+    from.containsKey("mix") -> MixKind.entries.find { it.name == from.getString("mix") }?.let { Place.OfMix(Mix(it, from.getLongArray("songs")?.toList().orEmpty(), from.getString("name"))) }
     from.containsKey("playlist") -> Place.OfPlaylist(Playlist(from.getLong("playlist"), null, PlaylistKind.SONGS, "", null, 0, 0))
     else -> from.getStringArray("group")?.let { group ->
         val kind = GroupKind.entries.find { it.name == from.getString("kind") } ?: return null

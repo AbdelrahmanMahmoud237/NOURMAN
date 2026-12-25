@@ -388,8 +388,8 @@ class Library(context: Context) {
     }.distinctUntilChanged()
 
     private val mixes by lazy { Mixes(db, listening) }
-    /** Songs for the night of [day], as lively as [light] (0 to 1) says. */
-    suspend fun tonight(light: Float, day: Long): Tonight = withContext(Dispatchers.IO) { mixes.tonight(light, day) }
+    /** Songs for the night of [day], as lively as [light] (0 to 1) says, or by chance if that is null. */
+    suspend fun tonight(light: Float?, day: Long): Tonight = withContext(Dispatchers.IO) { mixes.tonight(light, day) }
     /** The other lists that were put together for [day]. */
     suspend fun mixes(day: Long): List<Mix> = withContext(Dispatchers.IO) { mixes.of(day) }
     /** Songs that sound like this one, which comes first. Another choice each time. Null if too little is known about it. */

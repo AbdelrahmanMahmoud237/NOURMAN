@@ -16,6 +16,7 @@
     <string name="library">Library</string>
     <string name="queue">Queue</string>
     <string name="tab_songs">Songs</string>
+    <string name="tab_home">Home</string>
     <string name="tab_albums">Albums</string>
     <string name="tab_artists">Artists</string>
     <string name="tab_album_artists">Album artists</string>
@@ -647,6 +648,53 @@
     <string name="moon_waning_gibbous">Waning gibbous</string>
     <string name="moon_last_quarter">Last quarter</string>
     <string name="moon_waning_crescent">Waning crescent</string>
+    <!-- The home page. The mix is as lively as the moon of tonight is bright. -->
+    <string name="home_tonight">Tonight</string>
+    <string name="home_today">Today</string>
+    <string name="moon_of_mix">Moon of the mix. Turn it to choose how lively the songs are.</string>
+    <string name="moon_lit">%1$s lit</string>
+    <string name="moon_tonight">The moon is %1$s lit tonight.</string>
+    <string name="moon_turned">You turned the moon to %1$s.</string>
+    <string name="mix_quietest">That makes a mix of your quietest songs.</string>
+    <string name="mix_calm">That makes a calm mix.</string>
+    <string name="mix_medium">That makes a mix that is neither quiet nor loud.</string>
+    <string name="mix_lively">That makes a lively mix.</string>
+    <string name="mix_liveliest">That makes a mix of your liveliest songs.</string>
+    <string name="mix_by_lot">These songs were drawn by lot for today. Once the app has listened to your music, the moon decides how lively they are.</string>
+    <string name="turn_quiet">Quiet</string>
+    <string name="turn_back">Tonight</string>
+    <string name="turn_lively">Lively</string>
+    <string name="play_tonight">Play tonight\'s mix</string>
+    <plurals name="open_tonight"><item quantity="one">Open tonight\'s mix, %1$d song</item><item quantity="other">Open tonight\'s mix, %1$d songs</item></plurals>
+    <string name="jump_back_in">Jump back in</string>
+    <string name="mixes">Mixes</string>
+    <string name="all_vibes">All vibes</string>
+    <string name="all_recent">All songs by the day they were added</string>
+    <string name="this_week">This week</string>
+    <string name="mix_tonight">Tonight\'s mix</string>
+    <string name="mix_tonight_help">As lively as the moon is bright. It begins quietly, rises to the middle and sets again.</string>
+    <string name="mix_lot_help">Drawn by lot, and different every day.</string>
+    <string name="mix_on_repeat">On repeat</string>
+    <string name="mix_on_repeat_help">What you played most in the last four weeks</string>
+    <string name="mix_rediscover">Rediscover</string>
+    <string name="mix_rediscover_help">Played often, but not in the last two months</string>
+    <string name="mix_year_ago">A year ago</string>
+    <string name="mix_year_ago_help">What you played around this day last year</string>
+    <!-- %1$s is a genre, such as Jazz. -->
+    <string name="mix_genre">%1$s mix</string>
+    <string name="mix_genre_help">From a genre you listen to a lot</string>
+    <string name="mix_favorites">Forgotten favorites</string>
+    <string name="mix_favorites_help">Favorites you have not played for a month</string>
+    <string name="mix_unheard">Never played</string>
+    <string name="mix_unheard_help">Songs that are still waiting for their first time</string>
+    <!-- %1$s is a song. -->
+    <string name="mix_similar">Like %1$s</string>
+    <string name="mix_similar_help">Close in tempo, energy, genre and time</string>
+    <!-- A mix and the day it was made for, as the name of a playlist. -->
+    <string name="mix_of_day">%1$s, %2$s</string>
+    <string name="save_mix">Save as a playlist</string>
+    <string name="similar_songs">Similar songs</string>
+    <string name="nothing_similar">Too little is known about this song to find others like it.</string>
     <string name="card_year">Year</string>
     <string name="card_songs">Songs</string>
     <string name="card_moon">Moon</string>

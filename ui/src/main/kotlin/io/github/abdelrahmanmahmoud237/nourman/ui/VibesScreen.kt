@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 /** How far the estimates are, and the buttons to start and stop them. */
 @Composable
-private fun Hearing(model: LibraryViewModel, first: Long? = null) {
+internal fun Hearing(model: LibraryViewModel, first: Long? = null) {
     val state by model.analysis.collectAsStateWithLifecycle()
     val count by model.analysisCount.collectAsState(null)
     val running = state as? AnalysisState.Running

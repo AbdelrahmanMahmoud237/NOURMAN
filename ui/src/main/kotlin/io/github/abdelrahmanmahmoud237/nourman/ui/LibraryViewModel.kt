@@ -25,6 +25,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.ImportedLyrics
 import io.github.abdelrahmanmahmoud237.nourman.library.ImportedPlaylist
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.library.Listen
+import io.github.abdelrahmanmahmoud237.nourman.library.Mix
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
@@ -67,7 +68,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class Tab(val kind: GroupKind?, val scope: Scope?) {
-    SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null), VIBES(GroupKind.VIBE, null),
+    HOME(null, null), SONGS(null, Scope.All), ALBUMS(GroupKind.ALBUM, null), ARTISTS(GroupKind.ARTIST, null), VIBES(GroupKind.VIBE, null),
     ALBUM_ARTISTS(GroupKind.ALBUM_ARTIST, null), GENRES(GroupKind.GENRE, null), FOLDERS(GroupKind.FOLDER, null),
     YEARS(GroupKind.YEAR, null), RECENT(null, Scope.RecentlyAdded), MOST_PLAYED(null, Scope.MostPlayed),
     FAVORITES(null, Scope.Favorites), PLAYLISTS(null, null), RECENTLY_PLAYED(null, Scope.RecentlyPlayed), LISTENING(null, null),
@@ -85,6 +86,8 @@ sealed interface ListNotice {
     data object NotSaved : ListNotice
     /** The library was broken and is being built anew. */
     data object StartedOver : ListNotice
+    /** Too little is known about a song to find others like it. */
+    data object NothingSimilar : ListNotice
 }
 
 /** A playlist that is being made or renamed. [songs] go into it at once. A smart one also has [rules], and so does a [vibe]. */
@@ -106,12 +109,13 @@ sealed interface Place {
     data class OfGroup(val kind: GroupKind, val group: Group) : Place { override val key get() = "$kind ${group.key}" }
     data class OfPlaylist(val playlist: Playlist) : Place { override val key get() = "playlist ${playlist.id}" }
     data class OfScreen(val screen: Screen) : Place { override val key get() = "screen ${screen.name}" }
+    data class OfMix(val mix: Mix) : Place { override val key get() = "mix ${mix.kind} ${mix.name.orEmpty()}" }
 }
 
 /** What the user is looking at. */
 data class LibraryUi(
     /** The list of the bar at the back of everything. */
-    val tab: Tab = Tab.SONGS,
+    val tab: Tab = MainTabs[0],
     /** What was opened on top of it, one after the other. */
     val trail: List<Place> = emptyList(),
     /** The lists whose filter is open, by [list]. */
@@ -148,8 +152,9 @@ data class LibraryUi(
     val kind: GroupKind? get() = (top as? Place.OfGroup)?.kind
     /** The opened playlist or folder. */
     val place: Playlist? get() = (top as? Place.OfPlaylist)?.playlist
+    val mix: Mix? get() = (top as? Place.OfMix)?.mix
     val screen: Screen? get() = (top as? Place.OfScreen)?.screen
-    val songs: Scope? get() = place?.scope ?: opened?.let { Scope.In(kind!!, it.key) } ?: shown?.scope
+    val songs: Scope? get() = place?.scope ?: mix?.scope ?: opened?.let { Scope.In(kind!!, it.key) } ?: shown?.scope
     val filter: Filter get() = filters[list] ?: Filter()
     /** The filter field is open. */
     val filtering: Boolean get() = list in filters
@@ -191,6 +196,9 @@ sealed interface LibraryAction {
     data class DecideImport(val import: Long, val song: Long?) : LibraryAction
     data object DiscardImports : LibraryAction
     data class OpenPlaylist(val playlist: Playlist) : LibraryAction
+    data class OpenMix(val mix: Mix) : LibraryAction
+    /** Opens songs that sound like this one. */
+    data class OpenSimilar(val song: Long) : LibraryAction
     /** Opens the place to name a new playlist, or to set the rules of a smart one. */
     data class StartDraft(val draft: Draft) : LibraryAction
     data class ChangeDraft(val draft: Draft) : LibraryAction
@@ -307,6 +315,7 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
     }
 
     internal val statistics by lazy { Statistics(library.listening) }
+    internal val home by lazy { Home(library) }
     fun history(): Flow<PagingData<Past>> = keep("history") {
         library.listening.history().map { all ->
             all.map<Listen, Past> { Past.Heard(it) }.insertSeparators { before, after ->
@@ -375,7 +384,8 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             (application as AppearanceHost).appearance.custom.filterNotNull().map { it.bar }.distinctUntilChanged().collect { bar ->
                 val start = first
                 first = false
-                mutableState.update { if (start || it.tab !in bar) it.copy(bar = bar, tab = bar.first()) else it.copy(bar = bar) }
+                // Another list may have been opened before this was read.
+                mutableState.update { if (start && it.tab == MainTabs[0] || it.tab !in bar) it.copy(bar = bar, tab = bar.first()) else it.copy(bar = bar) }
             }
         }
         viewModelScope.launch {
@@ -456,6 +466,11 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             is LibraryAction.DecideImport -> launch { library.decideImport(action.import, action.song) }
             LibraryAction.DiscardImports -> launch { library.discardImports() }
             is LibraryAction.OpenPlaylist -> mutableState.update { it.open(Place.OfPlaylist(action.playlist)) }
+            is LibraryAction.OpenMix -> mutableState.update { it.open(Place.OfMix(action.mix)) }
+            is LibraryAction.OpenSimilar -> launch {
+                val mix = library.songsById(listOf(action.song)).firstOrNull()?.let { library.similar(it) }
+                mutableState.update { if (mix == null) it.copy(notice = ListNotice.NothingSimilar) else it.open(Place.OfMix(mix)) }
+            }
             is LibraryAction.StartDraft -> mutableState.update {
                 it.copy(draft = action.draft, panel = if (action.draft.kind == PlaylistKind.SMART) Panel.RULES else Panel.NAME)
             }

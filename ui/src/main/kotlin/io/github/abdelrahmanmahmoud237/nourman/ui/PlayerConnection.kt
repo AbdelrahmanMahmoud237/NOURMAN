@@ -60,8 +60,8 @@ data class PlayerState(
 data class QueueItem(val key: Long, val songId: Long?, val title: String?, val artist: String?, val art: String?, val durationMs: Long?)
 
 sealed interface PlayerAction {
-    /** Replaces the queue and starts at [index], [positionMs] into the song. */
-    data class PlaySongs(val songs: List<Song>, val index: Int = 0, val positionMs: Long = 0) : PlayerAction
+    /** Replaces the queue and starts at [index], [positionMs] into the song. With [inOrder] it is not shuffled, even if that was on. */
+    data class PlaySongs(val songs: List<Song>, val index: Int = 0, val positionMs: Long = 0, val inOrder: Boolean = false) : PlayerAction
     /** Replaces the queue and plays it in random order. */
     data class ShuffleSongs(val songs: List<Song>) : PlayerAction
     data class QueueSongs(val songs: List<Song>, val next: Boolean) : PlayerAction
@@ -143,7 +143,10 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         // Connecting takes a moment after the app starts. The last tap in that time must not get lost.
         val c = controller ?: run { early = action; return }
         when (action) {
-            is PlayerAction.PlaySongs -> scope.launch { play(c, action.songs, action.index, action.positionMs) }
+            is PlayerAction.PlaySongs -> scope.launch {
+                if (action.inOrder) c.shuffleModeEnabled = false
+                play(c, action.songs, action.index, action.positionMs)
+            }
             is PlayerAction.ShuffleSongs -> scope.launch {
                 c.shuffleModeEnabled = true
                 play(c, action.songs, action.songs.indices.random())

@@ -11,16 +11,16 @@ enum class Module { COVER, NAMES, TIMELINE, CONTROLS, LYRICS, QUEUE }
 /** The buttons that control playback. */
 enum class Control { SHUFFLE, PREVIOUS, SEEK_BACK, PLAY, SEEK_FORWARD, NEXT, REPEAT, FAVORITE }
 /** The buttons at the top of the player. */
-enum class Tool { SOUND, LOOK, VIBES, LYRICS, QUEUE }
+enum class Tool { SOUND, LOOK, VIBES, SIMILAR, LYRICS, QUEUE }
 
 enum class GestureAction {
-    NONE, SKIP, COLUMNS, PAGES, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
+    NONE, SKIP, COLUMNS, PAGES, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SIMILAR, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
 }
 
-private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES)
+private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES, GestureAction.SIMILAR)
 private val ForCover = listOf(
     GestureAction.NONE, GestureAction.SEEK_BACK, GestureAction.SEEK_FORWARD, GestureAction.PREVIOUS, GestureAction.NEXT, GestureAction.PLAY_PAUSE,
-    GestureAction.FAVORITE, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
+    GestureAction.FAVORITE, GestureAction.SIMILAR, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
 )
 
 /** When the app does without grain, fog, pictures behind the lists, and movement. [AUTO] follows the battery saver of the phone. */
@@ -131,4 +131,4 @@ data class Custom(
     }
 }
 
-internal val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES, Tab.LISTENING)
+internal val MainTabs = listOf(Tab.HOME, Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES, Tab.LISTENING)

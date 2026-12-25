@@ -105,7 +105,6 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
@@ -545,7 +544,7 @@ private fun NothingHeard(entrance: Entrance) = Column(Modifier.fillMaxWidth().pa
 /** A year whose review can be watched. */
 @Composable
 internal fun OrbitRow(year: Int, overview: Overview, today: LocalDate, words: Words, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+    val period = Period.of(year)
     val time = words.duration(overview.totals.heardMs)
     EntryRow(
         stringResource(R.string.orbit, words.year(period.first)), stringResource(if (period.isOver(today)) R.string.orbit_heard else R.string.orbit_heard_so_far, time), modifier,

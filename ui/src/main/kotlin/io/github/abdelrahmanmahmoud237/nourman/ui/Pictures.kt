@@ -125,11 +125,11 @@ private val Widths = listOf(0.56f, 0.23f, 0.13f, 0.08f)
  * behind the first one.
  */
 @Composable
-internal fun Sleeves(arts: List<String>, entrance: Entrance, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
+internal fun Sleeves(arts: List<String>, entrance: Entrance, modifier: Modifier = Modifier, first: Covers.Size = Covers.Size.FULL) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
     for (i in Widths.indices) {
         val art = arts.getOrNull(i)
         if (art == null && (i > 0 || arts.isNotEmpty())) { Spacer(Modifier.weight(Widths[i])); continue }
-        Box(Modifier.zIndex(-i.toFloat()).weight(Widths[i]).fillMaxHeight().comesOut(entrance, i)) { Cover(art, if (i == 0) Covers.Size.FULL else Covers.Size.SMALL) }
+        Box(Modifier.zIndex(-i.toFloat()).weight(Widths[i]).fillMaxHeight().comesOut(entrance, i)) { Cover(art, if (i == 0) first else Covers.Size.SMALL) }
     }
 }
 

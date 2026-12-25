@@ -27,7 +27,7 @@ class Benchmarks {
         prepare()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.executeShellCommand("am start -W -n $APP/.MainActivity")
-        check(device.wait(Until.hasObject(SONG), 60_000)) { "No songs in the list" }
+        check(device.wait(Until.hasObject(HOME), 60_000)) { "No songs on the first page" }
         Thread.sleep(10_000)
         device.pressHome()
         device.executeShellCommand("am force-stop $APP")
@@ -41,15 +41,17 @@ class Benchmarks {
 
     private fun start(mode: CompilationMode) = rule.measureRepeated(APP, listOf(StartupTimingMetric()), mode, StartupMode.COLD, iterations = 8, setupBlock = { pressHome() }) {
         startActivityAndWait()
-        waitForSongs()
+        waitForHome()
     }
 
-    @Test fun scrollSongs() = frames { fling() }
+    @Test fun scrollHome() = frames({}) { fling() }
+    @Test fun scrollSongs() = frames({ openSongs() }) { fling() }
 
-    private fun frames(block: MacrobenchmarkScope.() -> Unit) =
+    private fun frames(before: MacrobenchmarkScope.() -> Unit, block: MacrobenchmarkScope.() -> Unit) =
         rule.measureRepeated(APP, listOf(FrameTimingMetric()), CompilationMode.Partial(BaselineProfileMode.UseIfAvailable), iterations = 5, setupBlock = {
             killProcess()
             startActivityAndWait()
-            waitForSongs()
+            waitForHome()
+            before()
         }) { block() }
 }

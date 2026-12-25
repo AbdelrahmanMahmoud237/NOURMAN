@@ -12,7 +12,6 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Mood
 import io.github.abdelrahmanmahmoud237.nourman.library.Span
 import io.github.abdelrahmanmahmoud237.nourman.library.Streak
 import io.github.abdelrahmanmahmoud237.nourman.library.Totals
-import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -84,7 +83,7 @@ internal class Statistics(private val listening: Listening) {
 
     /** Counts the review of [year]. */
     suspend fun orbit(year: Int, today: LocalDate): Orbit {
-        val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+        val period = Period.of(year)
         orbits[year to today]?.let { if (it.overview.totals == listening.totals(period.span)) return it }
         val since = LocalDate.ofEpochDay(listening.firstDay.first() ?: today.toEpochDay())
         return coroutineScope {
@@ -100,7 +99,7 @@ internal class Statistics(private val listening: Listening) {
     /** The years with enough music for a review, the latest first. */
     fun years(since: LocalDate, today: LocalDate): Flow<List<Pair<Int, Overview>>> = listening.changes.conflate().map {
         (today.year downTo since.year).mapNotNull { year ->
-            val period = Period.of(Stretch.YEAR, LocalDate.of(year, 1, 1), DayOfWeek.MONDAY)
+            val period = Period.of(year)
             val totals = listening.totals(period.span)
             if (Orbit.enough(totals)) year to Overview(totals, null, listening.days(period.span)) else null
         }
