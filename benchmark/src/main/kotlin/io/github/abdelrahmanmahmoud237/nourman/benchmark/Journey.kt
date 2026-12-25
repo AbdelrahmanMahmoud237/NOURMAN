@@ -16,6 +16,9 @@ import java.util.Locale
 
 internal const val APP = "io.github.abdelrahmanmahmoud237.nourman"
 
+/** The length of a song. Only in the app, because the clock of the phone also says things like 18:02. */
+internal val SONG: BySelector = By.pkg(APP).textContains(":0")
+
 /** Lets the app see music, and puts some there if the phone has none. A library that is there already is left alone. */
 internal fun prepare() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -64,7 +67,7 @@ internal fun MacrobenchmarkScope.tap(what: BySelector) {
 
 /** Until the list shows songs, which takes a scan after the first start. */
 internal fun MacrobenchmarkScope.waitForSongs() {
-    check(device.wait(Until.hasObject(By.textContains(":0")), 60_000)) { "No songs in the list" }
+    check(device.wait(Until.hasObject(SONG), 60_000)) { "No songs in the list" }
 }
 
 /** Down and up again. A short list, such as few albums, does not scroll and is left as it is. */
@@ -95,7 +98,7 @@ internal fun MacrobenchmarkScope.lookAround() {
     tap(By.text("Albums"))
     fling(1)
     tap(By.text("Songs"))
-    tap(By.textContains(":0"))
+    tap(SONG)
     // The small player lies above the tabs, with its button for the next song at the end.
     val next = device.wait(Until.findObject(By.desc("Next")), WAIT_MS) ?: error("Nothing plays")
     device.click(device.displayWidth / 3, next.visibleCenter.y)

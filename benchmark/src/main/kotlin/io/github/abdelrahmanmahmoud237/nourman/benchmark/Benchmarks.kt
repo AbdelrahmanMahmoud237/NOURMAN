@@ -10,7 +10,6 @@ import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Before
@@ -28,7 +27,7 @@ class Benchmarks {
         prepare()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.executeShellCommand("am start -W -n $APP/.MainActivity")
-        check(device.wait(Until.hasObject(By.textContains(":0")), 60_000)) { "No songs in the list" }
+        check(device.wait(Until.hasObject(SONG), 60_000)) { "No songs in the list" }
         Thread.sleep(10_000)
         device.pressHome()
         device.executeShellCommand("am force-stop $APP")
