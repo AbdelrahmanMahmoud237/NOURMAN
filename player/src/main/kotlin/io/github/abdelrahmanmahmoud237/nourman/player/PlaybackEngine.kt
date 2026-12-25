@@ -22,7 +22,8 @@ internal class PlaybackEngine(
     private val listener: Listener,
     private val extraOptions: Map<String, String> = emptyMap(),
 ) {
-    data class Source(val id: Long, val uri: Uri)
+    /** [startMs] and [endMs] pick one song out of a longer file. All other positions here count from [startMs]. */
+    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null)
 
     /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
@@ -118,7 +119,8 @@ internal class PlaybackEngine(
     fun setVolume(volume: Float) = property("volume", (volume * 100).toString())
 
     fun seek(positionMs: Long) = onControl {
-        Mpv.command(handle, arrayOf("seek", (positionMs / 1000.0).toString(), "absolute+exact"))
+        val from = playing?.source?.startMs ?: 0
+        Mpv.command(handle, arrayOf("seek", ((from + positionMs) / 1000.0).toString(), "absolute+exact"))
     }
 
     fun requestAnchor() = onControl(::publishAnchor)
@@ -147,7 +149,7 @@ internal class PlaybackEngine(
     private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
         sources[source.id] = source.uri
         val url = "nourman://${source.id}/${Uri.encode(displayName(source.uri))}"
-        val start = "start=${startMs / 1000.0}"
+        val start = "start=${(source.startMs + startMs) / 1000.0}" + source.endMs?.let { ",end=${it / 1000.0}" }.orEmpty()
         val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
         if (id > 0) entries[id] = Entry(source, gen)
         else publish(gen) { listener.onError(source.id, Mpv.errorString(id.toInt())) }
@@ -179,7 +181,8 @@ internal class PlaybackEngine(
             }
             Mpv.EVENT_FILE_LOADED -> {
                 val entry = playing ?: return
-                val duration = Mpv.getProperty(handle, "duration")?.toDoubleOrNull()?.let { (it * 1000).toLong() }
+                val duration = Mpv.getProperty(handle, "duration")?.toDoubleOrNull()
+                    ?.let { minOf((it * 1000).toLong(), entry.source.endMs ?: Long.MAX_VALUE) - entry.source.startMs }
                 publish(entry.generation) { listener.onLoaded(entry.source.id, duration) }
             }
             Mpv.EVENT_PLAYBACK_RESTART -> {
@@ -202,7 +205,7 @@ internal class PlaybackEngine(
         val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
         val moving = Mpv.getProperty(handle, "core-idle") == "no"
         val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
-        val anchor = Anchor((position * 1000).toLong().coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
+        val anchor = Anchor(((position * 1000).toLong() - entry.source.startMs).coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
         publish(entry.generation) { listener.onAnchor(anchor) }
     }
 

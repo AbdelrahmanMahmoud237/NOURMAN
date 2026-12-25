@@ -67,6 +67,26 @@ class PlaybackTest {
         assertTrue("tone at the join", joined.toneShare(1000.0) > 0.98)
     }
 
+    /** Songs from a CUE sheet share a file. Each must look like a file of its own. */
+    @Test fun playsPartsOfAFileAsSongs() {
+        val uri = Uri.fromFile(Fixtures.file("cue_album.wav"))
+        fun part(startMs: Long, endMs: Long?) = MediaItem.Builder().setUri(uri).setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs)
+                .apply { endMs?.let(::setEndPositionMs) }.build(),
+        ).build()
+        main { player.setMediaItems(listOf(part(0, 2000), part(2000, null))); player.prepare(); player.play() }
+        waitFor("first part") { player.isPlaying }
+        assertEquals(2000L, main { player.duration })
+        main { player.seekTo(1500) }
+        waitFor("second part") { player.currentMediaItemIndex == 1 && player.isPlaying }
+        waitFor("length of the second part") { player.duration == 2000L }
+        assertTrue("position counts from the part's start", main { player.currentPosition } < 1000)
+        main { player.seekTo(1000) }
+        waitFor("seek inside the part") { player.isPlaying && player.currentPosition in 1000..1900 }
+        waitFor("end") { player.playbackState == Player.STATE_ENDED }
+        assertEquals(listOf(0, 1), transitions.toList())
+    }
+
     @Test fun playsTheQueueInOrderAndEnds() {
         start("flac.flac", "mp3.mp3", "opus.opus")
         main { player.playbackParameters = PlaybackParameters(4f) }

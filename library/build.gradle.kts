@@ -12,7 +12,6 @@ android {
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
         ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
         // Only JNI crosses this library's boundary, so it can carry its own C++ runtime.
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static"; targets += "nourman_tags" } }

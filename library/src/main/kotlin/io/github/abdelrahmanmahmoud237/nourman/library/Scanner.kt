@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman.library
+
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import io.github.abdelrahmanmahmoud237.nourman.player.MediaProbe
+import java.io.FileInputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.chunked
+import kotlinx.coroutines.flow.flatMapMerge
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+
+data class ScanResult(val added: Int = 0, val changed: Int = 0, val moved: Int = 0, val removed: Int = 0)
+
+/** Brings the database in line with the files on the device. Only new and changed files are opened. */
+internal class Scanner(private val db: LibraryDatabase, private val source: FileSource) {
+    private val dao = db.scan()
+
+    private class Cue(val stamp: String, val sheet: CueSheet, val file: CueSheet.File)
+    private class Job(val file: FoundFile, val known: FileRow?, val cue: Cue?)
+    private class Reading(val job: Job, val hash: String, val tags: FileTags?, val problem: Problem?)
+
+    /** Safe to cancel: finished batches stay, and the next scan continues from there. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun scan(progress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
+        val listed = source.list()
+        val cues = readCues(listed)
+        val known = dao.files().associateBy { it.location }
+        val firstScan = known.isEmpty()
+        val jobs = ArrayList<Job>()
+        val back = ArrayList<FileRow>()
+        for (file in listed) {
+            if (AudioFormats.isCue(file.name)) continue
+            val row = known[file.location]
+            val cue = cues[file.location]
+            if (row == null || row.size != file.size || row.modified != file.modified || row.cue != cue?.stamp) jobs += Job(file, row, cue)
+            else if (row.missing || row.uri != file.uri.toString()) back += row.copy(missing = false, uri = file.uri.toString())
+        }
+        val present = listed.mapTo(HashSet()) { it.location }
+        val gone = known.values.filter { !it.missing && it.location !in present }.map { it.copy(missing = true) }
+        // Before reading new files, so that a moved file finds the row it left behind.
+        setFiles(gone + back)
+
+        val writer = Writer(firstScan)
+        progress(0, jobs.size)
+        var done = 0
+        jobs.asFlow()
+            .flatMapMerge(READERS) { job -> flow { emit(read(job)) } }
+            .chunked(BATCH)
+            .flowOn(Dispatchers.IO)
+            .collect { batch ->
+                dao.batch { batch.forEach { if (it != null) writer.write(it) } }
+                done += batch.size
+                progress(done, jobs.size)
+            }
+        ScanResult(writer.added, writer.changed, writer.moved, gone.size - writer.moved)
+    }
+
+    private suspend fun setFiles(rows: List<FileRow>) = rows.chunked(500).forEach { part ->
+        dao.batch {
+            dao.update(part)
+            dao.updateAvailable(part.map { it.id })
+        }
+    }
+
+    /** Finds the audio file each sheet describes. Sheets often name a WAV that was compressed later. */
+    // ponytail: every sheet is read on every scan. Cache by size and date if libraries with thousands of sheets get slow.
+    private fun readCues(listed: List<FoundFile>): Map<String, Cue> {
+        val sheets = listed.filter { AudioFormats.isCue(it.name) && it.size in 1..MAX_CUE }
+        if (sheets.isEmpty()) return emptyMap()
+        fun base(name: String) = name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+        val audio = listed.filterNot { AudioFormats.isCue(it.name) }
+        val byName = audio.associateBy { it.folder to base(it.name) }
+        val byStem = audio.associateBy { it.folder to base(it.name).substringBeforeLast('.') }
+        val result = HashMap<String, Cue>()
+        for (file in sheets) {
+            val bytes = attempt(file) { FileInputStream(it.fileDescriptor).readBytes() } ?: continue
+            val sheet = CueSheet.parse(CueSheet.decode(bytes)) ?: continue
+            for (part in sheet.files) {
+                if (!splits(part)) continue
+                val name = base(part.name)
+                val target = byName[file.folder to name] ?: byStem[file.folder to name.substringBeforeLast('.')] ?: continue
+                result.putIfAbsent(target.location, Cue(hex(sha().digest(bytes)), sheet, part))
+            }
+        }
+        return result
+    }
+
+    private fun splits(part: CueSheet.File) = part.tracks.size > 1
+
+    /** Returns null if the file cannot be opened right now, so that the next scan tries again. */
+    private fun read(job: Job): Reading? = attempt(job.file) { descriptor ->
+        val name = job.file.name
+        val hash = contentHash(descriptor)
+        val first = TagLib.read(descriptor.fd, name)
+        var tags = FileTags.of(first)
+        if (tags.encrypted) return@attempt Reading(job, hash, tags, Problem.DRM)
+        // FFmpeg is slower, so it only helps out where TagLib falls short.
+        if (first == null || tags.durationMs <= 0 || tags.codec.isEmpty()) {
+            val second = MediaProbe.read(descriptor.fd, name) ?: return@attempt Reading(job, hash, null, Problem.UNREADABLE)
+            tags = FileTags.of(first, second)
+        }
+        if (AudioFormats.isModule(name)) tags = tags.copy(codec = AudioFormats.extension(name))
+        Reading(job, hash, tags, null)
+    }
+
+    private fun <T> attempt(file: FoundFile, block: (ParcelFileDescriptor) -> T): T? = try {
+        source.open(file)?.use(block)
+    } catch (e: IOException) {
+        Log.w("nourman", "Cannot read a file: ${e.javaClass.simpleName}")
+        null
+    } catch (e: RuntimeException) { // providers throw SecurityException, IllegalStateException and others
+        Log.w("nourman", "Cannot open a file: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** Saves readings. Remembers ids of artists, albums and genres instead of looking them up per song. */
+    private inner class Writer(private val firstScan: Boolean) {
+        var added = 0
+        var changed = 0
+        var moved = 0
+        private var artists: MutableMap<String, Long>? = null
+        private var albums: MutableMap<String, Long>? = null
+        private var genres: MutableMap<String, Long>? = null
+
+        suspend fun write(reading: Reading) {
+            val file = reading.job.file
+            val old = reading.job.known ?: movedFrom(file, reading.hash)?.also { moved++ }
+            if (old == null) added++ else if (reading.job.known != null) changed++
+            val row = FileRow(
+                old?.id ?: 0, file.location, file.uri.toString(), file.name, file.folder, file.size, file.modified, reading.hash,
+                reading.job.cue?.stamp, reading.problem,
+            )
+            val id = if (old == null) dao.insert(row) else old.id.also { dao.update(row) }
+            if (reading.problem != null || reading.tags == null) return dao.updateAvailable(listOf(id))
+            writeTracks(id, reading.job, reading.tags)
+        }
+
+        /** A missing file with the same content. If several fit, the name decides; without a clear answer it is a new file. */
+        private suspend fun movedFrom(file: FoundFile, hash: String): FileRow? {
+            val lost = dao.lost(hash, file.size)
+            return lost.singleOrNull() ?: lost.singleOrNull { it.name == file.name }
+        }
+
+        private suspend fun writeTracks(file: Long, job: Job, tags: FileTags) {
+            val sheet = job.cue?.sheet ?: tags.cueSheet?.let(CueSheet::parse)?.takeIf { it.files.size == 1 && splits(it.files[0]) }
+            val parts = job.cue?.file?.tracks ?: sheet?.files?.single()?.tracks
+            val existing = dao.tracks(file).associateBy { it.segment }.toMutableMap()
+            val fallback = job.file.name.substringBeforeLast('.')
+            val albumName = tags.album ?: sheet?.album
+            val albumArtist = tags.albumArtist ?: sheet?.performer
+            val albumId = albumName?.let { album(it, albumArtist?.let(TextKey::of) ?: job.file.folder) }
+            val year = tags.year ?: sheet?.date?.take(4)?.toIntOrNull()
+            val genreNames = tags.genres.ifEmpty { listOfNotNull(sheet?.genre) }
+
+            suspend fun save(segment: Int, title: String, names: List<String>, number: Int?, startMs: Long, endMs: Long?) {
+                val artist = names.joinToString().ifEmpty { null }
+                val before = existing.remove(segment)
+                val track = TrackRow(
+                    id = before?.id ?: 0, fileId = file, segment = segment, startMs = startMs, endMs = endMs,
+                    title = title, titleKey = TextKey.of(title), artist = artist, artistKey = artist?.let(TextKey::of).orEmpty(),
+                    albumId = albumId, albumArtistId = (albumArtist ?: names.firstOrNull())?.let { artist(it) },
+                    track = number, disc = tags.disc, year = year,
+                    durationMs = (endMs ?: tags.durationMs) - startMs,
+                    codec = tags.codec, lossless = tags.lossless, sampleRate = tags.sampleRate, channels = tags.channels,
+                    bits = tags.bits, bitrate = tags.bitrate, available = true,
+                    // On the first scan everything is new, so the file dates say more.
+                    added = before?.added ?: if (firstScan && job.file.modified > 0) job.file.modified * 1000 else System.currentTimeMillis(),
+                    plays = before?.plays ?: 0, lastPlayed = before?.lastPlayed,
+                )
+                val id = if (before == null) dao.insert(track) else before.id.also {
+                    dao.update(track)
+                    dao.clearArtists(it)
+                    dao.clearGenres(it)
+                }
+                dao.insertArtists(names.map { TrackArtist(id, artist(it)) })
+                dao.insertGenres(genreNames.map { TrackGenre(id, genre(it)) })
+            }
+
+            if (parts == null) save(0, tags.title ?: fallback, tags.artists, tags.track, 0, null)
+            else for (part in parts) save(
+                part.number, part.title ?: "$fallback ${part.number}",
+                listOfNotNull(part.performer ?: sheet?.performer).ifEmpty { tags.artists }, part.number, part.startMs, part.endMs,
+            )
+            if (existing.isNotEmpty()) dao.deleteTracks(existing.values.map { it.id })
+        }
+
+        private suspend fun artist(name: String): Long {
+            val ids = artists ?: dao.artistKeys().associateTo(HashMap()) { it.key to it.id }.also { artists = it }
+            val key = TextKey.of(name)
+            return ids[key] ?: dao.insert(ArtistRow(name = name, key = key)).also { ids[key] = it }
+        }
+
+        private suspend fun genre(name: String): Long {
+            val ids = genres ?: dao.genreKeys().associateTo(HashMap()) { it.key to it.id }.also { genres = it }
+            val key = TextKey.of(name)
+            return ids[key] ?: dao.insert(GenreRow(name = name, key = key)).also { ids[key] = it }
+        }
+
+        private suspend fun album(name: String, owner: String): Long {
+            val ids = albums ?: dao.albumKeys().associateTo(HashMap()) { it.key to it.id }.also { albums = it }
+            val nameKey = TextKey.of(name)
+            val key = "$nameKey\n$owner"
+            return ids[key] ?: dao.insert(AlbumRow(name = name, nameKey = nameKey, key = key)).also { ids[key] = it }
+        }
+    }
+
+    companion object {
+        private const val BATCH = 100
+        private const val MAX_CUE = 512 * 1024L
+        private const val CHUNK = 16 * 1024
+        private val READERS = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+
+        private fun sha() = MessageDigest.getInstance("SHA-256")
+        private fun hex(bytes: ByteArray) = bytes.take(16).joinToString("") { "%02x".format(Locale.ROOT, it) }
+
+        /** Hashes three samples from inside the file: enough to recognize a moved file without reading all of it. */
+        internal fun contentHash(descriptor: ParcelFileDescriptor): String {
+            val channel = FileInputStream(descriptor.fileDescriptor).channel // closed with the descriptor
+            val size = channel.size()
+            val digest = sha()
+            val buffer = ByteBuffer.allocate(CHUNK)
+            for (quarter in 1..3) {
+                buffer.clear()
+                channel.read(buffer, (size * quarter / 4 - CHUNK / 2).coerceAtLeast(0))
+                buffer.flip()
+                digest.update(buffer)
+            }
+            return hex(digest.digest())
+        }
+    }
+}

@@ -8,13 +8,21 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
+/** Implemented by the application to learn what was listened to. */
+interface PlaybackHost {
+    /** Called once per playing, on the main thread, when half the song or four minutes were heard. */
+    fun onPlayed(mediaId: String)
+}
+
 /** Owns the player and publishes it to the system: notification, lock screen, Bluetooth and headsets. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
-        val builder = MediaSession.Builder(this, MpvPlayer(this)).setCallback(Callback())
+        val player = MpvPlayer(this)
+        (application as? PlaybackHost)?.let { player.addListener(PlayCounter(player, it)) }
+        val builder = MediaSession.Builder(this, player).setCallback(Callback())
         packageManager.getLaunchIntentForPackage(packageName)?.let {
             builder.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE))
         }
