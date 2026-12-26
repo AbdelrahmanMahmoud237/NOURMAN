@@ -146,7 +146,7 @@ class Outputs internal constructor(context: Context, private val scope: Coroutin
 
     private fun publish() {
         val before = plan
-        val wanted = found.filter { it.key in chosen }
+        val wanted = pretended ?: found.filter { it.key in chosen }
         // The same list means that nothing changed. Audio tracks compare it.
         if (wanted.map { it.key to it.device.id } != before.map { it.key to it.device.id }) {
             plan = wanted
@@ -222,13 +222,14 @@ class Outputs internal constructor(context: Context, private val scope: Coroutin
     /** What music comes out of. With several outputs it is the one that keeps the time. */
     internal val first: Output? get() { listen(); return mutableAll.value.firstOrNull { it.on } }
 
+    private var pretended: List<Target>? = null
+
     /** For tests on devices that have only one output: it counts as [times] different ones. */
     internal fun pretend(times: Int) {
         listen()
         val real = found.first()
-        plan = if (times < 2) emptyList() else List(times) { Target("test $it", real.place, real.device) }
-        inStep = emptySet()
-        later { tracks.forEach(SplitTrack::follow) }
+        pretended = if (times < 2) null else List(times) { Target("test $it", real.place, real.device) }
+        publish()
     }
     internal fun isInStep(key: String) = key in inStep
 
