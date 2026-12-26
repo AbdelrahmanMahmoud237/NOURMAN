@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -395,12 +396,17 @@ internal fun monthSums(period: Period, times: List<Long>, words: Words, said: St
     String.format(words.locale, said, words.month(first), words.duration((0 until first.lengthOfMonth()).sumOf { times[first.dayOfYear - 1 + it] }, true))
 }
 
-/** Goes from 0 to 1 once, as soon as it is [ready]. */
+/** Goes from 0 to 1 once, as soon as it is [ready], and never again for the same page, also after the screen was turned. */
 @Composable
 internal fun rememberGrowth(ready: Boolean, ms: Int = 1700): () -> Float {
+    var grew by rememberSaveable { mutableStateOf(false) }
     val calm = Nour.calm
-    val grown = remember { Animatable(if (calm) 1f else 0f) }
-    LaunchedEffect(ready) { if (ready) grown.animateTo(1f, tween(ms, easing = LinearEasing)) }
+    val grown = remember { Animatable(if (grew || calm) 1f else 0f) }
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        grew = true
+        grown.animateTo(1f, tween(ms, easing = LinearEasing))
+    }
     return { grown.value }
 }
 
