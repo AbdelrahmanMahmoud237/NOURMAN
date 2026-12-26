@@ -262,8 +262,9 @@ class Library(context: Context) {
 
     /** All playlists and folders, folders first, by name. They form a tree through [Playlist.parentId]. */
     val playlists: Flow<List<Playlist>> get() = lists.all
-    /** [rules] are for smart playlists. Returns the id. */
-    suspend fun createPlaylist(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null): Long = lists.create(name, kind, parent, rules)
+    /** Makes a list with [songs] in it. [rules] are for smart playlists. Returns the id. */
+    suspend fun createPlaylist(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null, songs: List<Long> = emptyList()): Long =
+        lists.create(name, kind, parent, rules, songs)
     suspend fun renamePlaylist(id: Long, name: String) = lists.rename(id, name)
     suspend fun setRules(id: Long, rules: Rules) = lists.setRules(id, rules)
     suspend fun movePlaylist(id: Long, parent: Long?) = lists.move(id, parent)

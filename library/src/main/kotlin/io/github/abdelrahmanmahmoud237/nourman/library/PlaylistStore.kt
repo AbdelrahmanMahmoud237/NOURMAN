@@ -72,8 +72,10 @@ internal class PlaylistStore(private val db: LibraryDatabase) {
         rows.map { Playlist(it.id, it.parentId, PlaylistKind.entries[it.kind], it.name, it.rules?.let(Rules::decode), it.songs, it.durationMs) }
     }
 
-    suspend fun create(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null): Long =
-        dao.insert(PlaylistRow(0, parent, kind.ordinal, name, TextKey.of(name), rules?.encode()))
+    /** The list and its [songs] are saved in one step, so nobody finds it empty. */
+    suspend fun create(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null, songs: List<Long> = emptyList()): Long = dao.batch {
+        dao.insert(PlaylistRow(0, parent, kind.ordinal, name, TextKey.of(name), rules?.encode())).also { put(it, songs) }
+    }
 
     suspend fun rename(id: Long, name: String) = dao.rename(id, name, TextKey.of(name))
     suspend fun setRules(id: Long, rules: Rules) = dao.setRules(id, rules.encode())
@@ -86,8 +88,9 @@ internal class PlaylistStore(private val db: LibraryDatabase) {
         if (id !in above && (parent == null || byId[parent]?.kind == PlaylistKind.FOLDER)) dao.setParent(id, parent)
     }
 
-    suspend fun add(playlist: Long, songs: List<Long>) = dao.batch {
-        if (dao.exists(playlist) == 0) return@batch
+    suspend fun add(playlist: Long, songs: List<Long>) = dao.batch { if (dao.exists(playlist) > 0) put(playlist, songs) }
+
+    private suspend fun put(playlist: Long, songs: List<Long>) {
         val there = songs.distinct().chunked(500).flatMap { dao.existing(it) }.toSet()
         val last = dao.lastPosition(playlist) ?: 0
         songs.filter { it in there }.mapIndexed { i, song -> PlaylistEntry(0, playlist, song, last + (i + 1) * GAP) }.chunked(500).forEach { dao.insert(it) }
@@ -139,7 +142,7 @@ internal class PlaylistStore(private val db: LibraryDatabase) {
         val finder = M3u.Finder(dao.songFiles())
         val songs = entries.map(finder::find)
         val found = songs.filterNotNull()
-        val id = if (found.isEmpty()) 0 else create(name, PlaylistKind.SONGS, parent).also { add(it, found) }
+        val id = if (found.isEmpty()) 0 else create(name, PlaylistKind.SONGS, parent, songs = found)
         return ImportedPlaylist(id, name, found.size, entries.filterIndexed { i, _ -> songs[i] == null }.map { it.label })
     }
 

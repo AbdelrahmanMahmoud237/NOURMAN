@@ -429,8 +429,7 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             library.renamePlaylist(draft.id, name)
             if (smart) library.setRules(draft.id, draft.rules)
         } else {
-            val id = library.createPlaylist(name, draft.kind, draft.parent, draft.rules.takeIf { smart })
-            library.addToPlaylist(id, draft.songs)
+            library.createPlaylist(name, draft.kind, draft.parent, draft.rules.takeIf { smart }, draft.songs)
         }
         mutableState.update {
             it.copy(
