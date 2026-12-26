@@ -239,32 +239,37 @@ private fun stageHeight(part: Float): Dp {
 @Composable
 internal fun isWide() = LocalWindowInfo.current.containerSize.let { it.width > it.height }
 
-/** Shades the picture at the top of a page. While the picture is on its way to the page, it takes the shade along. */
+/**
+ * Shades the picture at the top of a page. While the picture is on its way to the page, it takes the shade along. The [foot] is for a
+ * title that stands on it. A [bare] picture has no shade.
+ */
 @Composable
-private fun Modifier.veiled(): Modifier {
+private fun Modifier.veiled(foot: Boolean = true, bare: Boolean = false): Modifier {
     val surface = Nour.colors.surface
     val flights = LocalFlights.current
     val page = LocalPage.current
-    val high = with(LocalDensity.current) { 132.dp.toPx() }
+    val high = with(LocalDensity.current) { (if (foot) 132.dp else 96.dp).toPx() }
+    fun veil(place: Rect) = if (bare) null else Veil(place, surface, high, foot)
     return onPlaced { place ->
         val whole = page.coordinates?.takeIf { it.isAttached } ?: return@onPlaced
-        flights.shade(page.name, Veil(Rect(whole.localPositionOf(place), place.size.toSize()), surface, high))
+        flights.shade(page.name, veil(Rect(whole.localPositionOf(place), place.size.toSize())))
     }.drawWithCache {
-        val veil = Veil(Rect(Offset.Zero, size), surface, high)
+        val veil = veil(Rect(Offset.Zero, size))
         onDrawWithContent {
             drawContent()
-            if (!flights.isAway(page.name)) with(veil) { draw(0f) }
+            if (veil != null && !flights.isAway(page.name)) with(veil) { draw(0f) }
         }
     }
 }
 
 /**
  * The top of an opened page: [picture] over the whole width, and the name rising over its lower edge as over a horizon. It moves
- * slower than the list below it. [rest] stands under the edge.
+ * slower than the list below it. [rest] stands under the edge. On a turned phone both stand beside the picture, which needs no shade
+ * at all there if it leaves the corners free ([bare]).
  */
 @Composable
 internal fun PageHead(
-    name: String, list: LazyListState, entrance: Entrance, part: Float, picture: @Composable BoxScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit,
+    name: String, list: LazyListState, entrance: Entrance, part: Float, picture: @Composable BoxScope.() -> Unit, bare: Boolean = false, rest: @Composable ColumnScope.() -> Unit,
 ) {
     val height = stageHeight(part)
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
@@ -282,7 +287,7 @@ internal fun PageHead(
         ), lines = 3)
     }
     if (isWide()) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Box(Modifier.size(height).clipToBounds().veiled()) { Box(Modifier.fillMaxSize().then(drift), content = picture) }
+        Box(Modifier.size(height).clipToBounds().veiled(foot = false, bare)) { Box(Modifier.fillMaxSize().then(drift), content = picture) }
         Column(Modifier.weight(1f).statusBarsPadding().padding(top = BarHeight), Arrangement.spacedBy(8.dp)) {
             Box(Modifier.padding(horizontal = 20.dp).clipToBounds()) { Name(Modifier) { bar.toPx() } }
             rest()
@@ -330,11 +335,13 @@ internal fun ArtistHead(desk: Desk, ui: LibraryUi, group: Group, list: LazyListS
     PageHead(group.name ?: stringResource(R.string.unknown_artist), list, entrance, 0.8f, {
         val share = (heard ?: 0).toFloat() / group.songs.coerceAtLeast(1)
         val phase by animateFloatAsState(0.2f + 0.3f * share.coerceIn(0f, 1f), Nour.settle(900), label = "phase")
+        // It reaches over the edge of the screen. On a turned phone there is none beside it, so it stays whole.
+        val wide = isWide()
         MoonDisc(
             group.art ?: arts?.firstOrNull(), Covers.Size.FULL,
-            Modifier.align(Alignment.CenterEnd).offset(x = 28.dp).fillMaxHeight(0.92f).square().lands(), phase,
+            Modifier.align(Alignment.CenterEnd).offset(x = if (wide) 0.dp else 28.dp).fillMaxHeight(if (wide) 0.78f else 0.92f).square().lands(), phase,
         )
-    }) {
+    }, bare = true) {
         Facts(songsAndTime(group.songs, group.durationMs) + listOfNotNull(heard?.let { stringResource(R.string.heard_of, it) }), Modifier.padding(horizontal = 20.dp).arrives(entrance, 2, Arrivals.Rise))
         buttons()
     }

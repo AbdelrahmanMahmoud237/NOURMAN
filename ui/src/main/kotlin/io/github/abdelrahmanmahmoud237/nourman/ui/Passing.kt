@@ -584,7 +584,7 @@ internal class Flights(private val state: StageState?) {
     fun land(page: String, place: Rect) { if (places[page] != place) places[page] = place }
 
     /** The shade over the picture of [page] and the area it lies on. */
-    fun shade(page: String, veil: Veil) { veils[page] = veil }
+    fun shade(page: String, veil: Veil?) { if (veil == null) veils.remove(page) else veils[page] = veil }
 
     fun forget(page: String) { flights.remove(page); places.remove(page); veils.remove(page) }
 
@@ -617,8 +617,8 @@ internal class Flights(private val state: StageState?) {
     }
 }
 
-/** Keeps the clock and the buttons readable at the top of a picture, and the title at its lower edge. [place] is the picture on its page. */
-internal class Veil(private val place: Rect, private val surface: Color, high: Float) {
+/** Keeps the clock and the buttons readable at the top of a picture and, with a [foot], the title at its lower edge. [place] is the picture on its page. */
+internal class Veil(private val place: Rect, private val surface: Color, high: Float, private val foot: Boolean) {
     private val top = high.coerceAtMost(place.height)
     private val start = place.top + place.height * 0.36f
     private val above = Brush.verticalGradient(0f to surface.copy(alpha = 0.72f), 0.6f to surface.copy(alpha = 0.42f), 1f to surface.copy(alpha = 0f), startY = place.top, endY = place.top + top)
@@ -627,10 +627,10 @@ internal class Veil(private val place: Rect, private val surface: Color, high: F
     /** While the page is on its way, the shade reaches as far as its curved edge, which is up to [more] outside. */
     fun DrawScope.draw(more: Float) {
         drawRect(above, Offset(place.left - more, place.top), Size(place.width + 2 * more, top))
-        drawRect(below, Offset(place.left - more, start), Size(place.width + 2 * more, place.bottom - start))
+        if (foot) drawRect(below, Offset(place.left - more, start), Size(place.width + 2 * more, place.bottom - start))
     }
 
-    override fun equals(other: Any?) = other is Veil && other.place == place && other.surface == surface && other.top == top
+    override fun equals(other: Any?) = other is Veil && other.place == place && other.surface == surface && other.top == top && other.foot == foot
     override fun hashCode() = place.hashCode()
 }
 
