@@ -64,4 +64,14 @@ class CustomTest {
             assertEquals("${preset.id} has values that do nothing", preset.changes, Look().with(preset.changes).changesFrom(Look()))
         }
     }
+
+    /** Otherwise a default that gets better would never reach anybody who once changed something else. */
+    @Test fun defaultsAreNotSaved() {
+        val saved = Custom(widgets = 40, tools = Ordered(Tool.entries, setOf(Tool.VIBES))).encode()
+        assertEquals(listOf("", "", "", ""), listOf("tabs", "columns", "modules", "controls").map(saved::get))
+        assertEquals("SOUND,LOOK,-VIBES,SIMILAR,LYRICS,QUEUE", saved["tools"])
+        val before = "-COVER,-NUMBER,ARTIST,ALBUM,-PLAYS,TIME,FORMAT,-TEMPO,-ENERGY"
+        assertEquals(Custom().columns, Custom.decode(mapOf("columns" to before)).columns)
+        assertTrue("a choice stays", Column.COVER !in Custom.decode(mapOf("columns" to before.replace("-PLAYS", "PLAYS"))).columns.shown)
+    }
 }
