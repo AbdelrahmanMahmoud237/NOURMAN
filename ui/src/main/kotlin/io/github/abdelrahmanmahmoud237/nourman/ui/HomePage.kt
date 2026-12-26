@@ -154,7 +154,8 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
     val below = rememberEntrance(visible && tonight != null && isWhole && hasCome())
     val grown = rememberGrowth(visible && tonight != null && hasCome(), 1500)
     val moonrise = LocalMoonrise.current
-    val arc = rememberEntrance(visible && tonight != null && hasCome() && moonrise?.isInTheWay != true)
+    val text = rememberEntrance(visible && tonight != null && hasCome()) { moonrise?.isOnText == true }
+    val arc = rememberEntrance(visible && tonight != null && hasCome()) { moonrise?.isOnCovers == true }
     val title = stringResource(if (isEvening) R.string.home_tonight else R.string.home_today)
     val diameter = moonSize()
     if (moonrise != null) {
@@ -171,7 +172,7 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
                 Empty(desk.model, ui)
             }
         }
-        item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, arc, words) }
+        item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, text, arc, words) }
         if (!isWhole) return@LazyColumn
         if (season != null) heard.year?.let { item("review") { Review(season, it, today, words, Modifier.arrives(below, 0, Arrivals.Rise)) { desk.openOrbit(season) } } }
         if (!recents.isNullOrEmpty()) item("recents") {
@@ -219,7 +220,8 @@ private fun moonSize(): Dp {
 /** The moon of tonight with its mix. */
 @Composable
 private fun Hero(
-    desk: Desk, ui: LibraryUi, title: String, dial: Dial, tonight: Tonight, diameter: Dp, grown: () -> Float, list: LazyListState, entrance: Entrance, arc: Entrance, words: Words,
+    desk: Desk, ui: LibraryUi, title: String, dial: Dial, tonight: Tonight, diameter: Dp, grown: () -> Float, list: LazyListState,
+    entrance: Entrance, text: Entrance, arc: Entrance, words: Words,
 ) {
     val wide = isWide()
     // On its way the moon passes over the text. The covers come after it, because they will lie on its edge.
@@ -248,8 +250,8 @@ private fun Hero(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), Arrangement.spacedBy(12.dp)) {
             if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model)
             ScanStatus(desk.model)
-            Why(desk, dial, tonight, words, Modifier.arrives(entrance, 4, Arrivals.Rise))
-            Row(Modifier.arrives(entrance, 5, Arrivals.Rise), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Why(desk, dial, tonight, words, Modifier.arrives(text, 4, Arrivals.Rise))
+            Row(Modifier.arrives(text, 5, Arrivals.Rise), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 if (tonight.byMoon) Turns(dial, Modifier.weight(1f)) else Facts(songsAndTime(tonight.songs.size, tonight.songs.sumOf { it.durationMs }), Modifier.weight(1f))
                 SignButton(stringResource(R.string.play_tonight), size = 56.dp, frame = Nour.colors.accent, onClick = { desk.playMix(tonight.songs) }) { PlayPause(false, Nour.colors.accent, 26.dp) }
             }

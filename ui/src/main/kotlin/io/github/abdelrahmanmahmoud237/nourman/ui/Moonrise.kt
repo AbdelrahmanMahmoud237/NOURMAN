@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import io.github.abdelrahmanmahmoud237.nourman.theme.LocalVeil
 import kotlin.math.acos
 
 /** Null where no app was started, as in tests of single pages. */
@@ -65,8 +66,10 @@ class Moonrise {
     /** The icon stands over the page, or its moon is on the way. */
     internal val isUp get() = phase == Phase.HELD || phase == Phase.RISING
 
-    /** What comes to lie on the moon has to wait until the moon has passed. */
-    internal val isInTheWay by derivedStateOf { phase == Phase.AWAITED || isUp && way < 0.45f }
+    /** The text lies where the moon of the icon stands, and comes in behind it. */
+    internal val isOnText by derivedStateOf { isUp && way < 0.01f }
+    /** The covers will lie on the edge of the moon, and have to wait until it has passed. */
+    internal val isOnCovers by derivedStateOf { isUp && way < 0.45f }
 
     /** The moon of the page was full and in eclipse before, so its light need not come over it. */
     internal var cameFull by mutableStateOf(false)
@@ -79,11 +82,16 @@ class Moonrise {
     fun take(activity: Activity, back: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         phase = if (back) Phase.OVER else Phase.AWAITED
+        veil.value = !back
         activity.splashScreen.setOnExitAnimationListener { hold(it, it.iconView, it::remove) }
     }
 
+    /** See [LocalVeil]. If Android shows no picture, nobody says so, and this stays true. */
+    internal val veil = mutableStateOf(false)
+
     /** The page can be seen from now on, with the [icon] over it. */
     internal fun hold(screen: View, icon: View?, remove: () -> Unit) {
+        veil.value = false
         letGo = {
             letGo = null
             screen.animate().alpha(0f).setDuration(FADE).withEndAction(remove).start()

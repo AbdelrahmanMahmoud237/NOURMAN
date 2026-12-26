@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
+import io.github.abdelrahmanmahmoud237.nourman.theme.LocalVeil
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
@@ -115,6 +116,7 @@ fun NourmanUi(
     SystemBars(if (design.isOpen || sound.isOpen || orbit.isOpen) behind.look else if (player.isOpen) front.look else list.look)
     CompositionLocalProvider(
         LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress, LocalMoonrise provides moonrise,
+        LocalVeil provides (moonrise?.veil ?: LocalVeil.current),
     ) {
         Themed(behind) {
             if (moonrise != null) LaunchedEffect(moonrise) {

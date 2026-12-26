@@ -8,11 +8,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -26,6 +30,9 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
 
 /** Fast at first, then slower and slower. Everything in the app that comes to rest does it like this. */
 val Landing = CubicBezierEasing(0.16f, 0.84f, 0.24f, 1f)
@@ -83,12 +90,21 @@ object Arrivals {
     }
 }
 
+/** Whether the picture that Android shows at the start of the app may still hide everything. */
+val LocalVeil = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(false) }
+
+/** Plays a movement. Nobody sees what moves behind the picture of the start, so [play] is called again when that goes. */
+suspend fun State<Boolean>.playSeen(play: suspend (again: Boolean) -> Unit) {
+    if (!value) return play(false)
+    snapshotFlow { value }.take(2).collectLatest { isHidden -> play(!isHidden) }
+}
+
 /** Brings the parts of a page in one after the other. One clock drives them all. */
 @Stable
 class Entrance internal constructor(over: Boolean) {
     private val clock = Animatable(if (over) 1f else 0f)
 
-    /** Everything has arrived. Changes only once, so it may be read anywhere. */
+    /** Everything has arrived. Hardly ever changes, so it may be read anywhere. */
     var over by mutableStateOf(over)
         private set
 
@@ -98,7 +114,12 @@ class Entrance internal constructor(over: Boolean) {
         else -> Landing.transform(((clock.value * TOTAL - place * STEP) / LENGTH).coerceIn(0f, 1f))
     }
 
-    internal suspend fun play() {
+    internal suspend fun play(again: Boolean, isBlocked: () -> Boolean) {
+        if (again) {
+            clock.snapTo(0f)
+            over = false
+        }
+        snapshotFlow(isBlocked).first { !it }
         clock.animateTo(1f, tween(TOTAL, easing = LinearEasing))
         over = true
     }
@@ -117,16 +138,18 @@ class Entrance internal constructor(over: Boolean) {
 
 /**
  * The entrance of a page. It plays once, as soon as the page is [ready], and never again for the same page, also after the
- * screen was turned. In low-power mode everything is there at once.
+ * screen was turned. It waits while its place [isBlocked] by something else. In low-power mode everything is there at once.
  */
 @Composable
-fun rememberEntrance(ready: Boolean = true): Entrance {
+fun rememberEntrance(ready: Boolean = true, isBlocked: () -> Boolean = { false }): Entrance {
     var played by rememberSaveable { mutableStateOf(false) }
     val entrance = remember { if (played || Nour.calm) Entrance.Done else Entrance(false) }
+    val veil = LocalVeil.current
+    val blocked by rememberUpdatedState(isBlocked)
     LaunchedEffect(entrance, ready) {
         if (!ready || entrance.over) return@LaunchedEffect
         played = true
-        entrance.play()
+        veil.playSeen { again -> entrance.play(again) { blocked() } }
     }
     return entrance
 }

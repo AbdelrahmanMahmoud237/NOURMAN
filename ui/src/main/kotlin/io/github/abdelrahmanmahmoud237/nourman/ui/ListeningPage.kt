@@ -100,12 +100,14 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
+import io.github.abdelrahmanmahmoud237.nourman.theme.LocalVeil
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
+import io.github.abdelrahmanmahmoud237.nourman.theme.playSeen
 import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import java.time.LocalDate
 import java.time.LocalTime
@@ -402,10 +404,14 @@ internal fun rememberGrowth(ready: Boolean, ms: Int = 1700): () -> Float {
     var grew by rememberSaveable { mutableStateOf(false) }
     val calm = Nour.calm
     val grown = remember { Animatable(if (grew || calm) 1f else 0f) }
+    val veil = LocalVeil.current
     LaunchedEffect(ready) {
-        if (!ready) return@LaunchedEffect
+        if (!ready || grown.value == 1f) return@LaunchedEffect
         grew = true
-        grown.animateTo(1f, tween(ms, easing = LinearEasing))
+        veil.playSeen { again ->
+            if (again) grown.snapTo(0f)
+            grown.animateTo(1f, tween(ms, easing = LinearEasing))
+        }
     }
     return { grown.value }
 }
