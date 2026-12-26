@@ -16,6 +16,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -298,6 +299,15 @@ class PlaybackTest {
         }
         waitFor("the song plays from its new place") { player.isPlaying && player.currentMediaItemIndex == 0 }
         waitFor("a song that is nowhere is an error") { player.playerError != null }
+
+        // Android made its list anew, and the old address belongs to another file now.
+        fun open() = File("/proc/self/fd").listFiles().orEmpty().mapNotNull { runCatching { Os.readlink(it.path) }.getOrNull() }.map { it.substringAfterLast('/') }
+        main {
+            player.setMediaItem(MediaItem.Builder().setMediaId("7").setUri(Uri.fromFile(Fixtures.file("wav_16.wav"))).build())
+            player.prepare(); player.play()
+        }
+        waitFor("the right song plays") { player.isPlaying && "flac.flac" in open() }
+        assertFalse("wav_16.wav" in open())
     }
 
     /** Android ends apps that keep files on a card open while it is taken out. */

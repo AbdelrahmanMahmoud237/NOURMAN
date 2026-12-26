@@ -33,11 +33,16 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
  * Loads covers in the size they are shown in. Small ones are kept on disk, because reading a large picture out of
- * a music file for every row of a grid is too slow. [read] returns the original picture.
+ * a music file for every row of a grid is too slow. [read] returns the original picture, or null if there is none, and fails
+ * with an [IOException] if it cannot be read now.
  */
 class Covers(context: Context, private val read: suspend (art: String) -> ByteArray?) {
     /** [TINY] is for the rows of lists, [SMALL] for grids and shelves, and [FULL] is as wide as the screen. */
@@ -50,7 +55,10 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     // What Android scales the picture of a media notification down to, as far as that is worth the memory.
     private val notificationPixels = (320 * context.resources.displayMetrics.density).toInt().coerceIn(320, 720)
     private val full = cache(fullPixels * fullPixels * 4 * 2)
+    /** What has no picture. */
     private val none = ConcurrentHashMap.newKeySet<String>()
+    /** Counts how often [retry] was called. */
+    private val chances = MutableStateFlow(0)
     // Few at a time: more would take the processor from scrolling. Rows that scroll away leave the line.
     private val worker = Dispatchers.IO.limitedParallelism(2)
 
@@ -76,6 +84,12 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
             cache(size).put(art to size, it)
         }
     }
+
+    /** Like [load], but waits for a picture that cannot be read yet, and for ever if there is none. */
+    suspend fun await(art: String, size: Size): ImageBitmap = chances.mapNotNull { load(art, size) }.first()
+
+    /** Call after a scan. It finds files that have another address now, as after a memory card was away, so their covers can be read again. */
+    fun retry() = chances.update { it + 1 }
 
     /** The song that plays. The player can be opened at any time, so its cover stays, whatever else is looked at. */
     @Volatile private var playing: String? = null
@@ -110,7 +124,7 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
             val options = BitmapFactory.Options().apply { inSampleSize = if (size == Size.TINY) 2 else 1 }
             BitmapFactory.decodeFile(file.path, options)?.let { file.setLastModified(System.currentTimeMillis()); return it }
         }
-        val data = read(art)
+        val data = try { read(art) } catch (e: IOException) { return null }
         val target = when (size) { Size.TINY, Size.SMALL -> SMALL_PIXELS; Size.NOTIFICATION -> notificationPixels; Size.FULL -> fullPixels }
         val bitmap = data?.let { shrink(it, target) }
         if (bitmap == null) none += art else if (size <= Size.SMALL) save(bitmap, file)
@@ -171,7 +185,7 @@ val LocalCovers = staticCompositionLocalOf<Covers> { error("No Covers") }
 fun Cover(art: String?, size: Covers.Size, modifier: Modifier = Modifier) {
     val covers = LocalCovers.current
     var image by remember(art, size) { mutableStateOf(art?.let { covers.cached(it, size) }) }
-    LaunchedEffect(art, size) { if (image == null && art != null) image = covers.load(art, size) }
+    LaunchedEffect(art, size) { if (image == null && art != null) image = covers.await(art, size) }
     val shown = image ?: art?.let { covers.instead(it, size) }
     if (shown != null) return Image(shown, null, modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     val colors = Nour.colors

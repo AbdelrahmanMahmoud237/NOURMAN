@@ -7,8 +7,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,5 +73,24 @@ class CoversTest {
         assertTrue(Color.red(sent.getPixel(5, 5)) > 250)
         assertNull(covers.load("none", Covers.Size.FULL))
         assertTrue(File(context.cacheDir, "covers/size test").delete())
+    }
+
+    /** Songs on a memory card get another address when the card is back. Their covers once stayed away until the next start. */
+    @Test fun coversThatCouldNotBeReadAreTriedAgain() = runBlocking {
+        var isAway = true
+        val asked = ArrayList<String>()
+        val covers = Covers(context) { asked += it; if (it == "without") null else if (isAway) throw IOException("the card is away") else picture }
+        val shown = async { covers.await("on the card", Covers.Size.FULL) }
+        val empty = async { covers.await("without", Covers.Size.FULL) }
+        withTimeout(5000) { while (asked.size < 2) delay(10) }
+        covers.retry()
+        withTimeout(5000) { while (asked.size < 3) delay(10) }
+        isAway = false
+        delay(200)
+        assertFalse("nobody has said that the card is back", shown.isCompleted)
+        covers.retry()
+        assertEquals(context.resources.displayMetrics.widthPixels.coerceIn(480, 1200), withTimeout(5000) { shown.await() }.width)
+        assertEquals("a file without a picture is not read again", listOf("on the card", "on the card", "on the card", "without"), asked.sorted())
+        empty.cancel()
     }
 }

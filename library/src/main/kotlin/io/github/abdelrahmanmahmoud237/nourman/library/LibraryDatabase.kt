@@ -161,7 +161,7 @@ internal object History : Migration(6, 7) {
 }
 
 /** Where to look for a song's picture. */
-internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
+internal data class ArtSource(val uri: String, val location: String, val name: String, val art: Boolean, val cover: String?)
 
 internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
     args.forEachIndexed { i, arg ->
@@ -219,7 +219,7 @@ internal interface BrowseDao {
     @Sql("INSERT OR REPLACE INTO left_at SELECT id, :positionMs FROM tracks WHERE id = :song") suspend fun setLeftAt(song: Long, positionMs: Long)
     @Sql("DELETE FROM left_at WHERE trackId = :song") suspend fun forgetLeftAt(song: Long)
 
-    @Sql("SELECT f.uri, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
+    @Sql("SELECT f.uri, f.location, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
     suspend fun artSource(song: Long): ArtSource?
 }
 

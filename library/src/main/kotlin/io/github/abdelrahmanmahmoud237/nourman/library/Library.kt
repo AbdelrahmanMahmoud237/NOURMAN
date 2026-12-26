@@ -415,16 +415,17 @@ class Library(context: Context) {
     suspend fun setFavorite(songIds: Collection<Long>, favorite: Boolean) =
         songIds.chunked(500).forEach { db.browse().setFavorite(it, favorite) }
 
-    /** The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all. */
+    /**
+     * The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all.
+     * Fails with an [IOException] if it cannot be read now.
+     */
     suspend fun artwork(art: String): ByteArray? = withContext(Dispatchers.IO) {
-        if (Pictures.isName(art)) return@withContext try { pictures.file(art)?.readBytes() } catch (e: IOException) { null }
+        if (Pictures.isName(art)) return@withContext pictures.file(art)?.readBytes()
         val source = art.substringBefore('-').toLongOrNull()?.let { db.browse().artSource(it) } ?: return@withContext null
         try {
             Artwork.load(app, source)
-        } catch (e: IOException) {
-            null
         } catch (e: RuntimeException) { // storage providers of other apps can throw anything
-            null
+            throw IOException(e)
         }
     }
 

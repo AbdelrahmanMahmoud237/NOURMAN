@@ -72,7 +72,8 @@
 - Custom pictures lie in `files/pictures`, named by the hash of their content (32 hex digits). `Song.art` is the song's picture, else the album's, else the cover of the file. `PlayerConnection.setCovers` changes songs that are queued already.
 - The editor draws its controls with `Contrast.fix(look)`, so a bad look can always be undone. Only the preview shows the raw look.
 - `Backup` is a ZIP that begins with `nourman.json`. Nothing may change before all of it was read. Raise `FORMAT` only when older versions could not read it.
-- `NourmanUi` draws nothing until the look was read, so the first frame is empty. Measure the start by "Fully drawn" in the log, not by "Displayed". The app's own look must never wait for the database, and the library scan starts only when the first list is there.
+- `NourmanUi` draws nothing until the look was read, so the first frame can be empty. The app's own look must never wait for the database. The mix of the home page is read at the same time (`Home.begin`), so that it is there when the page is made. The library scan starts a second after the first page.
+- Measure the start by "Fully drawn" in the log, not by "Displayed". It is said when the drawing of the complete page begins; that page stands on the screen when this frame is done (`dumpsys gfxinfo <app> framestats`, last times of the row).
 
 ## Build
 ```
@@ -182,7 +183,9 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Every write goes through `Storage` (`:player`): `Storage.handler` for coroutines, `Storage.attempt` for single calls. A full or broken disk is counted and shown; other errors still crash, so bugs stay visible.
 - `Damage` (`:library`) looks at the database header before opening. A crash from a damaged page is noted by `NourmanApp`, and the next start sets the file aside, together with the saved queue, because song IDs begin again.
 - A MediaStore query that fails or gives null fails the scan. It must never look like an empty library.
-- Android gives the files of a memory card new MediaStore IDs when the card returns. `MpvPlayer.relocate` asks `PlaybackHost.findItems` for the address just before a file is opened. Files on a removed card must be closed within seconds (`onEject`), or Android kills the process.
+- Android gives the files of a memory card new MediaStore IDs when the card returns, and when it makes its list anew (or on a new phone), an old ID can belong to another file. So the player asks for the address each time it opens a song (`MpvPlayer.relocate`, `PlaybackHost.findItems`), and `Artwork` compares the place of the file before it takes a picture, because a wrong one would be kept.
+- `Covers` remembers only that a file has no picture. What could not be read is tried again after each scan (`Covers.retry`).
+- Files on a removed card must be closed within seconds (`onEject`), or Android kills the process.
 - What the user typed survives process death: `LibraryUi.toBundle` for lists and drafts, `UnsavedLyrics` for lyrics, because a bundle is too small for them.
 
 ## Low-power mode and accessibility

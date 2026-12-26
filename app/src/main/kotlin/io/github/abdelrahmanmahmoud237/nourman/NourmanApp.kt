@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.work.Configuration
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
+import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.player.Storage
@@ -50,6 +51,7 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Wid
         started = true
         library.start()
         background.launch { covers.trim(); appearance.clean() }
+        background.launch { library.scanState.collect { if (it is ScanState.Idle) covers.retry() } }
         widgets.start()
     }
 

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
+import android.content.ContentUris
 import android.graphics.Bitmap
+import android.provider.MediaStore
 import androidx.paging.PagingSource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -15,6 +18,8 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -103,6 +108,20 @@ class ArtworkTest {
         val group = (db.browse().groups(Query.groups(GroupKind.ALBUM, listOf(Order(GroupSort.NAME)), Filter()).toRoom())
             .load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page).data.single()
         assertArrayEquals(other, load(group.art))
+    }
+
+    /** Android can give an old address to another file. Its picture would be kept as the cover of this song. */
+    @Test fun aPictureOfAnotherFileIsNotTaken() = runBlocking {
+        // The sounds of the system can be read without a permission.
+        val sounds = MediaStore.Audio.Media.INTERNAL_CONTENT_URI
+        val id = context.contentResolver.query(sounds, arrayOf(MediaStore.Audio.Media._ID), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        assumeTrue("this device has no sounds", id != null)
+        val sound = ContentUris.withAppendedId(sounds, id!!).toString()
+        for (source in listOf(
+            ArtSource(sound, "primary:Music/song.mp3", "song.mp3", true, null),
+            ArtSource("file:///song.mp3", "primary:Music/song.mp3", "song.mp3", false, sound),
+            ArtSource("$sounds/999999999", "primary:Music/song.mp3", "song.mp3", true, null),
+        )) assertThrows("$source", FileNotFoundException::class.java) { Artwork.load(context, source) }
     }
 
     @Test fun favoritesSurviveChangesAndMoves() = runBlocking {
