@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -185,7 +186,11 @@ private fun Player(
             layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0) { translationY = (1 - player.fraction) * player.travel } }
         }.onGloballyPositioned { flight.sheet = it }.horizon(player, colors.raised),
     ) {
-        if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
+        // It fades in over the bar and the end of the list, which would be gone at once otherwise.
+        if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }.graphicsLayer {
+            alpha = (player.fraction / 0.1f).coerceIn(0f, 1f)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }) {
             Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, onDesign, onSimilar, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {

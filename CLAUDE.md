@@ -28,14 +28,15 @@
 - Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
 - Compose Foundation only, no Material. Nothing bounces: motion settles with `Nour.settle()`, or with `Nour.glide()` (a critically damped spring) where a finger lets go with speed.
 - Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (the queue strip is there instead).
-- A row does not repeat what its page says: in an album the rows have track numbers instead of the cover, and an artist only where it is another one.
+- A row does not repeat what its page says: in an album the rows have track numbers instead of the cover, and an artist only where it is another one. The song that plays, and one without a number, has its cover there as a small moon.
 
 ## Motion
 - One idea for all pages (Phase 9): the new page passes over the old one like the moon over the sun, with a curved coral rim, while the old one lags behind (30 %) and goes dark. `Deck` does it for the tabs, `Stage` for opened pages, whose cover flies along (`Flights`), `Drawer` and the sheets from below. All follow the finger and can be caught.
 - A page has one entrance: `rememberEntrance`, then `Modifier.arrives(entrance, place, how)` for its parts or `arriving(entrance) { }` for list items. `Arrivals` has the ways in. It plays once, also after turning the phone. An item inside `arriving` may emit several parts, so it is wrapped in a `Column`.
 - Touch is an indication (`Touch.kt`): rows, tiles and text buttons tilt, icons send out a ring of light. Lists tilt as a whole when pulled past their end (`Table.kt`). Only drawing changes, never the layout.
 - Signs that change are `PlayPause`, `LiveIcon`, `SignButton`: the new one is drawn stroke by stroke.
-- What belongs together must change in the same frame. An effect comes one frame later, and the eye sees that: `rememberProgress` therefore gives each song a position of its own while composing, and `Passing.below` lets a covered page go before the deck knows that it arrived. The clock of Compose tests leaves such frames out, a film shows them: `adb shell screenrecord`, then `tools/motion/flashes.py`. With `animator_duration_scale 5` the emulator is quick enough for every frame (the review of the year has a clock of its own, which this does not slow).
+- What belongs together must change in the same frame. An effect comes one frame later, and the eye sees that: `rememberProgress` therefore gives each song a position of its own while composing, and `Passing.below` lets a covered page go before the deck knows that it arrived. The open player shows its cover only once it has landed (`CoverFlight.hasLanded`). The clock of Compose tests leaves such frames out, a film shows them: `adb shell screenrecord`, then `tools/motion/flashes.py`. With `animator_duration_scale 5` the emulator is quick enough for every frame (the review of the year has a clock of its own, which this does not slow).
+- What moves by itself starts after `firstFrame()`: the first frame of a page takes longest, and a movement that has begun before it jumps. A new movement must end the one that still waits (`moving?.cancel()`).
 - Heavy work waits until the finger rests (`Quiet`). Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
 - The light behind a page has the color of its cover (`Look.under(tone)`), unless the user chose a color for the fog.
 

@@ -107,6 +107,12 @@ internal object Quiet {
     }
 }
 
+/**
+ * Waits until what is about to move was drawn once. That frame takes longest, because everything in it is new. A movement that
+ * begins before it stands still first and then jumps to where it should be by now.
+ */
+internal suspend fun firstFrame() { if (!Nour.calm) repeat(2) { withFrameNanos { } } }
+
 /** Where a page is while pages change. [covered] is how much of the lower page the upper one covers. */
 internal class Passing(val upper: Boolean, val covered: Float) {
     val rests get() = upper && covered == 1f
@@ -287,6 +293,7 @@ class DeckState internal constructor(private val scope: CoroutineScope, first: I
             if (other != NONE && abs(offset) > 0.5f) page = other
             offset = 0f
             other = to
+            return settle(if (to > page) 1f else -1f, 0f, waits = true)
         }
         settle(if (to > page) 1f else -1f, 0f)
     }
@@ -340,9 +347,10 @@ class DeckState internal constructor(private val scope: CoroutineScope, first: I
         settle(to, -velocity / width)
     }
 
-    private fun settle(to: Float, velocity: Float) {
+    private fun settle(to: Float, velocity: Float, waits: Boolean = false) {
         moving?.cancel()
         moving = scope.launch {
+            if (waits) firstFrame()
             animate(offset, to, velocity, Nour.glide()) { value, _ -> offset = value }
             if (to != 0f) page = other
             offset = 0f
@@ -478,8 +486,7 @@ internal class StageState(private val scope: CoroutineScope, first: String) {
     private fun settle(to: Float, waits: Boolean = false, then: () -> Unit) {
         moving?.cancel()
         moving = scope.launch {
-            // The new page is built in the next frame, which takes long. The movement starts after it instead of jumping.
-            if (waits) repeat(2) { withFrameNanos { } }
+            if (waits) firstFrame()
             animate(covered, to, 0f, Nour.settle(if (to == 1f) 440 else 340)) { value, _ -> covered = value }
             then()
         }

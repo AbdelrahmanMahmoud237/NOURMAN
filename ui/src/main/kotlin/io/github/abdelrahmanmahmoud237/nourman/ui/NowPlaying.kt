@@ -348,7 +348,7 @@ private fun Artwork(
         LaunchedEffect(open, current) { covers.keep(current, open) }
         HorizontalPager(
             // While the player opens, its cover grows out of the small one in the closed player.
-            pager, Modifier.fillMaxSize().onGloballyPositioned { flight.lands(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }, beyondViewportPageCount = 1,
+            pager, Modifier.fillMaxSize().onGloballyPositioned { flight.lands(it) }.drawWithContent { if (flight.hasLanded(sheet)) drawContent() }, beyondViewportPageCount = 1,
             key = { connection.itemAt(it)?.key ?: "none $it" },
             userScrollEnabled = custom.action(Gesture.COVER_SWIPE) == GestureAction.SKIP,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
@@ -438,6 +438,8 @@ class CoverFlight {
     private fun within(place: LayoutCoordinates) = sheet?.takeIf { it.isAttached && place.isAttached }?.localBoundingBoxOf(place, false)?.takeIf { it.width > 1 && it.height > 1 }
 
     internal fun isOn(sheet: SheetState) = sheet.fraction > 0f && sheet.fraction < 1f && small != null && large != null
+    /** Whether the open player shows its cover itself. While the sheet is about to leave, the small one is still there instead. */
+    internal fun hasLanded(sheet: SheetState) = sheet.fraction == 1f || small == null || large == null
 
     /** [image] on its way, in the shadow of the song's progress. It begins as a disc and ends as a cover with corners. */
     internal fun DrawScope.draw(sheet: SheetState, image: ImageBitmap?, empty: Palette, progress: Float) {

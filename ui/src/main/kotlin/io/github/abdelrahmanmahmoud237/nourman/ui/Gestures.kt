@@ -61,6 +61,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
 @Stable
 class SheetState internal constructor(private val scope: CoroutineScope, open: Boolean, private val fling: Float) {
     private val position = Animatable(if (open) 1f else 0f).apply { updateBounds(0f, 1f) }
+    private var moving: Job? = null
 
     /** How far the sheet travels, in pixels. */
     var travel by mutableFloatStateOf(1f)
@@ -110,9 +112,12 @@ class SheetState internal constructor(private val scope: CoroutineScope, open: B
 
     /** [velocity] is what the finger left with, in pixels per second downwards. */
     private fun settle(open: Boolean, velocity: Float = 0f) {
+        val to = if (open) 1f else 0f
+        val rested = position.value == 1 - to && !position.isRunning
         isOpen = open
-        scope.launch {
-            val to = if (open) 1f else 0f
+        moving?.cancel()
+        moving = scope.launch {
+            if (rested) firstFrame()
             position.animateTo(to, if (velocity == 0f) Nour.settle(420) else Nour.glide(), -velocity / travel)
             // A flick against the way it goes can end at the wrong side.
             if (position.value != to) position.animateTo(to, Nour.settle())
