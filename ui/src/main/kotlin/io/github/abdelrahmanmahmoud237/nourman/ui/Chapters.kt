@@ -402,18 +402,18 @@ private fun TopArtist(orbit: Orbit, show: Show, words: Words, model: LibraryView
                     Size(2 * size.width * path(rank), 2 * size.width * path(rank)), style = Stroke(1.dp.toPx()),
                 )
             })
-            Portrait(top, model, Covers.Size.FULL, Modifier.size(side * 0.36f).comes(show, 0.1f, Arrivals.Wax, 1.2f))
             for (rank in 1 until minOf(5, artists.size)) {
                 Portrait(artists[rank], model, Covers.Size.TINY, Modifier.size(side * (0.135f - 0.012f * rank)).graphicsLayer {
-                    // They come from far away and slow down, those farther out more slowly, as planets do.
+                    // They come out from behind the first one and slow down, those farther out more slowly, as planets do.
                     val come = show.progress(0.4f + 0.25f * rank, 1.8f)
                     val angle = rank * 2.4f - 0.9f - (2.6f - 0.4f * rank) * exp(-show.time / 4)
-                    val r = side.toPx() * (path(rank) + 0.3f * (1 - come))
+                    val r = side.toPx() * (0.1f + (path(rank) - 0.1f) * come)
                     translationX = cos(angle) * r
                     translationY = sin(angle) * r
-                    alpha = come
+                    alpha = (3 * come).coerceAtMost(1f)
                 })
             }
+            Portrait(top, model, Covers.Size.FULL, Modifier.size(side * 0.36f).comes(show, 0.1f, Arrivals.Wax, 1.2f))
         }
     }) {
         Note(stringResource(R.string.chapter_artist), Modifier.comes(show, 0.7f))
@@ -466,7 +466,7 @@ private fun SongOfMonths(orbit: Orbit, show: Show, story: Story, words: Words) {
                     }
                 }
                 val song = orbit.months[at]?.song
-                AnimatedContent(at to song, Modifier.width(side * 0.56f), { fadeIn(Nour.settle(260)) togetherWith fadeOut(Nour.settle(120)) }, Alignment.Center, label = "month") { (month, song) ->
+                AnimatedContent(at to song, Modifier.width(side * 0.56f), { fadeIn(Nour.settle(200, 120)) togetherWith fadeOut(Nour.settle(120)) }, Alignment.Center, label = "month") { (month, song) ->
                     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                         Text(words.month(orbit.period.first.plusMonths(month.toLong())), style = Nour.type.small, color = colors.muted)
                         if (song != null) {

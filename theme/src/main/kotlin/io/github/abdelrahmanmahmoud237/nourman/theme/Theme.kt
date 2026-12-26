@@ -121,7 +121,7 @@ object Nour {
     var calm by mutableStateOf(false)
 
     /** For anything that settles after a gesture. It slows down and stops; it never bounces. */
-    fun <T> settle(millis: Int = 280): TweenSpec<T> = tween(if (calm) 0 else millis, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+    fun <T> settle(millis: Int = 280, after: Int = 0): TweenSpec<T> = tween(if (calm) 0 else millis, if (calm) 0 else after, CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
     /** For what a finger let go of while it moved: it keeps its speed, slows down and stops. It is damped so strongly that it cannot bounce. */
     fun <T> glide(): FiniteAnimationSpec<T> = if (calm) snap() else spring(Spring.DampingRatioNoBouncy, 380f)
