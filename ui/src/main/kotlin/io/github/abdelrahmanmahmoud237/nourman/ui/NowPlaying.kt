@@ -521,19 +521,21 @@ class CoverFlight {
 
 @Composable
 private fun Names(state: PlayerState, details: SongDetails?, onFavorite: () -> Unit, onAlbum: (() -> Unit)?, onArtist: (() -> Unit)?) {
+    // Before the queue is known there is no song. That is not the same as a song without a name.
+    val song = state.current
     Row {
         Column(Modifier.weight(1f)) {
             // Long titles get smaller instead of pushing everything else around.
             val height = with(LocalDensity.current) { 54.sp.toDp() }
             Box(Modifier.then(if (onAlbum == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.open_album), onClick = onAlbum)).height(height), Alignment.CenterStart) {
                 BasicText(
-                    state.current?.title ?: stringResource(R.string.unknown_file), Modifier.semantics { heading() },
+                    if (song == null) "" else song.title ?: stringResource(R.string.unknown_file), Modifier.semantics { heading() },
                     style = Nour.type.display.copy(color = Nour.colors.text, lineHeight = 1.1.em), maxLines = 2,
                     overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(16.sp, 42.sp, 2.sp),
                 )
             }
             Text(
-                state.error?.let { stringResource(R.string.playback_failed, it) } ?: state.current?.artist ?: stringResource(R.string.unknown_artist),
+                state.error?.let { stringResource(R.string.playback_failed, it) } ?: if (song == null) "" else song.artist ?: stringResource(R.string.unknown_artist),
                 (if (onArtist == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.open_artist), onClick = onArtist))
                     .heightIn(min = 48.dp).wrapContentHeight().semantics { if (state.error != null) liveRegion = LiveRegionMode.Polite }, Nour.type.large,
                 if (state.error != null) Nour.colors.accent else Nour.colors.muted, lines = if (state.error != null) 2 else 1,
@@ -674,7 +676,7 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
             .heightIn(min = 76.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        if (state.count > 0) Column(Modifier.weight(1f)) {
             Text(
                 if (next == null) stringResource(R.string.queue_ends) else next.title ?: stringResource(R.string.unknown_file),
                 style = Nour.type.large,
@@ -684,7 +686,8 @@ private fun Next(connection: PlayerConnection, state: PlayerState, queue: SheetS
                 style = Nour.type.small, color = Nour.colors.muted,
             )
         }
-        Text(stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), style = Nour.type.mono, color = Nour.colors.muted)
+        if (state.count > 0) Text(stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), style = Nour.type.mono, color = Nour.colors.muted)
+        else Spacer(Modifier.weight(1f))
         Icon(Icons.Up)
     }
 }
