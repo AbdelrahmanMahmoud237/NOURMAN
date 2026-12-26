@@ -68,7 +68,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
  * behind goes dark, and goes away when it is pulled down, when the page behind is tapped, or with the back key.
  */
 @Composable
-internal fun Drawer(model: LibraryViewModel, sheet: SheetState) {
+internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) {
     val state by model.state.collectAsStateWithLifecycle()
     val open = state.panel != null
     // What it showed stays on it while it goes down.
@@ -92,7 +92,7 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState) {
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().onSizeChanged { sheet.travel = it.height.toFloat() }
                 .graphicsLayer { translationY = (1 - sheet.fraction) * size.height }.horizon(sheet, colors.raised)
-                .background(colors.raised).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = name }
+                .background(colors.raised).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = name }.holdsKeys(onTop)
                 .heightIn(max = most).animateContentSize(Nour.settle()).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

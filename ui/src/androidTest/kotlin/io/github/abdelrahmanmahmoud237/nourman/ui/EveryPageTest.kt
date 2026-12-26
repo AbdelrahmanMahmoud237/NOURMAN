@@ -15,13 +15,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -195,6 +204,47 @@ class EveryPageTest {
         assertTrue("$icon is not on the way: $way", way.any { (it.center - icon.center).getDistance() < 2 && abs(it.width - icon.width) < 2 })
         rule.mainClock.autoAdvance = true
         until("the moon has come") { rule.onNode(moon).fetchSemanticsNode().boundsInWindow == place }
+    }
+
+    /** With the keys of a keyboard everything can be reached, but nothing that lies behind something else. */
+    @Test fun keysStayOnTop() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // Presses Tab and tells what was marked: the panes it lies in, and how many different things there were.
+        fun tabbed(times: Int): Pair<Set<String?>, Int> {
+            val marked = (1..times).mapNotNull {
+                rule.onAllNodes(isRoot()).onFirst().performKeyInput { pressKey(Key.Tab) }
+                rule.waitForIdle()
+                rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+            }
+            return marked.map { node -> generateSequence(node) { it.parent }.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) } }.toSet() to marked.map { it.id }.toSet().size
+        }
+        fun on(title: Int, atLeast: Int) {
+            until("the pane ${text(title)}") { rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, text(title))).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            val (panes, count) = tabbed(14)
+            assertEquals(setOf<String?>(text(title)), panes)
+            assertTrue("Only $count things can be reached on ${text(title)}", count >= atLeast)
+        }
+        instrumentation.setInTouchMode(false)
+        try {
+            play()
+            send(LibraryAction.OpenTab(Tab.PLAYLISTS))
+            rule.waitForIdle()
+            val (panes, count) = tabbed(20)
+            assertEquals(setOf<String?>(null), panes)
+            assertTrue("Only $count things can be reached on the page", count >= 12)
+            send(LibraryAction.Show(Panel.NEW))
+            on(R.string.new_here, 5)
+            send(LibraryAction.ClosePanel)
+            rule.waitForIdle()
+            assertEquals(setOf<String?>(null), tabbed(2).first)
+            arrival = Arrival(true)
+            on(R.string.now_playing, 10)
+            nodes(text(R.string.queue)).onLast().performClick()
+            on(R.string.queue, 5)
+        } finally {
+            instrumentation.setInTouchMode(true)
+        }
     }
 
     @Test fun lightLook() = dressed("daylight") { it.copy(look = Custom.PRESETS.first { preset -> preset.id == "daylight" }.changes) }

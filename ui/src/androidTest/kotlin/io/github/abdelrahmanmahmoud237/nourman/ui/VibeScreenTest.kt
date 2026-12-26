@@ -101,7 +101,7 @@ class VibeScreenTest {
                 NourTheme {
                     val state by connection.state.collectAsState()
                     LibraryScreen(model, connection, state, {}, {}, {})
-                    Drawer(model, rememberSheetState())
+                    Drawer(model, rememberSheetState(), onTop = true)
                 }
             }
         }

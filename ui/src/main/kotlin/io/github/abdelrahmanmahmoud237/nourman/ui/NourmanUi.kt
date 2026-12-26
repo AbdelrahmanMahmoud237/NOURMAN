@@ -22,21 +22,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
@@ -96,10 +101,9 @@ fun NourmanUi(
     val listTheme by rememberTheme(appearance, listPages)
     val songTheme by rememberTheme(appearance, songPages)
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
-    // The keyboard of the search must not cover the player.
-    // The focus moves away instead of being cleared, because old Android versions give a cleared focus back to the field.
-    val away = remember { FocusRequester() }
-    LaunchedEffect(player.isOpen) { if (player.isOpen) away.requestFocus() }
+    // As they lie on each other. The keys of a keyboard belong to the one on top.
+    val sheets = listOf(player, queue, lyrics, drawer, orbit, sound, design)
+    val onTop: (SheetState) -> Boolean = { sheet -> sheets.lastOrNull { it.isOpen } == sheet }
     LaunchedEffect(arrival) {
         if (arrival?.toPlayer == true) player.open()
         else if (arrival != null) for (sheet in listOf(design, sound, orbit, lyrics, queue, player)) sheet.close()
@@ -121,24 +125,23 @@ fun NourmanUi(
                 moonrise.leaveUnlessHeld()
             }
             Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
-                Box(Modifier.focusRequester(away).focusTarget())
                 // Behind an open panel the page can be seen, but neither keys nor screen readers may get there.
                 val closed = if (drawer.isOpen) Modifier.clearAndSetSemantics { } else Modifier
-                Box(closed.shownWhile({ !drawer.isOpen }) { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) { LibraryScreen(
+                Box(closed.shownWhile({ !drawer.isOpen }) { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }.holdsKeys(sheets.none { it.isOpen }, keeps = false)) { LibraryScreen(
                     model, connection, state, sound::open, { target = it; design.open() }, { player.open(); lyrics.open() }, { year = it; orbit.open() },
                 ) }
                 if (state.count > 0 || player.isOpen) Box(closed.shownWhile({ !drawer.isOpen }) { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
                     Player(
-                        model, words, connection, state, settings, progress, player, queue, lyrics, sound, front,
+                        model, words, connection, state, settings, progress, player, queue, lyrics, sound, front, onTop,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
                         // The songs, or that there are none, are shown by the library.
                         onSimilar = { state.current?.songId?.let { model.send(LibraryAction.OpenSimilar(it)); player.close() } },
                     ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))) } }
                 }
-                Drawer(model, drawer)
-                if (year > 0) Sheet(orbit, R.string.years_in_review) { OrbitScreen(model, connection, year, orbit) }
-                Sheet(sound, R.string.sound_and_sleep) { SoundScreen(settings, sound) }
-                Sheet(design, R.string.customize) { CustomizeScreen(appearance, backup, connection, target, design) }
+                Drawer(model, drawer, onTop(drawer))
+                if (year > 0) Sheet(orbit, R.string.years_in_review, onTop(orbit)) { OrbitScreen(model, connection, year, orbit) }
+                Sheet(sound, R.string.sound_and_sleep, onTop(sound)) { SoundScreen(settings, sound) }
+                Sheet(design, R.string.customize, onTop(design)) { CustomizeScreen(appearance, backup, connection, target, design) }
             }
             // The last one that is on takes the gesture, so they stand in the order in which things lie on each other.
             SheetBack(player)
@@ -156,19 +159,19 @@ fun NourmanUi(
 
 /** A sheet over the whole screen. It is only built while it can be seen. */
 @Composable
-private fun Sheet(sheet: SheetState, title: Int, content: @Composable () -> Unit) {
+private fun Sheet(sheet: SheetState, title: Int, onTop: Boolean, content: @Composable () -> Unit) {
     if (sheet.restsClosed) return
     val name = stringResource(title)
     Box(
         Modifier.fillMaxSize().onSizeChanged { sheet.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sheet.fraction) * sheet.travel }
-            .horizon(sheet, Nour.colors.surface).semantics { paneTitle = name },
+            .horizon(sheet, Nour.colors.surface).semantics { paneTitle = name }.holdsKeys(onTop),
     ) { content() }
 }
 
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, progress: Progress,
-    player: SheetState, queue: SheetState, lyrics: SheetState, sound: SheetState, own: Theme, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
+    player: SheetState, queue: SheetState, lyrics: SheetState, sound: SheetState, own: Theme, onTop: (SheetState) -> Boolean, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val sleep by settings.sleep.collectAsStateWithLifecycle()
@@ -204,7 +207,7 @@ private fun Player(
             alpha = (player.fraction / 0.1f).coerceIn(0f, 1f)
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }) {
-            Themed(theme) { Pane(R.string.now_playing) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, onDesign, onSimilar, onVibes) } }
+            Themed(theme) { Pane(R.string.now_playing, onTop(player)) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, onDesign, onSimilar, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
@@ -217,8 +220,8 @@ private fun Player(
             with(flight) { draw(player, art?.let { covers.instead(it, Covers.Size.FULL) }, colors, progress.shadow) }
         })
         Themed(theme) {
-            Sheet(queue, R.string.queue) { QueueScreen(connection, state, settings, queue) }
-            Sheet(lyrics, R.string.lyrics) { LyricsScreen(connection, words, state, progress, lyrics) }
+            Sheet(queue, R.string.queue, onTop(queue)) { QueueScreen(connection, state, settings, queue) }
+            Sheet(lyrics, R.string.lyrics, onTop(lyrics)) { LyricsScreen(connection, words, state, progress, lyrics) }
         }
     }
 }
@@ -228,9 +231,9 @@ private fun Themed(theme: Theme, content: @Composable () -> Unit) = NourTheme(th
 
 /** Screen readers say the name of a sheet when it opens. */
 @Composable
-private fun Pane(title: Int, content: @Composable () -> Unit) {
+private fun Pane(title: Int, onTop: Boolean, content: @Composable () -> Unit) {
     val name = stringResource(title)
-    Box(Modifier.semantics { paneTitle = name }) { content() }
+    Box(Modifier.semantics { paneTitle = name }.holdsKeys(onTop)) { content() }
 }
 
 /** The clock and the navigation keys must be readable on what lies under them. */
@@ -259,6 +262,26 @@ internal fun Modifier.shownWhile(reach: () -> Boolean = { true }, visible: () ->
     .drawWithContent { if (visible()) drawContent() }
     .focusProperties { onEnter = { if (!visible() || !reach()) cancelFocusChange() } }
     .focusGroup()
+
+/**
+ * What comes [onTop] of everything else gets the keys of a keyboard, and what [keeps] them does not give them to anything below: from its end
+ * they come back to its beginning. Whoever uses a keyboard returns to where they were before. A text field that is covered now loses the keys,
+ * too. Clearing the focus would not do, because old Android versions give it back to the field.
+ */
+@Composable
+internal fun Modifier.holdsKeys(onTop: Boolean, keeps: Boolean = true): Modifier {
+    val here = remember { FocusRequester() }
+    val held by rememberUpdatedState(onTop && keeps)
+    val isInside = remember { booleanArrayOf(false) }
+    val input = LocalInputModeManager.current
+    LaunchedEffect(onTop) {
+        if (!onTop) here.saveFocusedChild()
+        // One of its text fields may have them already.
+        else if (!isInside[0] && (input.inputMode != InputMode.Keyboard || !here.restoreFocusedChild())) here.requestFocus()
+    }
+    return focusRequester(here).onFocusChanged { isInside[0] = it.hasFocus }
+        .focusProperties { onExit = { if (held && requestedFocusDirection != FocusDirection.Enter) here.requestFocus() } }.focusTarget()
+}
 
 /**
  * Tells when the queue has run empty, but not while [wait]. A player that opens together with its first queue is ahead of
