@@ -4,7 +4,7 @@ Native components. Exact source hashes are pinned in [native/versions.sh](native
 
 | Component | Version | License |
 |---|---|---|
-| mpv | 0.42.0 | GPL-2.0-or-later |
+| mpv | 0.42.0, with [our changes](native/patches) | GPL-2.0-or-later |
 | FFmpeg | 9.1 | LGPL-2.1-or-later |
 | libopenmpt | 0.8.9 | BSD-3-Clause |
 | libplacebo | 7.387.0 | LGPL-2.1-or-later |

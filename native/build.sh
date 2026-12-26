@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds libmpv and FFmpeg for one Android ABI from pinned source.
 # Usage: ANDROID_NDK_HOME=... native/build.sh arm64-v8a|armeabi-v7a|x86_64
-# Needs Linux with: meson ninja nasm pkg-config python3 make gcc curl xz
+# Needs Linux with: meson ninja nasm pkg-config python3 make gcc curl xz patch
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,6 +53,10 @@ done <<<"$SOURCES"
 while IFS='|' read -r name sha url; do
   [ -z "$name" ] || fetch "$name" "$sha" "$url" "$src/libplacebo/3rdparty/$name"
 done <<<"$PLACEBO_SUBMODULES"
+# Our own small changes. Each patch says what it is for.
+for change in "$here"/patches/mpv-*.patch; do
+  patch -d "$src/mpv" -p1 --fuzz=0 <"$change"
+done
 
 # Static dependencies need their private libraries, and host .pc files must never leak in.
 cat >"$work/bin/pkg-config" <<EOF

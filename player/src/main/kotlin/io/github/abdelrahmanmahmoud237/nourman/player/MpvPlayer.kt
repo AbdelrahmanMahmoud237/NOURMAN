@@ -80,11 +80,16 @@ class MpvPlayer internal constructor(
     private val wakeLock = context.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nourman:playback").apply { setReferenceCounted(false) }
 
+    private val outputs = host?.playerSettings?.outputs
+
     private val focus = AudioFocus(context, object : AudioFocus.Callback {
         override fun onFocusLost() = pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
         override fun onFocusSuspended() { suspended = true; applyPause(); invalidateState() }
         override fun onFocusRestored() { suspended = false; applyPause(); invalidateState() }
-        override fun onBecomingNoisy() = pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+        override fun onBecomingNoisy() {
+            // With several outputs the others go on. If none is left, it is told separately.
+            if (outputs?.survivesLoss != true) pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+        }
     })
 
     /**
@@ -218,6 +223,7 @@ class MpvPlayer internal constructor(
         ContextCompat.registerReceiver(
             context, ejection, IntentFilter(Intent.ACTION_MEDIA_EJECT).apply { addDataScheme("file") }, ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        outputs?.onAllGone = { pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) }
     }
 
     /** What mpv says about the engine that is heard as the current one, and about the other. For tests. */
@@ -473,6 +479,7 @@ class MpvPlayer internal constructor(
             if (coming) pushNext()
             if (!playWhenReady) wakeUp()
         }
+        if (!paused) outputs?.onPlaying(true)
         active.engine.setPaused(paused)
         updateResources()
         planMix()
@@ -481,6 +488,7 @@ class MpvPlayer internal constructor(
     @SuppressLint("WakelockTimeout") // Held only while audio is playing, for as long as the music lasts.
     private fun updateResources() {
         val active = playWhenReady && !suspended && (status == Player.STATE_READY || status == Player.STATE_BUFFERING)
+        if (!active && wakeLock.isHeld) outputs?.onPlaying(false)
         if (active) wakeLock.acquire() else if (wakeLock.isHeld) wakeLock.release()
     }
 
@@ -496,6 +504,7 @@ class MpvPlayer internal constructor(
         error = null
         status = Player.STATE_BUFFERING
         active.anchor = PlaybackEngine.Anchor(positionMs, 0, 0f)
+        if (playWhenReady && !suspended) outputs?.onPlaying(true)
         active.engine.load(item.source(), nextItem()?.source(), positionMs, !playWhenReady || suspended)
         updateResources()
     }
@@ -574,6 +583,7 @@ class MpvPlayer internal constructor(
 
     override fun handleRelease(): ListenableFuture<*> {
         context.unregisterReceiver(ejection)
+        outputs?.onAllGone = null
         rememberCurrent()
         status = Player.STATE_IDLE
         updateResources()
