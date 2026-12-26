@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -74,7 +75,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -378,7 +384,7 @@ private fun Artwork(
             )
         }
         val veil = Nour.colors.surface
-        if (tools != null) {
+        if (tools != null) Box(Modifier.fillMaxWidth().then(flight.riding(sheet))) {
             // Keeps the buttons and the clock readable on bright covers.
             val shade = remember(veil) { Brush.verticalGradient(0f to veil.copy(alpha = 0.65f), 0.7f to veil.copy(alpha = 0.5f), 1f to veil.copy(alpha = 0f)) }
             Box(Modifier.fillMaxWidth().height(128.dp).background(shade))
@@ -444,6 +450,7 @@ class CoverFlight {
     var sheet: LayoutCoordinates? = null
     private var small by mutableStateOf<Rect?>(null)
     private var large by mutableStateOf<Rect?>(null)
+    private var rider: GraphicsLayer? = null
     private val clip = Path()
 
     internal fun starts(place: LayoutCoordinates) { small = within(place) ?: return }
@@ -456,6 +463,27 @@ class CoverFlight {
     internal fun isOn(sheet: SheetState) = sheet.fraction > 0f && sheet.fraction < 1f && small != null && large != null
     /** Whether the open player shows its cover itself. While the sheet is about to leave, the small one is still there instead. */
     internal fun hasLanded(sheet: SheetState) = sheet.fraction == 1f || small == null || large == null
+
+    /**
+     * For what lies on the cover of the open player, from its upper edge on. On the way it is drawn together with the cover, gets
+     * small with it and fades. Otherwise the cover would hide it in one moment.
+     */
+    @Composable
+    internal fun riding(sheet: SheetState): Modifier {
+        val layer = rememberGraphicsLayer()
+        val flies by remember(sheet) { derivedStateOf { isOn(sheet) } }
+        DisposableEffect(layer) {
+            rider = layer
+            onDispose { if (rider === layer) rider = null }
+        }
+        return Modifier.drawWithContent {
+            layer.compositingStrategy = LayerStrategy.ModulateAlpha
+            layer.record { this@drawWithContent.drawContent() }
+            if (flies) return@drawWithContent
+            layer.alpha = 1f
+            drawLayer(layer)
+        }
+    }
 
     /** [image] on its way, in the shadow of the song's progress. It begins as a disc and ends as a cover with corners. */
     internal fun DrawScope.draw(sheet: SheetState, image: ImageBitmap?, empty: Palette, progress: Float) {
@@ -473,7 +501,21 @@ class CoverFlight {
                 drawCircle(empty.line, at.minDimension * 0.33f, at.center, style = Stroke(1.dp.toPx()))
             }
             inset(at.left, at.top, size.width - at.right, size.height - at.bottom) { shade(progress, empty.accent, empty.shadow) }
+            val there = (way - RIDE) / (1 - RIDE)
+            val rider = rider
+            if (there > 0f && rider != null) withTransform({
+                translate(at.left, at.top)
+                (at.width / to.width).let { scale(it, it, Offset.Zero) }
+            }) {
+                rider.alpha = there
+                drawLayer(rider)
+            }
         }
+    }
+
+    private companion object {
+        /** From here on the buttons can be seen on the cover. */
+        const val RIDE = 0.72f
     }
 }
 
