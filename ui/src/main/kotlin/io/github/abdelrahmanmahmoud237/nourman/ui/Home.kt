@@ -50,8 +50,9 @@ internal class Home(private val library: Library) {
     fun tonight(day: LocalDate, sky: Float): Flow<Tonight> {
         val light = turned.map { (Dial.light(it ?: sky) * STEPS).roundToInt() / STEPS }.distinctUntilChanged()
         // Among a few songs there are no quiet and no lively ones, so the moon may only choose once the app knows many of them.
-        val knows = library.analysisCount.map { it.heard >= ENOUGH || it.heard > it.left }.distinctUntilChanged()
-        return combine(songs, knows, light) { _, knows, light -> light.takeIf { knows } }.conflate().map { library.tonight(it, day.toEpochDay()) }.onEach { knownTonight = it }
+        val known = library.analysisCount.map { (it.heard >= ENOUGH || it.heard > it.left) to (it.left == 0) }.distinctUntilChanged()
+        return combine(songs, known, light) { _, (enough, all), light -> light.takeIf { enough } to all }.conflate()
+            .map { (light, all) -> library.tonight(light, day.toEpochDay()).copy(allHeard = all) }.onEach { knownTonight = it }
     }
     var knownTonight: Tonight? = null
         private set

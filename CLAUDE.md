@@ -145,7 +145,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 
 ## Home and mixes
 - `Moon` calculates the real phase for 22:00. `Mixes` takes the songs whose energy lies as high among the others as the moon is lit; with too few analyzed songs they are drawn by lot, and the page says so.
-- Chance is made from the number of the day, so a mix stays the same until tomorrow. A mix needs at least `Mixes.FEW` songs.
+- Chance is made from the number of the day, so a mix stays the same until tomorrow. A mix needs at least `Mixes.FEW` songs. Songs last between 45 seconds and 15 minutes; only where there are hardly any does the mix of the night take everything else, too.
 - A mix is a list like others (`Scope.Mix`). Similar songs come from tempo, energy, brightness, genre, artist and year, two by the same people apart if possible.
 - `KeepGoing` (`:player`) adds similar songs when the last one of the queue begins, if the user switched it on. It never starts music, and leaves repeat, a paused queue and "sleep after this song" alone.
 - Whatever is added to `MpvPlayer` directly must go through `MediaItem.addressed()`; only the session does it by itself.

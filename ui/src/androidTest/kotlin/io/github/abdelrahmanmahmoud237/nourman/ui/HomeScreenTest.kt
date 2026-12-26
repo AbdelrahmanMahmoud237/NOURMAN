@@ -182,4 +182,14 @@ class HomeScreenTest {
         rule.picture("home-new-1")
         for (part in listOf(R.string.jump_back_in, R.string.this_week)) assertTrue(text(part), rule.onAllNodesWithText(text(part)).fetchSemanticsNodes().isEmpty())
     }
+
+    @Test fun aFewSongsAreNotPromisedToTheMoon() {
+        // All are analyzed, but among a dozen songs none is quiet or lively.
+        BundledSQLiteDriver().open(context.getDatabasePath("library.db").path).use { db -> db.execSQL("DELETE FROM tracks WHERE id NOT BETWEEN 10 AND 21") }
+        show()
+        untilWhole()
+        until("few songs") { there(text(R.string.mix_of_few)) }
+        assertTrue(rule.onAllNodesWithText(text(R.string.hear_now)).fetchSemanticsNodes().isEmpty())
+        rule.picture("home-few-0")
+    }
 }

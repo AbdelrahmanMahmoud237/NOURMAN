@@ -663,6 +663,7 @@
     <string name="mix_lively">That makes a lively mix.</string>
     <string name="mix_liveliest">That makes a mix of your liveliest songs.</string>
     <string name="mix_by_lot">These songs were drawn by lot for today. Once the app has listened to your music, the moon decides how lively they are.</string>
+    <string name="mix_of_few">These songs were drawn by lot for today. With more music, the moon decides how lively they are.</string>
     <string name="turn_quiet">Quiet</string>
     <string name="turn_back">Tonight</string>
     <string name="turn_lively">Lively</string>

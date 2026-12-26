@@ -32,8 +32,8 @@ data class Mix(val kind: MixKind, val songs: List<Long>, val name: String? = nul
     val scope: Scope.Mix get() = Scope.Mix(songs)
 }
 
-/** The mix of one night. [byMoon] is false as long as too few songs were analyzed for the moon to choose. */
-data class Tonight(val songs: List<Song>, val byMoon: Boolean) {
+/** The mix of one night. [byMoon] is false as long as too few songs were analyzed for the moon to choose, and [allHeard] says that none is left to analyze. */
+data class Tonight(val songs: List<Song>, val byMoon: Boolean, val allHeard: Boolean = false) {
     val mix: Mix get() = Mix(if (byMoon) MixKind.TONIGHT else MixKind.LOT, songs.map { it.id })
 }
 
@@ -54,10 +54,16 @@ internal class Mixes(private val db: LibraryDatabase, private val listening: Lis
      * middle and set again. Without [light], or if hardly any song was analyzed, chance decides.
      */
     suspend fun tonight(light: Float?, day: Long): Tonight {
+        val night = tonight(light, day, true)
+        // Whoever has hardly anything but audio books, whole evenings or sounds wants to hear those.
+        return if (night.songs.size >= FEW) night else tonight(light, day, false)
+    }
+
+    private suspend fun tonight(light: Float?, day: Long, songlike: Boolean): Tonight {
         // At most a third of the songs, or a quiet night would sound like a lively one.
-        val chosen = if (light == null) emptyList() else ids(Query.byLight(light, day, 3 * SIZE)).let { it.take(it.size / 3) }
+        val chosen = if (light == null) emptyList() else ids(Query.byLight(light, day, 3 * SIZE, songlike)).let { it.take(it.size / 3) }
         if (chosen.size >= FEW) return Tonight(riseAndSet(songs(chosen)) { it.energy ?: 0 }, true)
-        return Tonight(songs(ids(Query.byChance(day, SIZE))), false)
+        return Tonight(songs(ids(Query.byChance(day, SIZE, songlike))), false)
     }
 
     /** All mixes for [day] that have enough songs. */

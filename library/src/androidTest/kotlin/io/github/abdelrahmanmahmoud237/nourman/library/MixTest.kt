@@ -99,6 +99,22 @@ class MixTest {
         assertEquals(Tonight(emptyList(), false), mixes.tonight(0.7f, today))
     }
 
+    /** A collection of audio books, or of sounds, must not look like an empty one. */
+    @Test fun withoutSongsOfUsualLengthTheOthersCount() = runBlocking {
+        fill(200)
+        run("UPDATE tracks SET durationMs = CASE WHEN id % 2 THEN 3000 ELSE 3600000 END")
+        run("UPDATE tracks SET available = 0 WHERE id > 150")
+        for (light in listOf(null, 0.7f)) {
+            val night = mixes.tonight(light, today)
+            assertEquals(light != null, night.byMoon)
+            assertEquals(Mixes.SIZE, night.songs.distinct().size)
+            assertTrue("$night", night.songs.all { it.id <= 150 })
+        }
+        // With a handful of songs the others stay out.
+        run("UPDATE tracks SET durationMs = 200000 WHERE id < 6")
+        assertEquals((1L..5L).toSet(), mixes.tonight(0.7f, today).songs.mapTo(HashSet()) { it.id })
+    }
+
     @Test fun listsComeFromTheHistory() = runBlocking {
         fill(200)
         assertEquals("nothing was heard yet", listOf(MixKind.UNHEARD), mixes.of(today).map { it.kind })

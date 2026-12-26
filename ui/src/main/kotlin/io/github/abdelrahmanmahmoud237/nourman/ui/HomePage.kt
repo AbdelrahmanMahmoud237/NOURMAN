@@ -385,8 +385,8 @@ private fun Turns(dial: Dial, modifier: Modifier) {
 @Composable
 private fun Why(desk: Desk, dial: Dial, tonight: Tonight, words: Words, modifier: Modifier) {
     if (!tonight.byMoon) return Column(modifier, Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.mix_by_lot), style = Nour.type.body, lines = 6)
-        Hearing(desk.model)
+        Text(stringResource(if (tonight.allHeard) R.string.mix_of_few else R.string.mix_by_lot), style = Nour.type.body, lines = 6)
+        if (!tonight.allHeard) Hearing(desk.model)
     }
     val percent by remember(dial) { derivedStateOf { (Dial.light(dial.at) * 100).roundToInt() } }
     val mood = when (percent) {

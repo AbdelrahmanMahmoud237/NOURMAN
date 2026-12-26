@@ -290,17 +290,17 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         private const val SONGLIKE = "t.available AND t.durationMs BETWEEN 45000 AND 900000"
 
         /** The best songs by [score] (the lowest first). No artist gets more than a few of the places as long as there are others. */
-        private fun mix(score: String, where: String, limit: Int, from: String = "FROM tracks t") = Query(
+        private fun mix(score: String, where: String, limit: Int, from: String = "FROM tracks t", songlike: Boolean = true) = Query(
             "SELECT id FROM (SELECT id, score, ROW_NUMBER() OVER (PARTITION BY artist ORDER BY score, id) AS place FROM " +
-                "(SELECT t.id AS id, $ARTIST AS artist, $score AS score $from WHERE $SONGLIKE AND $where)) ORDER BY place > ${Mixes.BY_ONE}, score, id LIMIT $limit", emptyList(),
+                "(SELECT t.id AS id, $ARTIST AS artist, $score AS score $from WHERE ${if (songlike) SONGLIKE else "t.available"} AND $where)) ORDER BY place > ${Mixes.BY_ONE}, score, id LIMIT $limit", emptyList(),
         )
 
         /** Songs whose place between the quietest and the liveliest one is close to [light]. */
-        fun byLight(light: Float, day: Long, limit: Int) = mix(
+        fun byLight(light: Float, day: Long, limit: Int, songlike: Boolean = true) = mix(
             "ABS(PERCENT_RANK() OVER (ORDER BY y.energy) - ${light.coerceIn(0f, 1f).toDouble()}) + 0.3 * ${chance(day)} - 0.06 * t.favorite", "y.energy IS NOT NULL", limit,
-            "FROM tracks t JOIN analysis y ON y.trackId = t.id",
+            "FROM tracks t JOIN analysis y ON y.trackId = t.id", songlike,
         )
-        fun byChance(day: Long, limit: Int) = mix(chance(day), "1", limit)
+        fun byChance(day: Long, limit: Int, songlike: Boolean = true) = mix(chance(day), "1", limit, songlike = songlike)
         fun unheard(day: Long, limit: Int) = mix(chance(day), "t.plays = 0 AND NOT EXISTS (SELECT 1 FROM listens l WHERE l.trackId = t.id)", limit)
         fun restedFavorites(day: Long, limit: Int) = mix(chance(day), "t.favorite AND IFNULL(t.lastPlayed, 0) < ${(day - 30) * 86_400_000}", limit)
         fun ofGenre(genre: Long, day: Long, limit: Int) = mix("${chance(day)} - 0.1 * t.favorite", "t.id IN (SELECT trackId FROM track_genres WHERE genreId = $genre)", limit)
