@@ -32,7 +32,7 @@ internal fun prepare() {
     if (device.executeShellCommand("ls /sdcard/Music").isNotBlank()) return
     val folder = File(instrumentation.context.getExternalFilesDir(null)!!, "Benchmark").apply { mkdirs() }
     val sound = withoutTag(instrumentation.context.assets.open("mp3.mp3").use { it.readBytes() })
-    repeat(SONGS) { File(folder, "$it.mp3").writeBytes(tag(it) + sound) }
+    repeat(SONGS) { File(folder, "$it.mp3").writeBytes(tag(it) + lasting(sound, 60 + it * 7 % 40)) }
     device.executeShellCommand("cp -r ${folder.path} /sdcard/Music/")
     device.executeShellCommand("content call --uri content://media --method scan_volume --arg external_primary")
 }
@@ -44,6 +44,14 @@ private fun withoutTag(mp3: ByteArray): ByteArray {
     if (String(mp3, 0, 3, Charsets.ISO_8859_1) != "ID3") return mp3
     val size = (6..9).fold(0) { sum, i -> (sum shl 7) + mp3[i] }
     return mp3.copyOfRange(10 + size, mp3.size)
+}
+
+/** The same three seconds of [mp3], in a file that says it lasts for [seconds]. The app would not put three seconds into a mix. */
+private fun lasting(mp3: ByteArray, seconds: Int): ByteArray {
+    val info = String(mp3, 0, 200, Charsets.ISO_8859_1).indexOf("Info")
+    check(info > 0) { "The file does not say how long it is" }
+    // The name is followed by four bytes that say what comes, and then by the number of frames.
+    return mp3.copyOf().also { ByteBuffer.wrap(it).putInt(info + 8, seconds * 44_100 / 1152) }
 }
 
 /** An ID3 tag with made-up names and lyrics, so that lists, albums and the search in lyrics have something to do. */
@@ -85,9 +93,14 @@ private fun MacrobenchmarkScope.place(what: BySelector, tries: Int = 3): Point {
     return try { found.visibleCenter } catch (e: StaleObjectException) { if (tries > 1) place(what, tries - 1) else throw e }
 }
 
+internal fun MacrobenchmarkScope.waitForHome() = waitForHome(device)
+
 /** Until the first page shows songs, which takes a scan after the first start. */
-internal fun MacrobenchmarkScope.waitForHome() {
-    check(device.wait(Until.hasObject(HOME), 60_000)) { "No songs on the first page" }
+internal fun waitForHome(device: UiDevice) {
+    if (device.wait(Until.hasObject(HOME), 60_000)) return
+    // Gradle fetches the picture. Without it nobody knows what an emulator in CI showed instead.
+    InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { device.takeScreenshot(File(it, "no-songs.png")) }
+    error("No songs on the first page")
 }
 
 internal fun MacrobenchmarkScope.openSongs() {

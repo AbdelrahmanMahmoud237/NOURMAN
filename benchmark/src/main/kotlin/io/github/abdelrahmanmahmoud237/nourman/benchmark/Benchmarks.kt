@@ -11,7 +11,6 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +27,7 @@ class Benchmarks {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.executeShellCommand("am force-stop $APP")
         device.executeShellCommand("am start -W -n $APP/.MainActivity")
-        check(device.wait(Until.hasObject(HOME), 60_000)) { "No songs on the first page" }
+        waitForHome(device)
         Thread.sleep(10_000)
         device.pressHome()
         device.executeShellCommand("am force-stop $APP")

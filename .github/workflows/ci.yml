@@ -222,3 +222,4 @@ jobs:
             benchmark/build/reports/androidTests
             benchmark/build/outputs/androidTest-results
             benchmark/build/outputs/connected_android_test_additional_output/**/*.json
+            benchmark/build/outputs/connected_android_test_additional_output/**/*.png
