@@ -329,7 +329,7 @@ internal fun ArtistHead(desk: Desk, ui: LibraryUi, group: Group, list: LazyListS
     val heard by remember(scope) { desk.model.heard(scope) }.collectAsStateWithLifecycle(null)
     PageHead(group.name ?: stringResource(R.string.unknown_artist), list, entrance, 0.8f, {
         val share = (heard ?: 0).toFloat() / group.songs.coerceAtLeast(1)
-        val phase by animateFloatAsState(0.09f + 0.41f * share.coerceIn(0f, 1f), Nour.settle(900), label = "phase")
+        val phase by animateFloatAsState(0.2f + 0.3f * share.coerceIn(0f, 1f), Nour.settle(900), label = "phase")
         MoonDisc(
             group.art ?: arts?.firstOrNull(), Covers.Size.FULL,
             Modifier.align(Alignment.CenterEnd).offset(x = 28.dp).fillMaxHeight(0.92f).square().lands(), phase,

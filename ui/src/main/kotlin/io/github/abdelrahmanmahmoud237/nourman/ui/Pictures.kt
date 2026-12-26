@@ -31,12 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,10 +53,12 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
+import io.github.abdelrahmanmahmoud237.nourman.theme.Night
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Palette
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
+import io.github.abdelrahmanmahmoud237.nourman.theme.nightfall
 
 /** Pictures of different albums in [scope]. Null until they are known. */
 @Composable
@@ -101,24 +101,19 @@ internal fun MoonDisc(art: String?, size: Covers.Size, modifier: Modifier = Modi
     Box(modifier.drawWithCache {
         val middle = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2
-        val disc = Path().apply { addOval(Rect(middle, r)) }
-        // Several shadows, each a little smaller than the one before, make one soft edge.
-        val shadows = if (phase == null) emptyList() else List(SOFT) { i ->
-            val lit = Path().also { Moon.outline(it, middle, r + 1, (phase - 0.035f + 0.07f * i / (SOFT - 1)).coerceIn(0.02f, 0.5f)) }
-            Path().apply { op(disc, lit, PathOperation.Difference) }
-        }
+        // Enough light is left on the dark side to see who it is.
+        val night = Night(colors.shadow, 0.7f, 0.5f)
         onDrawWithContent {
             drawContent()
-            for (shadow in shadows) drawPath(shadow, colors.shadow, 0.24f)
-            if (phase != null) drawArc(
+            if (phase == null) return@onDrawWithContent
+            nightfall(night, middle, r, phase)
+            drawArc(
                 Color.White, -78f, 156f, false, middle - Offset(r - 0.6.dp.toPx(), r - 0.6.dp.toPx()), Size(2 * r - 1.2.dp.toPx(), 2 * r - 1.2.dp.toPx()),
                 0.42f, Stroke(1.2.dp.toPx()),
             )
         }
     }.clip(CircleShape)) { Cover(art, size) }
 }
-
-private const val SOFT = 7
 
 /** How wide each sleeve is, as parts of the whole. They get narrower like a moon that wanes. */
 private val Widths = listOf(0.56f, 0.23f, 0.13f, 0.08f)

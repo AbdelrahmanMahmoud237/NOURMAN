@@ -53,11 +53,19 @@ suspend fun fullMoon(context: Context): ImageBitmap = kept.get() ?: withContext(
 fun DrawScope.moonlight(picture: ImageBitmap, middle: Offset, radius: Float, night: Night? = null, phase: Float = 0.5f) {
     val side = (2 * radius).roundToInt().coerceAtLeast(1)
     drawImage(picture, dstOffset = IntOffset((middle.x - radius).roundToInt(), (middle.y - radius).roundToInt()), dstSize = IntSize(side, side), filterQuality = FilterQuality.Medium)
-    if (night != null && Moon.lit(phase) < 0.995f) drawCircle(night.over(middle, radius, phase), radius + 0.5f, middle)
+    if (night != null) nightfall(night, middle, radius, phase)
 }
 
-/** Paints the dark side of one moon in [color]. The side can still be made out, as on the real moon. */
-class Night(private val color: Color) {
+/** Lays the [night] at [phase] over a disc. */
+fun DrawScope.nightfall(night: Night, middle: Offset, radius: Float, phase: Float) {
+    if (Moon.lit(phase) < 0.995f) drawCircle(night.over(middle, radius, phase), radius + 0.5f, middle)
+}
+
+/**
+ * Paints the dark side of one moon in [color]. The side can still be made out, as on the real moon: [depth] is how much of it is lost.
+ * [fade] is how wide the border of the light is, in halves of the disc.
+ */
+class Night(private val color: Color, private val depth: Float = 0.945f, private val fade: Float = 0.26f) {
     private var brush: Brush? = null
     private var disc = Rect.Zero
     private var phase = 0f
@@ -65,7 +73,7 @@ class Night(private val color: Color) {
     internal fun over(middle: Offset, radius: Float, phase: Float): Brush {
         val disc = Rect(middle, radius)
         brush?.let { if (disc == this.disc && phase == this.phase) return it }
-        val shader = BitmapShader(Moon.night(phase, color.toArgb()), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val shader = BitmapShader(Moon.night(phase, color.toArgb(), depth, fade), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         shader.setLocalMatrix(Matrix().apply { setScale(disc.width / Moon.NIGHT, disc.height / Moon.NIGHT); postTranslate(disc.left, disc.top) })
         this.disc = disc
         this.phase = phase
@@ -102,22 +110,19 @@ object Moon {
      * The dark side at [phase] in [color], as a small picture to be stretched over the disc. The light fades along its border, where the
      * sun stands low, and the stretching makes that soft at any size.
      */
-    fun night(phase: Float, color: Int): Bitmap {
+    internal fun night(phase: Float, color: Int, depth: Float, fade: Float): Bitmap {
         val side = if (phase <= 0.5f) 1 else -1
         // Where the light begins in each row: 1 is the edge at the lit side, -1 the other one. At new and at full moon it is outside the disc.
-        val from = cos(phase * 2 * PI).toFloat() * (1 + FADE / 2) - FADE / 2
+        val from = cos(phase * 2 * PI).toFloat() * (1 + fade / 2) - fade / 2
         val pixels = IntArray(NIGHT * NIGHT) { i ->
             val x = (i % NIGHT + 0.5f) / NIGHT * 2 - 1
             val y = (i / NIGHT + 0.5f) / NIGHT * 2 - 1
             val across = (side * x / sqrt(1 - y * y)).coerceIn(-1f, 1f)
-            val light = ((across - from) / FADE).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
-            ((1 - light) * 241).roundToInt() shl 24 or (color and 0xFFFFFF)
+            val light = ((across - from) / fade).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+            ((1 - light) * depth * 255).roundToInt() shl 24 or (color and 0xFFFFFF)
         }
         return Bitmap.createBitmap(pixels, NIGHT, NIGHT, Bitmap.Config.ARGB_8888)
     }
-
-    /** How wide the border of the light is, in halves of the disc. */
-    private const val FADE = 0.26f
 
     /**
      * Adds the lit part of a disc to [path]. A growing moon is lit on the right and a shrinking one on the left, as seen from the

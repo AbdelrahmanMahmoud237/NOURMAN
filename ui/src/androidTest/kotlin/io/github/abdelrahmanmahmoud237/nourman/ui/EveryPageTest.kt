@@ -74,6 +74,8 @@ class EveryPageTest {
             library.saveLyrics(7, Lrc.parse((0..20).joinToString("\n") { "[00:%02d.00]Line $it of the song, ${if (it % 3 == 0) "longer than the others so that it needs two lines" else "short"}".format(it * 2) }))
             library.addDefaultVibes()
         }
+        // A run that was cut off may have left its look behind.
+        host.appearance.update { Custom() }
         rule.runOnUiThread {
             model = LibraryViewModel(host, SavedStateHandle())
             words = LyricsViewModel(host)
