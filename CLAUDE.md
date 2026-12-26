@@ -82,7 +82,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - On the owner's PC this task stops before it begins, because Gradle looks for desktop variants of Compose there; in CI it works. Instead build `:app:assembleBenchmarkRelease` and `:benchmark:assembleBenchmarkRelease`, install both APKs, and start class `<app id>.benchmark.Benchmarks` with `adb shell am instrument`.
 - On Windows, get `native-<abi>` and `fixtures` from a CI run: `gh run download <run> -n native-x86_64 -D native/prebuilt/x86_64`.
 - On this PC Java cannot open sockets under the shortened temp path (`ABDELR~1`). Run `. .cache/env.sh` first; it sets `-Djdk.net.unixdomain.tmpdir`.
-- Test device: AVD `nourman26` (Android 8, 2 GB RAM). Emulator numbers catch regressions; they do not prove real phone speed.
+- Test devices: AVD `nourman26` (Android 8, 2 GB RAM) and AVD `nourman36` (Android 16, image with Play Store, so without root). Emulator numbers catch regressions; they do not prove real phone speed.
 
 ## Playback engine
 - `PlaybackEngine` owns one mpv handle. Commands run on `nourman-control`, events on `nourman-events`, listeners on main. Never call mpv from the main thread.
@@ -185,7 +185,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `Nour.calm` is true in low-power mode. New motion must ask it (`Nour.settle()` does) and new textures belong into `Look.calm()`.
 - `Audit.kt` in the tests of `:ui` checks names and real sizes of all controls. Call it for every new screen. It must use `node.size`: `touchBoundsInRoot` is enlarged by Compose, also over neighbors.
 - Scans run on threads of their own with a lower priority, so that they never slow the screen. The first search of a process happens when the panel opens, before anybody types.
-- `EveryPageTest` opens all pages in five forms (`Forms.kt`: usual, small, 200 % text, turned, mirrored), checks their controls and keeps pictures. Add new pages to it, and look at the pictures: a test does not see what is ugly. They lie in `ui/build/outputs/connected_android_test_additional_output`.
+- `EveryPageTest` opens all pages in five forms (`Forms.kt`: usual, small, 200 % text, turned, mirrored), those with a text field also with a keyboard, checks their controls and keeps pictures. The bars and the keyboard are made up in the right size, because those of the small test device would cover half of such a page. Add new pages to it, and look at the pictures: a test does not see what is ugly. They lie in `ui/build/outputs/connected_android_test_additional_output`.
 
 ## Release
 - See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.

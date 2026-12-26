@@ -52,6 +52,7 @@ class EveryPageTest {
     private lateinit var words: LyricsViewModel
     private lateinit var connection: PlayerConnection
     private var form by mutableStateOf(Form.USUAL)
+    private var keyboard by mutableStateOf(false)
     private var arrival by mutableStateOf<Arrival?>(null)
 
     @Before fun fill() {
@@ -83,7 +84,7 @@ class EveryPageTest {
         }
         val covers = drawnCovers(context)
         val backup = Backup(context, library, settings, host.appearance)
-        rule.setContent { Formed(form) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival) } }
+        rule.setContent { Formed(form, keyboard) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival) } }
     }
 
     @After fun end() {
@@ -190,6 +191,9 @@ class EveryPageTest {
         }
         send(LibraryAction.Search("song"))
         look("page-found", "Song")
+        keyboard = true
+        look("page-found-typing", "Song")
+        keyboard = false
         send(LibraryAction.Search("needs two lines"))
         look("page-found_lyrics", "Line")
     }
@@ -202,6 +206,9 @@ class EveryPageTest {
         fun show(name: String, vararg actions: LibraryAction) { actions.forEach(::send); look("panel-$name", ""); send(LibraryAction.ClosePanel) }
         show("sort", LibraryAction.Show(Panel.SORT))
         show("filter", LibraryAction.ToggleFilter)
+        keyboard = true
+        look("panel-filter-typing", "Song")
+        keyboard = false
         send(LibraryAction.ToggleFilter)
         show("selected", LibraryAction.ToggleSelected(8), LibraryAction.ToggleSelected(9))
         show("add_to", LibraryAction.AddSelected)
@@ -209,8 +216,12 @@ class EveryPageTest {
         show("options", LibraryAction.ShowOptions(rain))
         send(LibraryAction.OpenTab(Tab.PLAYLISTS))
         show("new", LibraryAction.Show(Panel.NEW))
-        show("name", LibraryAction.StartDraft(Draft(PlaylistKind.SONGS)))
-        show("rules", LibraryAction.StartDraft(Draft(PlaylistKind.SMART, smart.id, smart.name, rules = smart.rules!!)))
+        for (typing in listOf(false, true)) {
+            keyboard = typing
+            val also = if (typing) "-typing" else ""
+            show("name$also", LibraryAction.StartDraft(Draft(PlaylistKind.SONGS)))
+            show("rules$also", LibraryAction.StartDraft(Draft(PlaylistKind.SMART, smart.id, smart.name, rules = smart.rules!!)))
+        }
     }
 
     private fun play() {
@@ -234,7 +245,11 @@ class EveryPageTest {
         look("player-lyrics_look", text(R.string.close_lyrics))
         tap(text(R.string.lyrics_look))
         tap(text(R.string.edit_lyrics))
-        look("player-editor", "")
+        look("player-editor", text(R.string.edit_text))
+        tap(text(R.string.edit_text))
+        look("player-editor_text", text(R.string.open_lyrics_file))
+        keyboard = true
+        look("player-editor_text-typing", text(R.string.edit_timing))
     }
 
     @Test fun settings() {
