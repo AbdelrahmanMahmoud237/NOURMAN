@@ -84,7 +84,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
             }
         val pages = PageStore(db)
         pages.follow(writer.moves)
-        if (writer.added + writer.changed + writer.moved > 0) pages.arrive()
+        if (writer.added + writer.changed + writer.moved > 0) { pages.arrive(); Listening.arrive(db) }
         ScanResult(writer.added, writer.changed, writer.moved, gone.count { it.id !in writer.found })
     }
 

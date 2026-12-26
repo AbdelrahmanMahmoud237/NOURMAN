@@ -20,7 +20,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -31,6 +30,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
+import io.github.abdelrahmanmahmoud237.nourman.library.PortableListens
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
@@ -40,6 +40,14 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.LookPreset
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.calm
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,14 +57,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 /** Changing the look and layout, from the finger to the saved setting, and the backup file. */
 @RunWith(AndroidJUnit4::class)
@@ -232,8 +232,15 @@ class CustomizeTest {
         library.vibes.first().forEach { library.deleteVibe(it.id) }
         val rules = Rules(false, listOf(Rule(Field.ENERGY, Check.AT_MOST, "33"), Rule(Field.GENRE, Check.CONTAINS, "dub \"x\"")))
         library.saveVibe(null, "Night ride", rules)
+        // A song that is not here waits for it, and so does what was heard of it.
+        library.listening.clear()
+        library.importListens(listOf(PortableListens(listOf("primary:Music/away.mp3", "0", "abc"), longArrayOf(1_000_000, 60, 200_000, 1, 2_000_000, -90, 5_000, 0))))
+        fun heard(all: List<PortableListens>) = all.map { it.place to it.numbers.toList() }
+        val listens = heard(library.exportListens())
+        assertEquals(8, listens.single().second.size)
         val file = File(context.cacheDir, "backup.zip")
         assertTrue(backup.write(Uri.fromFile(file)))
+        library.listening.clear()
         val good = file.readBytes()
 
         library.vibes.first().forEach { library.deleteVibe(it.id) }
@@ -246,6 +253,7 @@ class CustomizeTest {
             assertFalse("${bad.size} bytes", backup.read(Uri.fromFile(file)))
             assertEquals(other, now)
             assertEquals(library.defaultVibes.sorted(), library.vibes.first().map { it.name })
+            assertTrue(library.exportListens().isEmpty())
         }
         assertFalse("a file that is not there", backup.read(Uri.fromFile(File(context.cacheDir, "nothing.zip"))))
 
@@ -254,5 +262,7 @@ class CustomizeTest {
         assertEquals(mine, now)
         assertNotNull("the picture is back", appearance.picture(picture))
         assertEquals(listOf("Night ride" to rules), library.vibes.first().map { it.name to it.rules })
+        assertEquals(listens, heard(library.exportListens()))
+        library.listening.clear()
     }
 }

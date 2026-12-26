@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -52,54 +52,42 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import kotlinx.coroutines.delay
 
-private val PlaylistKind.icon get() = when (this) {
+internal val PlaylistKind.icon get() = when (this) {
     PlaylistKind.FOLDER -> Icons.Folder; PlaylistKind.SONGS -> Icons.Playlist; PlaylistKind.SMART -> Icons.Smart
 }
 
-@Composable
-internal fun PlaylistRow(playlist: Playlist, send: (LibraryAction) -> Unit) {
-    val options = RowAction(stringResource(R.string.playlist_options), Icons.More) { send(LibraryAction.ShowOptions(playlist)) }
-    Row(
-        Modifier.rowActions(options).fillMaxWidth()
-            .combinedClickable(onLongClickLabel = options.label, onLongClick = options.run) { send(LibraryAction.OpenPlaylist(playlist)) }
-            .lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        Icon(playlist.kind.icon, Nour.colors.muted)
-        Column(Modifier.weight(1f)) {
-            Text(playlist.name)
-            Text(
-                when (playlist.kind) {
-                    PlaylistKind.FOLDER -> stringResource(R.string.folder)
-                    PlaylistKind.SMART -> stringResource(R.string.smart_playlist)
-                    PlaylistKind.SONGS -> pluralStringResource(R.plurals.songs, playlist.songs, playlist.songs)
-                }, style = Nour.type.small, color = Nour.colors.muted,
-            )
+/** Everything that can be made here, in the folder that is open. */
+internal fun LazyListScope.newPlaylists(ui: LibraryUi, send: (LibraryAction) -> Unit) {
+    val parent = ui.place?.id
+    item { NewRow(Icons.Playlist, R.string.new_playlist, R.string.new_playlist_help) { send(LibraryAction.StartDraft(Draft(PlaylistKind.SONGS, parent = parent))) } }
+    item {
+        NewRow(Icons.Smart, R.string.smart_playlist, R.string.smart_help) {
+            send(LibraryAction.StartDraft(Draft(PlaylistKind.SMART, parent = parent, rules = Rules(rules = listOf(Rule(Field.GENRE, Field.GENRE.kind.tests[0]))))))
         }
-        if (playlist.durationMs > 0) Text(time(playlist.durationMs), style = Nour.type.mono, color = Nour.colors.muted)
+    }
+    item { NewRow(Icons.Folder, R.string.new_folder, R.string.new_folder_help) { send(LibraryAction.StartDraft(Draft(PlaylistKind.FOLDER, parent = parent))) } }
+    item {
+        // Few file managers know a MIME type for these.
+        val file = rememberLauncherForActivityResult(OpenDocument()) { it?.let { uri -> send(LibraryAction.ClosePanel); send(LibraryAction.ImportPlaylist(uri)) } }
+        NewRow(Icons.Down, R.string.import_m3u, R.string.import_m3u_help) { file.launch(arrayOf("*/*")) }
     }
 }
 
-/** Everything that can be made here, in the folder that is open. */
 @Composable
-internal fun NewPlaylists(ui: LibraryUi, send: (LibraryAction) -> Unit) {
-    val file = rememberLauncherForActivityResult(OpenDocument()) { it?.let { uri -> send(LibraryAction.ImportPlaylist(uri)) } }
-    val parent = ui.place?.id
-    FlowRow(Modifier.padding(end = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        TextButton(stringResource(R.string.new_playlist), icon = Icons.Add) { send(LibraryAction.StartDraft(Draft(PlaylistKind.SONGS, parent = parent))) }
-        TextButton(stringResource(R.string.new_folder), icon = Icons.Folder) { send(LibraryAction.StartDraft(Draft(PlaylistKind.FOLDER, parent = parent))) }
-        TextButton(stringResource(R.string.smart_playlist), icon = Icons.Smart) {
-            send(LibraryAction.StartDraft(Draft(PlaylistKind.SMART, parent = parent, rules = Rules(rules = listOf(Rule(Field.GENRE, Field.GENRE.kind.tests[0]))))))
-        }
-        // Few file managers know a MIME type for these.
-        TextButton(stringResource(R.string.import_m3u)) { file.launch(arrayOf("*/*")) }
+private fun NewRow(icon: Glyph, name: Int, help: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).lineBelow().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Icon(icon, Nour.colors.muted)
+    Column(Modifier.weight(1f)) {
+        Text(stringResource(name))
+        Help(stringResource(help))
     }
 }
 
 @Composable
 internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
     val notice = ui.notice ?: return
-    if (ui.panel == Panel.MISSING) return
+    if (ui.screen == Screen.MISSING) return
     val undo = notice is ListNotice.Removed
     val list = (notice as? ListNotice.Imported)?.playlist?.missing?.isNotEmpty() == true
     val text = when (notice) {
@@ -109,6 +97,7 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
         is ListNotice.Exported -> stringResource(if (notice.done) R.string.exported else R.string.export_failed)
         ListNotice.NotSaved -> stringResource(R.string.not_saved)
         ListNotice.StartedOver -> stringResource(R.string.started_over)
+        ListNotice.NothingSimilar -> stringResource(R.string.nothing_similar)
         is ListNotice.Imported -> notice.playlist?.let { made ->
             if (made.found == 0) stringResource(R.string.import_none)
             else pluralStringResource(R.plurals.import_found, made.found, made.found, made.name) +
@@ -119,7 +108,7 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
     val lost = notice == ListNotice.StartedOver
     val action = if (undo) R.string.undo else if (list) R.string.show else if (lost) R.string.close else null
     NoticeBar(text, notice, { send(LibraryAction.ForgetNotice) }, action?.let { stringResource(it) }, stays = lost) {
-        send(if (undo) LibraryAction.UndoRemove else if (lost) LibraryAction.ForgetNotice else LibraryAction.Show(Panel.MISSING))
+        send(if (undo) LibraryAction.UndoRemove else if (lost) LibraryAction.ForgetNotice else LibraryAction.OpenScreen(Screen.MISSING))
     }
 }
 
@@ -151,11 +140,19 @@ private fun TargetRow(icon: Glyph, name: String, depth: Int, onClick: () -> Unit
 
 /** The name of something new, and the button that makes it. */
 @Composable
-internal fun DraftName(draft: Draft, send: (LibraryAction) -> Unit) = Column(
-    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.Start,
-) {
-    SearchField(draft.name, stringResource(R.string.name), Modifier.fillMaxWidth(), { send(LibraryAction.SaveDraft) }) { send(LibraryAction.ChangeDraft(draft.copy(name = it))) }
-    SaveButton(draft, send)
+internal fun DraftName(draft: Draft, send: (LibraryAction) -> Unit) {
+    val field = @Composable { modifier: Modifier ->
+        SearchField(draft.name, stringResource(R.string.name), modifier, { send(LibraryAction.SaveDraft) }) { send(LibraryAction.ChangeDraft(draft.copy(name = it))) }
+    }
+    val around = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+    // On a turned phone the keyboard leaves no room below the name.
+    if (isWide()) Row(around, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        field(Modifier.weight(1f))
+        SaveButton(draft, send)
+    } else Column(around, Arrangement.spacedBy(16.dp)) {
+        field(Modifier.fillMaxWidth())
+        SaveButton(draft, send)
+    }
 }
 
 @Composable
@@ -216,7 +213,7 @@ internal fun LazyListScope.rules(model: LibraryViewModel, draft: Draft) {
 /** What is looked at, how it is compared, and with what. The first two open their choices below. */
 @Composable
 private fun RuleRow(rule: Rule, fields: List<Field>, onChange: (Rule) -> Unit, onRemove: () -> Unit) {
-    var choosing by remember { mutableStateOf(0) }
+    var choosing by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().lineBelow().padding(start = 20.dp, end = 4.dp, top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {

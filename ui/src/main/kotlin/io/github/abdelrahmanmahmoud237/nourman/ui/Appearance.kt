@@ -44,11 +44,13 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +80,10 @@ class Appearance(context: Context, private val library: Library) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Storage.handler)
     internal val fonts = LyricsFonts(app)
+    /** What was saved. It is there before [custom], which waits until the main thread has time. */
+    internal val stored: Deferred<Custom> = scope.async(Dispatchers.Default) {
+        Custom.decode(runCatching { app.appearance.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap())
+    }
     private val mutableCustom = MutableStateFlow<Custom?>(null)
     /** Null until it was read, which takes a moment after the app starts. */
     val custom: StateFlow<Custom?> = mutableCustom
@@ -110,8 +116,7 @@ class Appearance(context: Context, private val library: Library) {
         }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch { combine(mutableCustom.filterNotNull().map { it.lowPower }, saver, ::Pair).collect { (mode, saver) -> setCalm(mode, saver) } }
         scope.launch {
-            val saved = runCatching { app.appearance.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap()
-            val custom = Custom.decode(saved)
+            val custom = stored.await()
             // Before the first picture of the app is drawn.
             setCalm(custom.lowPower, saver.value)
             mutableCustom.value = custom
@@ -150,9 +155,24 @@ class Appearance(context: Context, private val library: Library) {
     }
 
     /** The general look does not wait for the database, so the app can show itself early. */
-    fun look(pages: List<Page>): Flow<Look> = if (pages.isEmpty()) custom.filterNotNull().map { it.general }.distinctUntilChanged() else combine(custom.filterNotNull(), this.pages) { custom, styles ->
-        pages.fold(custom.general) { look, page -> look.with(styles[page]?.look.orEmpty().filterKeys(Look.OF_PAGES::contains)) }
-    }.distinctUntilChanged()
+    fun look(pages: List<Page>): Flow<Look> = if (pages.isEmpty()) custom.filterNotNull().map { look(it, pages, emptyMap()) }.distinctUntilChanged()
+        else combine(custom.filterNotNull(), this.pages) { custom, styles -> known = styles; look(custom, pages, styles) }.distinctUntilChanged()
+
+    private fun look(custom: Custom, pages: List<Page>, styles: Map<Page, PageStyle>): Look {
+        fun Look.and(changes: Map<String, String>) = with(changes).let { if ("fogColor" in changes && "lit" !in changes) it.copy(lit = false) else it }
+        return pages.fold(Look().and(custom.look)) { look, page -> look.and(styles[page]?.look.orEmpty().filterKeys(Look.OF_PAGES::contains)) }
+    }
+
+    /** What pages looked like when somebody last asked. */
+    private var known: Map<Page, PageStyle>? = null
+
+    /** The same as [theme], if everything for it is in memory. It saves a page from beginning in another look than its own. */
+    fun known(pages: List<Page>): Theme? {
+        val custom = custom.value ?: return null
+        val look = look(custom, pages, (if (pages.isEmpty()) emptyMap() else known) ?: return null).let { if (isCalm.value) it.calm() else it }
+        val picture = if (look.backdrop == Backdrop.IMAGE) look.image?.let { pictures[it] ?: return null } else null
+        return Theme(look, if (type.first == look.font) type.second else return null, picture)
+    }
 
     private suspend fun type(font: String): Typography {
         if (type.first != font) type = font to
@@ -244,10 +264,13 @@ class Appearance(context: Context, private val library: Library) {
 
 val LocalCustom = staticCompositionLocalOf { Custom() }
 
+/** For parts of the app that find the look of a page themselves. Null in previews and tests of single parts. */
+val LocalAppearance = staticCompositionLocalOf<Appearance?> { null }
+
 /** The theme for [pages]. It stays as it is until the next one is loaded, and is null only until the first one is. */
 @Composable
 fun rememberTheme(appearance: Appearance, pages: List<Page>, designing: Boolean = false): State<Theme?> {
-    val theme = remember(appearance) { mutableStateOf<Theme?>(null) }
+    val theme = remember(appearance) { mutableStateOf(if (designing) null else appearance.known(pages)) }
     LaunchedEffect(appearance, pages) { appearance.theme(pages, designing).collect { theme.value = it } }
     return theme
 }
@@ -257,12 +280,14 @@ fun pages(song: Long?, details: SongDetails?): List<Page> = if (song == null || 
     Page(PageKind.FOLDER, details.folder), details.albumId?.let { Page(PageKind.ALBUM, it) }, Page(PageKind.SONG, song),
 )
 
-/** The pages the list on screen takes its look from. Playlists also take it from the folders they are in. */
-val LibraryUi.pages: List<Page> get() = opened?.takeIf { it.key.isNotEmpty() }?.let { group ->
-    when (tab.kind) {
-        GroupKind.ALBUM -> listOf(Page(PageKind.ALBUM, group.key))
-        GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> listOf(Page(PageKind.ARTIST, group.key))
-        GroupKind.FOLDER -> listOf(Page(PageKind.FOLDER, group.key))
-        else -> emptyList()
-    }
-} ?: trail.map { Page(PageKind.PLAYLIST, it.id) }
+/** The pages the list on screen takes its look from. Playlists also take it from the folders they were opened from. */
+val LibraryUi.pages: List<Page> get() = when (val top = top) {
+    is Place.OfGroup -> when (top.kind) {
+        GroupKind.ALBUM -> PageKind.ALBUM
+        GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> PageKind.ARTIST
+        GroupKind.FOLDER -> PageKind.FOLDER
+        else -> null
+    }?.takeIf { top.group.key.isNotEmpty() }.let { listOfNotNull(it?.let { kind -> Page(kind, top.group.key) }) }
+    is Place.OfPlaylist -> trail.filterIsInstance<Place.OfPlaylist>().map { Page(PageKind.PLAYLIST, it.playlist.id) }
+    else -> emptyList()
+}

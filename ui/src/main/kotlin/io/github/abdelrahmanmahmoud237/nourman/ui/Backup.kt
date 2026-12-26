@@ -6,16 +6,15 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
+import io.github.abdelrahmanmahmoud237.nourman.library.Listening
 import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PageStyle
 import io.github.abdelrahmanmahmoud237.nourman.library.Pictures
+import io.github.abdelrahmanmahmoud237.nourman.library.PortableListens
 import io.github.abdelrahmanmahmoud237.nourman.library.PortablePage
 import io.github.abdelrahmanmahmoud237.nourman.library.PortableVibe
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -32,11 +31,15 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 enum class BackupState { IDLE, RUNNING, WRITTEN, WRITE_FAILED, RESTORED, READ_FAILED }
 
 /**
- * All settings in one file: a ZIP with a JSON file, the pictures and the fonts. Vibes are in it, too. Music, playlists, lyrics and estimates are not.
+ * All settings in one file: a ZIP with a JSON file, the pictures and the fonts. Vibes and the listening history are in it, too. Music, playlists,
+ * lyrics and estimates are not.
  * Reading is careful, because the file can come from anywhere: names never become paths, and sizes are limited.
  */
 class Backup(context: Context, private val library: Library, private val player: PlayerSettings, private val appearance: Appearance) {
@@ -81,7 +84,8 @@ class Backup(context: Context, private val library: Library, private val player:
         val pictures = (pages.mapNotNull { it.style.image } + looks.mapNotNull { it["image"] }).distinct()
         val files = pictures.mapNotNull { name -> library.pictures.file(name)?.let { name to it } }
         val fonts = appearance.fonts.imported()
-        val json = JSONObject().put("format", FORMAT).put("files", files.size + fonts.size).put("app", JSONObject(custom.encode())).put("sound", JSONObject(player.export()))
+        val listens = library.exportListens()
+        val json = JSONObject().put("format", FORMAT).put("files", files.size + fonts.size + 1).put("app", JSONObject(custom.encode())).put("sound", JSONObject(player.export()))
             .put("lists", JSONObject(library.exportSettings()))
             .put("vibes", JSONArray(library.exportVibes().map { JSONObject().put("name", it.name).put("rules", it.rules) }))
             .put("pages", JSONArray(pages.map { page ->
@@ -91,12 +95,15 @@ class Backup(context: Context, private val library: Library, private val player:
             zip.putNextEntry(ZipEntry(SETTINGS))
             zip.write(json.toString(1).toByteArray())
             for ((name, file) in files) { zip.putNextEntry(ZipEntry(PICTURES + name)); file.inputStream().use { it.copyTo(zip) } }
+            zip.putNextEntry(ZipEntry(HISTORY))
+            zip.writer().run { Listening.write(listens, this); flush() }
             for (font in fonts) appearance.fonts.open(font)?.use { zip.putNextEntry(ZipEntry(FONTS + font.removePrefix(Look.FILE))); it.copyTo(zip) }
         }
     }
 
     internal suspend fun read(input: InputStream) {
         var json: JSONObject? = null
+        var listens = emptyList<PortableListens>()
         var files = 0
         ZipInputStream(input).use { zip ->
             var count = 0
@@ -114,6 +121,7 @@ class Backup(context: Context, private val library: Library, private val player:
                         // Pictures are named after their content, so the name is the same unless the file was changed.
                         if (size.outWidth in 1..MAX_SIDE && size.outHeight in 1..MAX_SIDE) library.pictures.add(data)
                     }
+                    name == HISTORY -> listens = Listening.read(zip.take(MAX_HISTORY).inputStream().reader().buffered().lineSequence())
                     name.startsWith(FONTS) -> appearance.fonts.add(name.removePrefix(FONTS), zip.take(MAX_FONT))
                 }
             }
@@ -139,6 +147,7 @@ class Backup(context: Context, private val library: Library, private val player:
         // The pages of songs say which vibes the user chose for them, so the vibes come first.
         vibes?.let { library.importVibes(it) }
         library.importPages(pages)
+        library.importListens(listens)
     }
 
     private fun strings(json: JSONObject?): Map<String, String> = json?.keys()?.asSequence()?.associateWith { json.getString(it) }.orEmpty()
@@ -157,10 +166,12 @@ class Backup(context: Context, private val library: Library, private val player:
     private companion object {
         const val FORMAT = 1
         const val SETTINGS = "nourman.json"
+        const val HISTORY = "history.txt"
         const val PICTURES = "pictures/"
         const val FONTS = "fonts/"
         const val MAX_FILES = 20_000
         const val MAX_SETTINGS = 32 * 1024 * 1024
+        const val MAX_HISTORY = 128 * 1024 * 1024
         const val MAX_PICTURE = 16 * 1024 * 1024
         const val MAX_SIDE = 4096
         const val MAX_FONT = 32 * 1024 * 1024

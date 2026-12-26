@@ -2,24 +2,32 @@
 
 # NOURMAN
 
-A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
+A fully offline music player for Android: local files only, no network permission, no tracking, no ads.
 
-**Status: all eight phases are built, version 0.9.0. There is no signed release yet, and nobody has tested the app on a real phone so far, only on emulators.**
+**Status: all nine phases are built, version 0.10.0. There is no signed release yet. Version 0.9.0 was tried on one phone with Android 16; what is new since then ran only on emulators so far.**
 
-<p>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_player.jpg" width="19%" alt="Player with the eclipse over the cover">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_lyrics.jpg" width="19%" alt="Lyrics that fill word by word">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_albums.jpg" width="19%" alt="Album grid">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_search.jpg" width="19%" alt="Search in titles and lyrics">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_equalizer.jpg" width="19%" alt="Equalizer">
+<p align="center">
+  <img src="docs/media/motion.webp" width="270" alt="Moving picture: the moon is turned, pages pass over each other, an album opens, and the player follows the finger">
 </p>
 
-Made with generated test music and covers.
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_home.jpg" width="24%" alt="Home page with tonight's moon and its mix">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_player.jpg" width="24%" alt="Player with the eclipse over the cover">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_albums.jpg" width="24%" alt="Album grid">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_lyrics.jpg" width="24%" alt="Lyrics that fill word by word">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_listening.jpg" width="24%" alt="A month of listening, one moon for each day">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6_review.jpg" width="24%" alt="The review of a year, one ray for each day">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7_widgets.jpg" width="24%" alt="Widgets on the home screen">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8_equalizer.jpg" width="24%" alt="Equalizer">
+</p>
+
+The songs, artists, covers and the listening history in these pictures are invented.
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
 - Fast on low-end phones (target: 2 GB RAM, Android 8)
 - Synced lyrics, on-device vibe sorting and deep theming
+- Mixes, listening statistics and a yearly review without anybody else knowing what you hear
 - Full right-to-left support
 
 ## Roadmap
@@ -33,6 +41,7 @@ Made with generated test music and covers.
 | 6 | Customization engine | Built |
 | 7 | Vibe analysis, smart mix by tempo and energy | Built |
 | 8 | Performance, accessibility, edge cases, release build | Built |
+| 9 | New motion and design, home page with mixes, listening statistics, yearly review, widgets | Built |
 
 ## Format support
 "Tested" means CI generates a file, decodes it on Android emulators through the app's own playback engine, and checks that the right tone comes out at the right length.
@@ -55,17 +64,38 @@ Made with generated test music and covers.
 | MIDI | Not supported yet. Planned separately, needs a soundfont you supply |
 | DRM-protected M4A files | Not playable. The app says so instead of failing silently |
 
+## Home
+The app opens with the moon as it stands in the sky tonight, and with a mix as lively as the moon is bright: quiet songs around the new moon, lively ones around the full moon. Turn the moon with your finger to get another mix.
+
+- Below it are the albums, artists and playlists you played last, your week, new albums, and more mixes: what you play on repeat, what you have not heard for long, what you played a year ago, genres you like, forgotten favorites, songs you never played, and songs like one you know well.
+- A mix stays the same until tomorrow. It is a list like any other, and you can keep it as a playlist.
+- How lively a song is comes from the estimates [below](#vibes). Until enough songs were analyzed, tonight's mix is drawn by lot, and the page says so.
+- Every song can show similar songs. With "Keep the music going" (off at first), the queue gets more of them when its last song begins.
+
+## Listening
+What you hear adds up to statistics that never leave the phone, except in a backup you save. You can switch this off or delete all of it.
+
+- How long you listened in a week, a month, a year or ever, compared with the same days before. A day is a moon: the longer you listened, the fuller it is. A year is a corona with one ray for each day. Touch a day or month to read it.
+- Plays, songs, artists and new songs, the hours when you listen, top songs, artists, albums and genres, how lively your music was, and your days in a row.
+- The history shows everything you heard, day by day.
+- A song counts as played once half of it or four minutes were heard. Jumping ahead does not count.
+
+**Your year.** In December and January the home page opens a review of the year in eleven parts: how much music it was, all songs as a sky of stars, the song and the artist of your year, a song for each month, your hours, and a moon that waxes when you try many songs and wanes when you return to your favorites. Under Listening it is there all year round, also for past years. Tap to go on, hold to stop. You can share or save three pictures of it, and make its songs a playlist. It shows only what the phone remembers, and never compares you with other people.
+
+## Home screen widgets
+Player (from a strip to a large card with the next songs), Eclipse (the cover as a moon on your wallpaper; a tap plays or pauses), Tonight's moon, Listening this week, and Jump back in. They use the colors of the app, and you choose how much of your wallpaper shines through. Add them on your home screen, or under More, Home screen widgets.
+
 ## Library
 - Finds music in Android's media index and in folders you add. Android 8 hides Opus, APE and tracker files from its music list, so the scanner looks at all files.
 - Notices new, changed, moved and deleted files while open, at start, and twice a day in the background. Only new and changed files are read.
 - A moved or renamed file keeps its identity, so everything attached to it stays. If two identical files make the answer unclear, the app does not guess.
-- Browse by song, album, artist, album artist, genre, folder, year, vibe, recently added and most played. Each list remembers up to three levels of sorting.
+- Browse by song, album, artist, album artist, genre, folder, year, vibe, recently added, recently played and most played. Each list remembers up to three levels of sorting.
 - Covers come from inside the files, or from `cover`, `folder`, `front` or `album` pictures (JPG, PNG, WebP) next to them. From Android 13 on, apps cannot see pictures next to music. There the app asks Android for the cover instead. In folders you add yourself it sees them on every version.
 - Mark songs as favorites. The mark stays with the song when its file moves.
 - Your music files are only read, never changed. Pictures you choose for songs, albums, artists and folders are kept in the app.
 
 ## Player
-While a song plays, a shadow crosses its cover like an eclipse and shows how much has passed.
+While a song plays, a shadow crosses its cover like an eclipse and shows how much has passed. Pages move by the same idea: the new one passes over the old one with a curved rim of light, and the cover you tapped flies to its place. Rows and tiles tilt under your finger, buttons answer with a ring of light, and lists tilt when you pull them past their end. Nothing bounces, and low-power mode leaves all of it out.
 
 Every gesture follows the finger and can be caught while it moves. Each one can also be done with a button or with the actions of a screen reader.
 
@@ -77,6 +107,8 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Drag the lyrics down by their top bar | Close the lyrics | The arrow |
 | Tap a line of lyrics | Play from there | Screen reader action |
 | Double-tap the left or right half of the cover | 10 seconds back or forward | Time line, screen reader actions |
+| Swipe a page sideways at its top, or drag along the bar at the bottom | Go to the next list | Tap its name in the bar |
+| Turn the moon on the home page | A quieter or livelier mix | Buttons below the moon |
 | Swipe a song in the library | Play next, or add to the queue | Hold it to select, then the buttons; screen reader actions |
 | Hold a song | Select several | Screen reader action |
 | Drag the handle of a queue entry | Move it | Tap the handle for Up, Down and Remove |
@@ -86,7 +118,7 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Drag a band of the equalizer up or down | Change it | Buttons below the graph, screen reader actions |
 | Pinch the album grid | 2 to 5 covers per row | Buttons under Sort |
 
-What a swipe over a song, the cover or the closed player does, double taps, holding the cover and the pinch can be changed or switched off under Customize.
+What a swipe over a song, a page, the cover or the closed player does, double taps, holding the cover and the pinch can be changed or switched off under Customize. Without a gesture on songs, pages can be swiped there, too.
 
 Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
@@ -97,21 +129,22 @@ Cars and watches that show the queue get it up to 200 songs. With longer queues 
 ## Customization
 Under More, Customize. Everything applies at once, with a preview and undo.
 
-- **Look:** all colors, gradients with two to six colors, an angle and movable marks, background pictures, film grain, fog, font (also your own), row height, corners from 0 to 4 dp and four icon styles. Five presets come with the app, and you can save your own.
+- **Look:** all colors, gradients with two to six colors, an angle and movable marks, background pictures, film grain, fog, font (also your own), row height, corners from 0 to 4 dp and four icon styles. Albums, artists and the player glow in the color of their cover, or always the same. Five presets come with the app, and you can save your own.
 - **Contrast:** a warning appears when text gets hard to read on its background, measured as in WCAG, also on gradients and pictures. One tap repairs it. The editor itself always stays readable.
 - **Single pages:** songs, albums, artists, folders and playlists can have their own background and accent. A song takes from its album, the album from its folder, the folder from the app. Playlists take from the playlist folders they are in.
 - **Pictures:** choose and cut a picture for a song, album, artist or folder. It stays with the song when the file moves.
 - **Layout:** order or hide the lists, what a song row shows, the parts of the player, its playback buttons and the buttons at the top.
 - **Gestures:** choose what swipes, double taps and holding the cover do.
-- **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Vibes and your choices for songs are in it, too. Music, playlists, lyrics and estimates are not; export playlists and lyrics as M3U and LRC. Access to folders has to be given again on a new phone.
+- **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Vibes, your choices for songs and your listening history are in it, too. Music, playlists, lyrics and estimates are not; export playlists and lyrics as M3U and LRC. Access to folders has to be given again on a new phone.
 
 ## Low-power mode
-Under Customize, Look. It leaves out grain, fog and background pictures and all movement that is only for show. By default it switches on together with Android's battery saver; you can also turn it on or off for good.
+Under Customize, Look. It leaves out grain, fog and background pictures and all movement that is only for show. Widgets are drawn less often. By default it switches on together with Android's battery saver; you can also turn it on or off for good.
 
 ## Accessibility
 - Every button and gesture works with a screen reader, and tests check that each control has a name and is at least 44 dp large (most are 48). The bands of the equalizer are narrower, because ten of them share the screen; buttons below the graph do the same.
+- Tests open every page on a usual, a small and a turned phone, with text at 200 %, and mirrored.
 - Texts follow Android's font size up to 200 %. Names of tabs and the equalizer's frequencies grow less, because they have no more room.
-- Contrast warnings for your own colors, low-power mode for less movement, and everything mirrored for languages from right to left.
+- Contrast warnings for your own colors, low-power mode for less movement, and everything mirrored for languages from right to left. Charts have a text for each day, month and hour.
 - Not done yet: a test by people who use TalkBack every day.
 
 ## When something goes wrong
@@ -119,7 +152,7 @@ Under Customize, Look. It leaves out grain, fog and background pictures and all 
 - **Files that cannot be played** are skipped with a message. After 20 in a row the player stops and waits at the first one.
 - **Phone full:** the app keeps running and says that a change was not saved. The lyrics editor keeps your text.
 - **Android ends the app in the background:** the open list, the search, a playlist you are editing and lyrics you did not save come back.
-- **Damaged library:** the app sets the file aside as `library.db.damaged`, starts a new one, scans again and tells you. Playlists, lyrics and plays in it are then gone, so export what matters.
+- **Damaged library:** the app sets the file aside as `library.db.damaged`, starts a new one, scans again and tells you. Playlists, lyrics, plays and the listening history in it are then gone, so export what matters.
 - **Permission taken back:** the app asks again. Once you allow it, everything is back.
 
 ## Playlists

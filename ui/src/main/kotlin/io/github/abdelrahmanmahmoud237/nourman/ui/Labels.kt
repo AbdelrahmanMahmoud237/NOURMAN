@@ -13,6 +13,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.IconStyle
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 
 internal val Tab.label get() = when (this) {
+    Tab.HOME -> R.string.tab_home
     Tab.SONGS -> R.string.tab_songs
     Tab.ALBUMS -> R.string.tab_albums
     Tab.ARTISTS -> R.string.tab_artists
@@ -25,6 +26,25 @@ internal val Tab.label get() = when (this) {
     Tab.MOST_PLAYED -> R.string.tab_most_played
     Tab.FAVORITES -> R.string.tab_favorites
     Tab.PLAYLISTS -> R.string.tab_playlists
+    Tab.RECENTLY_PLAYED -> R.string.tab_recently_played
+    Tab.LISTENING -> R.string.tab_listening
+}
+
+internal val Tab.icon get() = when (this) {
+    Tab.HOME -> Icons.Home
+    Tab.SONGS -> Icons.Song
+    Tab.ALBUMS -> Icons.Album
+    Tab.ARTISTS, Tab.ALBUM_ARTISTS -> Icons.Artist
+    Tab.VIBES -> Icons.Vibe
+    Tab.GENRES -> Icons.Radio
+    Tab.FOLDERS -> Icons.Folder
+    Tab.YEARS -> Icons.Orbit
+    Tab.RECENT -> Icons.Add
+    Tab.MOST_PLAYED -> Icons.Repeat
+    Tab.RECENTLY_PLAYED -> Icons.Clock
+    Tab.LISTENING -> Icons.Statistics
+    Tab.FAVORITES -> Icons.Heart
+    Tab.PLAYLISTS -> Icons.Playlist
 }
 
 internal val LowPower.label get() = when (this) {
@@ -54,6 +74,7 @@ internal val SongSort.label get() = when (this) {
     SongSort.FILE_NAME -> R.string.sort_file_name
     SongSort.ADDED -> R.string.sort_added
     SongSort.PLAYS -> R.string.sort_plays
+    SongSort.LAST_PLAYED -> R.string.field_last_played
     SongSort.TEMPO -> R.string.tempo
     SongSort.ENERGY -> R.string.energy
 }
@@ -142,6 +163,7 @@ internal val Tool.label get() = when (this) {
     Tool.SOUND -> R.string.sound_and_sleep
     Tool.LOOK -> R.string.look_of_song
     Tool.VIBES -> R.string.vibes_of_song
+    Tool.SIMILAR -> R.string.similar_songs
     Tool.LYRICS -> R.string.lyrics
     Tool.QUEUE -> R.string.queue
 }
@@ -155,17 +177,20 @@ internal val Gesture.label get() = when (this) {
     Gesture.COVER_HOLD -> R.string.gesture_cover_hold
     Gesture.MINI_SWIPE -> R.string.gesture_mini_swipe
     Gesture.GRID_PINCH -> R.string.gesture_grid_pinch
+    Gesture.PAGE_SWIPE -> R.string.gesture_page_swipe
 }
 
 internal val GestureAction.label get() = when (this) {
     GestureAction.NONE -> R.string.nothing
     GestureAction.SKIP -> R.string.action_skip
     GestureAction.COLUMNS -> R.string.covers_per_row
+    GestureAction.PAGES -> R.string.action_pages
     GestureAction.PLAY_NEXT -> R.string.play_next
     GestureAction.ADD_TO_QUEUE -> R.string.add_to_queue
     GestureAction.FAVORITE -> R.string.favorite
     GestureAction.ADD_TO_PLAYLIST -> R.string.add_to_playlist
     GestureAction.VIBES -> R.string.vibes_of_song
+    GestureAction.SIMILAR -> R.string.similar_songs
     GestureAction.SEEK_BACK -> R.string.seek_back
     GestureAction.SEEK_FORWARD -> R.string.seek_forward
     GestureAction.PREVIOUS -> R.string.previous
@@ -182,6 +207,7 @@ internal val GestureAction.icon get() = when (this) {
     GestureAction.FAVORITE -> Icons.Heart
     GestureAction.ADD_TO_PLAYLIST -> Icons.Playlist
     GestureAction.VIBES -> Icons.Vibe
+    GestureAction.SIMILAR -> Icons.Radio
     else -> Icons.More
 }
 

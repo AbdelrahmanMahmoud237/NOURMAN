@@ -10,20 +10,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +38,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,7 +66,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Draft
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
@@ -77,11 +84,17 @@ internal fun LyricsEditor(
     connection: PlayerConnection, model: LyricsViewModel, editor: Editor, ui: LyricsUi, state: PlayerState, progress: Progress, notice: Notice?,
 ) {
     val send = model::send
+    val wide = isWide()
+    val pages = @Composable {
+        Choice(stringResource(R.string.edit_text), !editor.timing) { send(LyricsAction.SetTiming(false)) }
+        Choice(stringResource(R.string.edit_timing), editor.timing) { send(LyricsAction.SetTiming(true)) }
+    }
     Column(
         Modifier.fillMaxSize().background(Nour.colors.surface).pointerInput(Unit) { }.statusBarsPadding().navigationBarsPadding().imePadding().sidesPadding(),
     ) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Close, stringResource(R.string.close_editor)) { send(LyricsAction.Leave) }
+            if (wide) Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp)) { pages() }
             // Another song may play by now, or the app was closed while this was edited.
             val other by produceState<String?>(null, editor.songId, state.current?.songId) { value = if (state.current?.songId == editor.songId) null else model.title(editor.songId) }
             if (notice == null && other != null) Text(other!!, Modifier.weight(1f), Nour.type.small, Nour.colors.muted, lines = 2) else NoticeText(notice, Modifier.weight(1f))
@@ -97,10 +110,8 @@ internal fun LyricsEditor(
             TextButton(stringResource(if (editor.leaving) R.string.discard else R.string.delete)) { send(if (editor.leaving) LyricsAction.Discard else LyricsAction.UseFile) }
             TextButton(stringResource(R.string.keep_editing)) { send(LyricsAction.StayInEditor) }
         }
-        Row(Modifier.fillMaxWidth().lineBelow().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-            Choice(stringResource(R.string.edit_text), !editor.timing) { send(LyricsAction.SetTiming(false)) }
-            Choice(stringResource(R.string.edit_timing), editor.timing) { send(LyricsAction.SetTiming(true)) }
-        }
+        if (wide) Spacer(Modifier.fillMaxWidth().lineBelow())
+        else Row(Modifier.fillMaxWidth().lineBelow().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { pages() }
         if (editor.timing) Timing(connection, send, editor, ui.delayMs, state, progress, Modifier.weight(1f))
         else TextPage(send, editor, ui, Modifier.weight(1f), exportName(state, editor))
     }
@@ -126,10 +137,14 @@ private fun TextPage(send: (LyricsAction) -> Unit, editor: Editor, ui: LyricsUi,
             BasicTextField(
                 field, { new -> val changed = new.text != field.text; field = new; if (changed) send(LyricsAction.SetText(new.text)) },
                 Modifier.fillMaxWidth().heightIn(min = 240.dp).semantics { contentDescription = hint },
-                textStyle = Nour.type.large.copy(color = Nour.colors.text, textDirection = TextDirection.Content), cursorBrush = SolidColor(Nour.colors.accent),
+                textStyle = Nour.type.large.copy(color = Nour.colors.text, textAlign = TextAlign.Start), cursorBrush = SolidColor(Nour.colors.accent),
             )
         }
-        Column(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+        // While somebody types, a small screen has no room for anything but the words.
+        val density = LocalDensity.current
+        val keyboard = WindowInsets.ime
+        val typing by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+        if (!typing) Column(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
             ui.lyrics?.let { Text(stringResource(it.source.label), style = Nour.type.small, color = Nour.colors.muted) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(stringResource(R.string.open_lyrics_file)) { open.launch(arrayOf("*/*")) }
@@ -153,22 +168,26 @@ private fun Timing(
         if (seen == null || seen.offset > list.layoutInfo.viewportSize.height / 2 || seen.offset < 0) (draft.line - 2).coerceAtLeast(0).let { if (Nour.calm) list.scrollToItem(it) else list.animateScrollToItem(it) }
     }
     fun playFrom(ms: Long) = connection.send(PlayerAction.SeekTo((ms + delayMs).coerceAtLeast(0)))
-    Column(modifier) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
+    // Large text needs the whole width for the words, and must not leave the tools more room than the lines.
+    val large = LocalDensity.current.fontScale > 1.3f
+    val lines = @Composable { place: Modifier ->
+        LazyColumn(place, list) {
             itemsIndexed(draft.lines) { index, line ->
                 val marked = index == draft.line
                 Column(
                     Modifier.fillMaxWidth().then(if (marked) Modifier.background(Nour.colors.raised) else Modifier)
                         .clickable(onClickLabel = stringResource(R.string.select)) { send(LyricsAction.Mark(index)) }.semantics { selected = marked }.lineBelow(),
                 ) {
-                    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Text(line.startMs?.let(Lrc::stamp) ?: "--:--.--", Modifier.width(84.dp), Nour.type.mono, if (line.startMs == null) Nour.colors.muted else Nour.colors.text)
-                        BasicText(
-                            lineText(draft, index, editor.byWord), Modifier.weight(1f),
-                            Nour.type.body.copy(color = if (marked) Nour.colors.text else Nour.colors.muted, textDirection = TextDirection.Content),
-                        )
+                    val time = @Composable { place: Modifier -> Text(line.startMs?.let(Lrc::stamp) ?: "--:--.--", place, Nour.type.mono, if (line.startMs == null) Nour.colors.muted else Nour.colors.text) }
+                    val words = @Composable { place: Modifier -> BasicText(lineText(draft, index, editor.byWord), place, Nour.type.body.copy(color = if (marked) Nour.colors.text else Nour.colors.muted)) }
+                    if (large) Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        time(Modifier)
+                        words(Modifier)
+                    } else Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        time(Modifier.widthIn(min = 84.dp))
+                        words(Modifier.weight(1f))
                     }
-                    if (marked && line.startMs != null) Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (marked && line.startMs != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(Icons.Play, stringResource(R.string.play_from_here), enabled = plays) { playFrom(line.startMs!!); connection.play() }
                         TextButton(stringResource(R.string.earlier, "0.1"), Modifier.padding(4.dp)) { send(LyricsAction.Change { it.nudge(index, -100) }) }
                         TextButton(stringResource(R.string.later, "0.1"), Modifier.padding(4.dp)) { send(LyricsAction.Change { it.nudge(index, 100) }) }
@@ -177,14 +196,19 @@ private fun Timing(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp)) {
-            FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+    }
+    val tools = @Composable { place: Modifier ->
+        Column(place.background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp)) {
+            val all = @Composable {
                 Choice(stringResource(R.string.by_line), !editor.byWord) { send(LyricsAction.SetByWord(false)) }
                 Choice(stringResource(R.string.by_word), editor.byWord) { send(LyricsAction.SetByWord(true)) }
                 TextButton(stringResource(R.string.all_earlier)) { send(LyricsAction.Change { it.shift(-100) }) }
                 TextButton(stringResource(R.string.all_later)) { send(LyricsAction.Change { it.shift(100) }) }
                 TextButton(stringResource(R.string.clear_times)) { send(LyricsAction.Change { it.clearTimes() }) }
             }
+            if (isWide()) FlowRow(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { all() }
+            else if (large) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { all() }
+            else FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { all() }
             if (!plays) Text(stringResource(R.string.other_song_plays), Modifier.padding(vertical = 24.dp), Nour.type.small, Nour.colors.muted, lines = 3)
             else {
                 Timeline(progress, null) { connection.send(PlayerAction.SeekTo(it)) }
@@ -201,6 +225,13 @@ private fun Timing(
                 }
             }
         }
+    }
+    if (isWide()) Row(modifier) {
+        lines(Modifier.weight(1f).fillMaxHeight())
+        tools(Modifier.weight(1f).fillMaxHeight())
+    } else Column(modifier) {
+        lines(Modifier.weight(1f).fillMaxWidth())
+        tools(Modifier.fillMaxWidth())
     }
 }
 
@@ -237,10 +268,11 @@ private fun TapButton(draft: Draft, byWord: Boolean, modifier: Modifier, onTap: 
                     waitForUpOrCancellation()
                     down = false
                 }
-            }.height(76.dp).padding(horizontal = 14.dp),
+            }.heightIn(min = 76.dp).padding(horizontal = 14.dp, vertical = 6.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Text(if (next == null) stringResource(R.string.all_timed) else label, style = Nour.type.small, color = if (next == null) Nour.colors.muted else Nour.colors.accent)
+        val middle = Nour.type.small.copy(textAlign = TextAlign.Center)
+        Text(if (next == null) stringResource(R.string.all_timed) else label, style = middle, color = if (next == null) Nour.colors.muted else Nour.colors.accent, lines = 2)
         if (next != null) Text(next, style = Nour.type.large)
     }
 }

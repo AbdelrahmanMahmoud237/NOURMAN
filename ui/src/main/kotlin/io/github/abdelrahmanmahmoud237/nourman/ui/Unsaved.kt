@@ -3,7 +3,12 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.os.Bundle
 import android.util.Log
+import androidx.core.os.BundleCompat
 import io.github.abdelrahmanmahmoud237.nourman.library.Group
+import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Mix
+import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Draft as LyricsDraft
@@ -22,13 +27,11 @@ import org.json.JSONObject
  * so does what was typed but not saved.
  */
 
-/** Android keeps this small bundle itself. The opened playlist is found again by its number, because it may have changed. */
+/** Android keeps this small bundle itself. Opened playlists are found again by their numbers, because they may have changed. */
 internal fun LibraryUi.toBundle() = Bundle().apply {
     putString("tab", tab.name)
-    opened?.let { putStringArray("opened", arrayOf(it.key, it.name, it.detail, it.art)); putInt("songs", it.songs); putLong("duration", it.durationMs) }
-    place?.let { putLong("place", it.id) }
-    if (panel == Panel.SEARCH || opened != null) putString("search", search.take(200))
-    putBoolean("searching", panel == Panel.SEARCH)
+    putParcelableArrayList("trail", trail.takeWhile { it != Place.OfScreen(Screen.MISSING) }.mapTo(ArrayList()) { it.toBundle() })
+    putString("search", search.take(200))
     draft?.takeIf { it.songs.size <= 5000 }?.let {
         putStringArray("draft", arrayOf(it.kind.name, it.name.take(1000), it.rules.encode()))
         putLong("draftId", it.id ?: 0)
@@ -38,9 +41,38 @@ internal fun LibraryUi.toBundle() = Bundle().apply {
     }
 }
 
-/** Reads what [toBundle] wrote. The opened playlist is only given as a number in the second value. */
-internal fun LibraryUi.restored(from: Bundle): Pair<LibraryUi, Long?> {
-    val opened = from.getStringArray("opened")?.let { Group(it[0] ?: return@let null, it[1], it[2], from.getInt("songs"), from.getLong("duration"), it[3]) }
+private fun Place.toBundle() = Bundle().apply {
+    when (this@toBundle) {
+        is Place.OfTab -> putString("tab", tab.name)
+        is Place.OfScreen -> putString("screen", screen.name)
+        is Place.OfPlaylist -> putLong("playlist", playlist.id)
+        is Place.OfMix -> {
+            putString("mix", mix.kind.name)
+            putString("name", mix.name)
+            putLongArray("songs", mix.songs.toLongArray())
+        }
+        is Place.OfGroup -> {
+            putString("kind", kind.name)
+            putStringArray("group", arrayOf(group.key, group.name, group.detail, group.art))
+            putInt("songs", group.songs)
+            putLong("duration", group.durationMs)
+        }
+    }
+}
+
+private fun place(from: Bundle): Place? = when {
+    from.containsKey("tab") -> Tab.entries.find { it.name == from.getString("tab") }?.let(Place::OfTab)
+    from.containsKey("screen") -> Screen.entries.find { it.name == from.getString("screen") }?.let(Place::OfScreen)
+    from.containsKey("mix") -> MixKind.entries.find { it.name == from.getString("mix") }?.let { Place.OfMix(Mix(it, from.getLongArray("songs")?.toList().orEmpty(), from.getString("name"))) }
+    from.containsKey("playlist") -> Place.OfPlaylist(Playlist(from.getLong("playlist"), null, PlaylistKind.SONGS, "", null, 0, 0))
+    else -> from.getStringArray("group")?.let { group ->
+        val kind = GroupKind.entries.find { it.name == from.getString("kind") } ?: return null
+        Place.OfGroup(kind, Group(group[0] ?: return null, group[1], group[2], from.getInt("songs"), from.getLong("duration"), group[3]))
+    }
+}
+
+/** Reads what [toBundle] wrote. The trail from the first playlist on comes apart, because the playlists have to be read first. */
+internal fun LibraryUi.restored(from: Bundle): Pair<LibraryUi, List<Place>?> {
     val draft = from.getStringArray("draft")?.let { saved ->
         Draft(
             PlaylistKind.entries.find { it.name == saved[0] } ?: return@let null, from.getLong("draftId").takeIf { it > 0 }, saved[1].orEmpty(),
@@ -48,10 +80,12 @@ internal fun LibraryUi.restored(from: Bundle): Pair<LibraryUi, Long?> {
         )
     }
     val tab = Tab.entries.find { it.name == from.getString("tab") } ?: return this to null
+    val trail = BundleCompat.getParcelableArrayList(from, "trail", Bundle::class.java).orEmpty().map(::place).takeWhile { it != null }.filterNotNull()
+    val known = trail.takeWhile { it !is Place.OfPlaylist }
     return copy(
-        tab = tab, opened = opened.takeIf { tab.kind != null }, search = from.getString("search").orEmpty(), draft = draft,
-        panel = when { draft != null -> if (draft.kind == PlaylistKind.SMART) Panel.RULES else Panel.NAME; from.getBoolean("searching") -> Panel.SEARCH; else -> null },
-    ) to from.getLong("place").takeIf { it > 0 }
+        tab = tab, trail = known, search = from.getString("search").orEmpty(), draft = draft,
+        panel = draft?.let { if (it.kind == PlaylistKind.SMART) Panel.RULES else Panel.NAME },
+    ) to trail.drop(known.size).takeIf { it.isNotEmpty() }
 }
 
 /** Lyrics that are being edited, in a file: they can be larger than what Android keeps for an app. Steps back are lost. */

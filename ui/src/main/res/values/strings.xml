@@ -16,6 +16,7 @@
     <string name="library">Library</string>
     <string name="queue">Queue</string>
     <string name="tab_songs">Songs</string>
+    <string name="tab_home">Home</string>
     <string name="tab_albums">Albums</string>
     <string name="tab_artists">Artists</string>
     <string name="tab_album_artists">Album artists</string>
@@ -49,6 +50,9 @@
     <string name="unknown_genre">No genre</string>
     <string name="unknown_year">No year</string>
     <string name="various_artists">Various artists</string>
+    <string name="heard_of">%1$d heard</string>
+    <string name="open_album">Open album</string>
+    <string name="open_artist">Open artist</string>
     <plurals name="songs">
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
@@ -245,11 +249,17 @@
     </plurals>
 
     <string name="tab_playlists">Playlists</string>
+    <string name="tab_recently_played">Recently played</string>
+    <string name="tab_listening">Listening</string>
     <string name="new_playlist">New playlist</string>
     <string name="new_folder">New folder</string>
     <string name="smart_playlist">Smart playlist</string>
     <string name="folder">Folder</string>
     <string name="import_m3u">Import .m3u</string>
+    <string name="import_m3u_help">Finds the songs of a playlist file in your library.</string>
+    <string name="new_here">New</string>
+    <string name="new_playlist_help">You choose every song.</string>
+    <string name="new_folder_help">Keeps playlists and songs together.</string>
     <string name="export_m3u">Export .m3u8</string>
     <string name="playlist_options">Options</string>
     <string name="no_playlists">Make a playlist, or a folder to keep playlists and songs in.</string>
@@ -379,6 +389,8 @@
     <string name="shuffle_help">Every song still plays once. Preferred songs tend to come sooner.</string>
     <string name="continue_long">Continue long recordings</string>
     <string name="continue_long_help">Anything of 15 minutes or more goes on where you left it.</string>
+    <string name="keep_going">Keep the music going</string>
+    <string name="keep_going_help">When the last song of the queue begins, songs like it are added.</string>
 
     <string name="shuffle_smooth">Songs that fit together</string>
     <string name="shuffle_smooth_help">Smart mix: tempo and energy change little from one song to the next. It uses the estimates from Vibes. Songs without an estimate come last.</string>
@@ -456,6 +468,10 @@
     <string name="color_text">Text color</string>
     <string name="color_muted">Color of quiet text</string>
     <string name="color_fog">Color of the fog</string>
+    <string name="light">Light behind a page</string>
+    <string name="light_of_covers">Color of the cover</string>
+    <string name="light_own">Always the same</string>
+    <string name="light_help">Albums, artists and the player glow in the color of their cover.</string>
     <string name="mix_color">Mix</string>
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>
@@ -495,9 +511,9 @@
     <string name="module_lyrics">Lyrics line</string>
     <string name="controls">Playback buttons</string>
     <string name="layout_tabs">Lists</string>
-    <string name="layout_tabs_help">The first four are at the bottom of the screen, the others under More. The app opens with the first.</string>
+    <string name="layout_tabs_help">The first five are at the bottom of the screen, the others under More. The app opens with the first.</string>
     <string name="layout_columns">Song rows</string>
-    <string name="layout_columns_help">What a row shows besides the title.</string>
+    <string name="layout_columns_help">What a row shows besides the title. An album has the numbers of its songs instead of the same cover in each row.</string>
     <string name="layout_modules">Player</string>
     <string name="layout_modules_help">The parts of the player from top to bottom. While a song has no lyrics, their place shows what comes next.</string>
     <string name="layout_controls">Playback buttons</string>
@@ -518,20 +534,224 @@
     <string name="gesture_cover_hold">Hold the cover</string>
     <string name="gesture_mini_swipe">Swipe the closed player</string>
     <string name="gesture_grid_pinch">Pinch the album grid</string>
+    <string name="gesture_page_swipe">Swipe a page sideways</string>
     <string name="nothing">Nothing</string>
     <string name="action_skip">Change song</string>
+    <string name="action_pages">Next list</string>
     <string name="action_play_pause">Play or pause</string>
     <string name="reset_gestures">Reset gestures</string>
-    <string name="backup_help">One file with all settings: looks, pictures, fonts, layout, gestures, sound and orders of lists. Your music, playlists and lyrics are not in it.</string>
+    <string name="backup_help">One file with all settings (looks, pictures, fonts, layout, gestures, sound, orders of lists) and your listening history. Your music, playlists and lyrics are not in it.</string>
     <string name="backup_write">Save backup</string>
     <string name="backup_read">Open backup</string>
-    <string name="backup_replace">Replace your settings with those in this file? Songs that are not on this phone yet get their look when they are found.</string>
+    <string name="backup_replace">Replace your settings with those in this file? Its listening history is added to yours. Songs that are not on this phone yet get their look and history when they are found.</string>
     <string name="backup_replace_yes">Replace</string>
     <string name="backup_running">Working…</string>
     <string name="backup_written">Backup saved.</string>
     <string name="backup_write_failed">The backup could not be saved. Choose another place.</string>
     <string name="backup_restored">Settings restored.</string>
     <string name="backup_read_failed">This file is not a NOURMAN backup, or it is damaged. Nothing was changed.</string>
+    <!-- Listening statistics -->
+    <string name="stretch_week">Week</string>
+    <string name="stretch_month">Month</string>
+    <string name="stretch_year">Year</string>
+    <string name="stretch_always">All time</string>
+    <string name="period_before">Period before</string>
+    <string name="period_after">Period after</string>
+    <!-- Read aloud: a day, month or hour, and how long music was heard. -->
+    <string name="value_of">%1$s: %2$s</string>
+    <!-- A day or month, and how many plays it had. -->
+    <string name="day_and_plays">%1$s, %2$s</string>
+    <plurals name="plays"><item quantity="one">%1$s play</item><item quantity="other">%1$s plays</item></plurals>
+    <plurals name="days"><item quantity="one">%1$s day</item><item quantity="other">%1$s days</item></plurals>
+    <string name="since">Since %1$s</string>
+    <!-- %1$s is a length of time such as 2h 10m. The same days are compared, also if the week is not over yet. -->
+    <string name="week_more">%1$s more than in the same days of the week before</string>
+    <string name="week_less">%1$s less than in the same days of the week before</string>
+    <string name="week_same">About as much as in the same days of the week before</string>
+    <string name="month_more">%1$s more than in the same days of the month before</string>
+    <string name="month_less">%1$s less than in the same days of the month before</string>
+    <string name="month_same">About as much as in the same days of the month before</string>
+    <string name="year_more">%1$s more than in the same days of the year before</string>
+    <string name="year_less">%1$s less than in the same days of the year before</string>
+    <string name="year_same">About as much as in the same days of the year before</string>
+    <string name="nothing_in_period">No music was heard in this time.</string>
+    <string name="figure_plays">Plays</string>
+    <string name="figure_songs">Songs</string>
+    <string name="figure_artists">Artists</string>
+    <string name="figure_new">New songs</string>
+    <string name="when_listened">When you listen</string>
+    <!-- Two times of the day, such as 21:00 or 9 PM. -->
+    <string name="mostly_between">Mostly between %1$s and %2$s</string>
+    <string name="between_hours">%3$s between %1$s and %2$s</string>
+    <string name="top_songs">Top songs</string>
+    <string name="play_top_songs">Play top songs</string>
+    <string name="top_artists">Top artists</string>
+    <string name="top_albums">Top albums</string>
+    <string name="top_genres">Top genres</string>
+    <string name="show_more">Show more</string>
+    <string name="mood">Mood</string>
+    <string name="mood_livelier">Livelier than your library is on average</string>
+    <string name="mood_calmer">Calmer than your library is on average</string>
+    <string name="mood_usual">About as lively as your library is on average</string>
+    <!-- Read aloud. %1$s is one of the sentences above. The numbers go from 0 to 100. -->
+    <string name="mood_spoken">%1$s. Energy %2$d, on average %3$d.</string>
+    <string name="calm">Calm</string>
+    <string name="lively">Lively</string>
+    <!-- The review of a year -->
+    <!-- The name of the review, with the year. In a year the earth makes one orbit around the sun. -->
+    <string name="orbit">Orbit %1$s</string>
+    <string name="orbit_over">The earth went around the sun once. This is the music you took along.</string>
+    <string name="orbit_so_far">The earth is still on its way around the sun. This is the music you took along so far.</string>
+    <string name="orbit_too_little">There is not enough of this year yet. The review begins with an hour of music and five songs.</string>
+    <string name="years_in_review">Your years</string>
+    <!-- %1$s is a length of time such as 312h. -->
+    <string name="orbit_heard">%1$s of music</string>
+    <string name="orbit_heard_so_far">%1$s of music so far</string>
+    <string name="chapter_opening">Beginning</string>
+    <string name="chapter_time">How much music</string>
+    <string name="chapter_songs">All songs</string>
+    <string name="chapter_top_song">The song of your year</string>
+    <string name="chapter_top_five">Your top songs</string>
+    <string name="chapter_artist">The artist of your year</string>
+    <string name="chapter_months">A song for each month</string>
+    <string name="chapter_sound">The sound of your year</string>
+    <string name="chapter_hours">Your hours</string>
+    <string name="chapter_moon">Your moon</string>
+    <string name="chapter_card">To keep and share</string>
+    <!-- Read aloud. -->
+    <string name="chapter_of">%3$s, part %1$d of %2$d</string>
+    <string name="chapter_before">Previous part</string>
+    <string name="chapter_after">Next part</string>
+    <string name="chapter_pause">Stop the review here</string>
+    <string name="chapter_continue">Let the review go on</string>
+    <string name="chapter_again">Watch again</string>
+    <plurals name="orbit_days"><item quantity="one">That is %1$s day and night without a break.</item><item quantity="other">That is %1$s days and nights without a break.</item></plurals>
+    <!-- Two numbers of days. -->
+    <string name="orbit_on_days">You listened on %1$s of %2$s days.</string>
+    <plurals name="orbit_songs"><item quantity="one">You heard %1$s song</item><item quantity="other">You heard %1$s songs</item></plurals>
+    <plurals name="orbit_new"><item quantity="one">The clear one was new to you.</item><item quantity="other">The %1$s clear ones were new to you.</item></plurals>
+    <string name="orbit_none_new">You knew all of them already.</string>
+    <string name="orbit_stood_out">And one stood out.</string>
+    <!-- Number of plays and days, such as "87 plays" and "41 days". -->
+    <string name="orbit_song_days">%1$s on %2$s, a ray for each day</string>
+    <string name="orbit_no_song">No music</string>
+    <!-- A date, and a length of time. -->
+    <string name="orbit_longest_day">Your longest day was %1$s, with %2$s of music.</string>
+    <plurals name="orbit_row"><item quantity="one">You listened on %1$s day in a row.</item><item quantity="other">You listened on %1$s days in a row.</item></plurals>
+    <!-- %1$s is a part in percent. -->
+    <string name="moon_light">The lit side is what you heard between %2$s and %3$s: %1$s.</string>
+    <string name="moon_grows">It is growing, because you give many songs a turn. The top fifth of them had only %1$s of the plays.</string>
+    <string name="moon_shrinks">It is waning, because you return to your favorites. The top fifth of your songs had %1$s of the plays.</string>
+    <string name="moon_new">New moon</string>
+    <string name="moon_waxing_crescent">Waxing crescent</string>
+    <string name="moon_first_quarter">First quarter</string>
+    <string name="moon_waxing_gibbous">Waxing gibbous</string>
+    <string name="moon_full">Full moon</string>
+    <string name="moon_waning_gibbous">Waning gibbous</string>
+    <string name="moon_last_quarter">Last quarter</string>
+    <string name="moon_waning_crescent">Waning crescent</string>
+    <!-- The home page. The mix is as lively as the moon of tonight is bright. -->
+    <string name="home_tonight">Tonight</string>
+    <string name="home_today">Today</string>
+    <string name="moon_of_mix">Moon of the mix. Turn it to choose how lively the songs are.</string>
+    <string name="moon_lit">%1$s lit</string>
+    <string name="moon_tonight">The moon is %1$s lit tonight.</string>
+    <string name="moon_turned">You turned the moon to %1$s.</string>
+    <string name="mix_quietest">That makes a mix of your quietest songs.</string>
+    <string name="mix_calm">That makes a calm mix.</string>
+    <string name="mix_medium">That makes a mix that is neither quiet nor loud.</string>
+    <string name="mix_lively">That makes a lively mix.</string>
+    <string name="mix_liveliest">That makes a mix of your liveliest songs.</string>
+    <string name="mix_by_lot">These songs were drawn by lot for today. Once the app has listened to your music, the moon decides how lively they are.</string>
+    <string name="mix_of_few">These songs were drawn by lot for today. With more music, the moon decides how lively they are.</string>
+    <string name="turn_quiet">Quiet</string>
+    <string name="turn_back">Tonight</string>
+    <string name="turn_lively">Lively</string>
+    <string name="play_tonight">Play tonight\'s mix</string>
+    <plurals name="open_tonight"><item quantity="one">Open tonight\'s mix, %1$d song</item><item quantity="other">Open tonight\'s mix, %1$d songs</item></plurals>
+    <string name="jump_back_in">Jump back in</string>
+    <string name="mixes">Mixes</string>
+    <string name="all_vibes">All vibes</string>
+    <string name="all_recent">All songs by the day they were added</string>
+    <string name="this_week">This week</string>
+    <string name="brand" translatable="false">NOURMAN</string>
+    <string name="widgets">Home screen widgets</string>
+    <string name="widgets_help">They show what the app knows right now, in the colors you chose for it.</string>
+    <string name="widgets_help_by_hand">They show what the app knows right now, in the colors you chose for it. To add one, hold an empty place on your home screen and choose Widgets.</string>
+    <string name="widgets_ground">Widget background</string>
+    <string name="widget_player">Player</string>
+    <string name="widget_player_help">The current song with its buttons. One row high it is a strip, and three rows high it also shows what comes next.</string>
+    <string name="widget_eclipse">Eclipse</string>
+    <string name="widget_eclipse_help">The cover as a moon on your wallpaper. Tap it to play or pause.</string>
+    <string name="widget_tonight">Tonight\'s moon</string>
+    <string name="widget_tonight_help">The moon as it stands in the sky, and the mix for it.</string>
+    <string name="widget_week">Listening this week</string>
+    <string name="widget_week_help">Seven moons. The longer you listened on a day, the fuller it is.</string>
+    <string name="widget_week_spoken">Listened this week: %1$s</string>
+    <string name="widget_recents">Jump back in</string>
+    <string name="widget_recents_help">Albums, artists and playlists you played last.</string>
+    <string name="widget_nothing">Songs you play appear here</string>
+    <string name="widget_no_recents">Albums, artists and playlists you play appear here</string>
+    <string name="open_app">Open NOURMAN</string>
+    <string name="add">Add</string>
+    <string name="widget_add">Add %1$s to the home screen</string>
+    <string name="mix_tonight">Tonight\'s mix</string>
+    <string name="mix_tonight_help">As lively as the moon is bright. It begins quietly, rises to the middle and sets again.</string>
+    <string name="mix_lot_help">Drawn by lot, and different every day.</string>
+    <string name="mix_on_repeat">On repeat</string>
+    <string name="mix_on_repeat_help">What you played most in the last four weeks</string>
+    <string name="mix_rediscover">Rediscover</string>
+    <string name="mix_rediscover_help">Played often, but not in the last two months</string>
+    <string name="mix_year_ago">A year ago</string>
+    <string name="mix_year_ago_help">What you played around this day last year</string>
+    <!-- %1$s is a genre, such as Jazz. -->
+    <string name="mix_genre">%1$s mix</string>
+    <string name="mix_genre_help">From a genre you listen to a lot</string>
+    <string name="mix_favorites">Forgotten favorites</string>
+    <string name="mix_favorites_help">Favorites you have not played for a month</string>
+    <string name="mix_unheard">Never played</string>
+    <string name="mix_unheard_help">Songs that are still waiting for their first time</string>
+    <!-- %1$s is a song. -->
+    <string name="mix_similar">Like %1$s</string>
+    <string name="mix_similar_help">Close in tempo, energy, genre and time</string>
+    <!-- A mix and the day it was made for, as the name of a playlist. -->
+    <string name="mix_of_day">%1$s, %2$s</string>
+    <string name="save_mix">Save as a playlist</string>
+    <string name="similar_songs">Similar songs</string>
+    <string name="nothing_similar">Too little is known about this song to find others like it.</string>
+    <string name="card_year">Year</string>
+    <string name="card_songs">Songs</string>
+    <string name="card_moon">Moon</string>
+    <!-- Read aloud. %1$s is one of the three names above. -->
+    <string name="card_picture">Picture to share: %1$s</string>
+    <string name="share">Share</string>
+    <!-- One word, below a sign. The full names are below. -->
+    <string name="saved">Saved</string>
+    <string name="playlist">Playlist</string>
+    <string name="playlist_is_made">Made</string>
+    <string name="share_picture">Share this picture</string>
+    <string name="save_picture">Save picture</string>
+    <string name="picture_saved">Picture saved</string>
+    <string name="picture_not_saved">The picture could not be saved.</string>
+    <string name="play_year">Play these songs</string>
+    <string name="make_playlist">Make a playlist</string>
+    <string name="playlist_made">Playlist made</string>
+    <string name="in_a_row">Days in a row</string>
+    <plurals name="streak_now"><item quantity="one">%1$s day with music so far</item><item quantity="other">%1$s days with music so far</item></plurals>
+    <string name="streak_none">A new row begins with the next song.</string>
+    <string name="streak_best">This is your longest row.</string>
+    <!-- %1$s is a number of days, %2$s a date. -->
+    <string name="streak_longest">Your longest: %1$s, until %2$s</string>
+    <string name="history">History</string>
+    <string name="everything_heard">Everything you heard, day by day</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="nothing_heard_yet">Nothing heard yet</string>
+    <string name="nothing_heard_yet_help">Play something. From now on NOURMAN remembers when you listen to what, and this page shows what it adds up to.</string>
+    <string name="remember_listening">Remember what I listen to</string>
+    <string name="remember_listening_help">For this page and your yearly review. It is kept on this phone and in backups you save, and nowhere else.</string>
+    <string name="delete_history">Delete history</string>
+    <string name="delete_history_ask">Delete everything NOURMAN remembers about when you listened to what? This cannot be undone. How often each song was played stays, because lists use it.</string>
     <string name="reset">Reset</string>
     <string name="reset_help">Brings back the look, layout and gestures the app came with. Your presets and the looks of single pages stay.</string>
     <string name="reset_all">Reset everything</string>

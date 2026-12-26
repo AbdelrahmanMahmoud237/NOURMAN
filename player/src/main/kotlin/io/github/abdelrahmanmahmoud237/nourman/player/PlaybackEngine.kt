@@ -28,7 +28,7 @@ internal class PlaybackEngine(
     private val context: Context,
     private val listener: Listener,
     private val extraOptions: Map<String, String> = emptyMap(),
-    /** Looks up where a song lies now. A memory card that was put back gives its files new addresses. */
+    /** Looks up where a song lies now. A memory card that was put back gives its files new addresses. Null leaves it at what the queue says. */
     private val relocate: (mediaId: String) -> Uri? = { null },
 ) {
     /**
@@ -234,10 +234,10 @@ internal class PlaybackEngine(
     }
 
     private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
-        var uri = source.uri
-        val name = displayName(uri) ?: relocate(source.mediaId)?.let { uri = it; displayName(it) }
+        // Also when there is something at the old address: Android may have given that to another file.
+        val uri = relocate(source.mediaId) ?: source.uri
         sources[source.id] = uri
-        val url = "nourman://${source.id}/${Uri.encode(name ?: uri.lastPathSegment ?: "audio")}"
+        val url = "nourman://${source.id}/${Uri.encode(displayName(uri) ?: uri.lastPathSegment ?: "audio")}"
         val start = "start=${(source.startMs + startMs) / 1000.0}" + source.endMs?.let { ",end=${it / 1000.0}" }.orEmpty()
         val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
         if (id > 0) entries[id] = Entry(source, gen)

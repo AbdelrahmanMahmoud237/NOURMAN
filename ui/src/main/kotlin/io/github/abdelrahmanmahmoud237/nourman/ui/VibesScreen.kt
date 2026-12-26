@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 /** How far the estimates are, and the buttons to start and stop them. */
 @Composable
-private fun Hearing(model: LibraryViewModel, first: Long? = null) {
+internal fun Hearing(model: LibraryViewModel, first: Long? = null) {
     val state by model.analysis.collectAsStateWithLifecycle()
     val count by model.analysisCount.collectAsState(null)
     val running = state as? AnalysisState.Running
@@ -64,7 +64,7 @@ private fun Hearing(model: LibraryViewModel, first: Long? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         count?.let { count ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (running == null) R.string.heard else R.string.hearing, count.songs - count.left, count.songs), style = Nour.type.mono, color = Nour.colors.muted)
+                Text(stringResource(if (running == null) R.string.heard else R.string.hearing, count.songs - count.left, count.songs), style = Nour.type.mono, color = Nour.colors.muted, lines = 2)
                 val colors = Nour.colors
                 val done = if (count.songs == 0) 0f else 1 - count.left.toFloat() / count.songs
                 Spacer(Modifier.fillMaxWidth().height(2.dp).drawBehind {
@@ -83,7 +83,7 @@ private fun Hearing(model: LibraryViewModel, first: Long? = null) {
 
 /** What is above the list of vibes. */
 @Composable
-internal fun VibeTools(model: LibraryViewModel) = Column(Modifier.padding(end = 16.dp), Arrangement.spacedBy(16.dp)) {
+internal fun VibeTools(model: LibraryViewModel) = Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
     val charger by model.analyzesOnCharger.collectAsState(true)
     val vibes by model.vibes.collectAsState(null)
     Help(stringResource(R.string.vibes_help))

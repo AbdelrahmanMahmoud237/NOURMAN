@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +27,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -47,12 +52,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.abdelrahmanmahmoud237.nourman.theme.Glyph
-import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
+import io.github.abdelrahmanmahmoud237.nourman.theme.LiveIcon
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -61,7 +70,8 @@ import kotlinx.coroutines.launch
  */
 @Stable
 class SheetState internal constructor(private val scope: CoroutineScope, open: Boolean, private val fling: Float) {
-    private val position = Animatable(if (open) 1f else 0f)
+    private val position = Animatable(if (open) 1f else 0f).apply { updateBounds(0f, 1f) }
+    private var moving: Job? = null
 
     /** How far the sheet travels, in pixels. */
     var travel by mutableFloatStateOf(1f)
@@ -93,11 +103,25 @@ class SheetState internal constructor(private val scope: CoroutineScope, open: B
             isOpen -> fraction > 0.75f
             else -> fraction > 0.25f
         },
+        velocity,
     )
 
-    private fun settle(open: Boolean) {
+    /** The back gesture shows a little of what is behind the sheet, before the finger is lifted. */
+    internal fun pull(progress: Float) { scope.launch { position.snapTo(1 - 0.14f * progress) } }
+    internal fun letGo() = settle(isOpen)
+
+    /** [velocity] is what the finger left with, in pixels per second downwards. */
+    private fun settle(open: Boolean, velocity: Float = 0f) {
+        val to = if (open) 1f else 0f
+        val rested = position.value == 1 - to && !position.isRunning
         isOpen = open
-        scope.launch { position.animateTo(if (open) 1f else 0f, Nour.settle()) }
+        moving?.cancel()
+        moving = scope.launch {
+            if (rested) firstFrame()
+            position.animateTo(to, if (velocity == 0f) Nour.settle(420) else Nour.glide(), -velocity / travel)
+            // A flick against the way it goes can end at the wrong side.
+            if (position.value != to) position.animateTo(to, Nour.settle())
+        }
     }
 
     /** Lets a list inside the sheet pull it down once the list is at its top. */
@@ -137,6 +161,37 @@ fun Modifier.dragsSheet(sheet: SheetState): Modifier = draggable(
     rememberDraggableState(sheet::drag), Orientation.Vertical, startDragImmediately = sheet.isMoving, onDragStopped = { sheet.release(it) },
 )
 
+/** Goes back from a sheet. Where Android tells how far the gesture has come, the sheet follows it. */
+@Composable
+internal fun SheetBack(sheet: SheetState, enabled: Boolean = sheet.isOpen, onBack: () -> Unit = sheet::close) = PredictiveBackHandler(enabled) { events ->
+    try {
+        events.collect { sheet.pull(it.progress) }
+        onBack()
+    } catch (e: CancellationException) {
+        sheet.letGo()
+        throw e
+    }
+}
+
+/** The upper edge of a sheet: a glowing curve while it moves, like the horizon before the sun comes up, and flat when it rests. */
+@Composable
+internal fun Modifier.horizon(sheet: SheetState, fill: Color): Modifier {
+    val accent = Nour.colors.accent
+    return drawWithCache {
+        val path = Path()
+        onDrawBehind {
+            val light = sin(sheet.fraction * PI).toFloat()
+            if (light < 0.004f) return@onDrawBehind
+            path.rewind()
+            path.moveTo(0f, 1f)
+            path.quadraticTo(size.width / 2, -size.width * 0.17f * light, size.width, 1f)
+            drawPath(path, fill)
+            drawPath(path, accent, 0.14f * light, Stroke(12.dp.toPx()))
+            drawPath(path, accent, (3 * light).coerceAtMost(1f), Stroke(2.dp.toPx()))
+        }
+    }
+}
+
 /** Something that can be done with a row. */
 class RowAction(val label: String, val icon: Glyph, val removesRow: Boolean = false, val run: () -> Unit)
 
@@ -165,7 +220,8 @@ fun SwipeRow(toEnd: RowAction?, toStart: RowAction?, modifier: Modifier = Modifi
                     offset.snapTo(new)
                 }
             },
-            Orientation.Horizontal, reverseDirection = rtl, startDragImmediately = offset.isRunning,
+            // Without anything to do here, the page can be moved instead.
+            Orientation.Horizontal, enabled = toEnd != null || toStart != null, reverseDirection = rtl, startDragImmediately = offset.isRunning,
             onDragStopped = {
                 scope.launch {
                     val action = action(offset.value).takeIf { abs(offset.value) >= mark }
@@ -178,21 +234,37 @@ fun SwipeRow(toEnd: RowAction?, toStart: RowAction?, modifier: Modifier = Modifi
     ) {
         action(offset.value)?.let { action ->
             val toEndNow = offset.value > 0
-            val armed = abs(offset.value) >= mark
+            val armed by remember { derivedStateOf { abs(offset.value) >= mark } }
             val fill = Nour.colors.raised
-            val tint = if (armed) Nour.colors.accent else Nour.colors.muted
+            val accent = Nour.colors.accent
+            val tint = if (armed) accent else Nour.colors.muted
+            val path = remember { Path() }
             Row(
                 Modifier.matchParentSize().drawWithContent {
                     val open = abs(offset.value)
-                    val left = if (toEndNow != rtl) 0f else size.width - open
-                    clipRect(left = left, right = left + open) {
-                        drawRect(fill, Offset(left, 0f), Size(open, size.height))
+                    val fromLeft = toEndNow != rtl
+                    val near = (open / mark).coerceAtMost(1f)
+                    // The edge of the row is the rim of a shadow, which starts to glow where letting go does something.
+                    val edge = if (fromLeft) open else size.width - open
+                    val bulge = 9.dp.toPx() * near * if (fromLeft) 1 else -1
+                    path.rewind()
+                    path.moveTo(edge - bulge, 0f)
+                    path.quadraticTo(edge + bulge, size.height / 2, edge - bulge, size.height)
+                    clipRect(if (fromLeft) 0f else edge - 1, right = if (fromLeft) edge + 1 else size.width) {
+                        drawRect(fill)
                         this@drawWithContent.drawContent()
+                        drawPath(path, accent, near * near * if (armed) 1f else 0.35f, Stroke((if (armed) 2 else 1).dp.toPx()))
                     }
                 }.padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp, if (toEndNow) Alignment.Start else Alignment.End), Alignment.CenterVertically,
             ) {
-                Icon(action.icon, tint)
+                Box(Modifier.graphicsLayer {
+                    val near = (abs(offset.value) / mark).coerceAtMost(1f)
+                    scaleX = 0.5f + 0.5f * near
+                    scaleY = scaleX
+                    alpha = near
+                    rotationZ = -90f * (1 - near) * if (toEndNow) 1 else -1
+                }) { LiveIcon(action.icon, tint) }
                 Text(action.label, style = Nour.type.small, color = tint)
             }
         }

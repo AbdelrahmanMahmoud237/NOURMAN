@@ -28,6 +28,7 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Presents [PlaybackEngine] as a Media3 player. Main thread only.
@@ -225,8 +226,8 @@ class MpvPlayer internal constructor(
     /** Asks mpv for the exact position again. */
     internal fun resync() = active.engine.requestAnchor()
 
-    /** On the control thread of an engine. */
-    private fun relocate(mediaId: String): Uri? = runBlocking { host?.findItems(listOf(mediaId))?.firstOrNull() }
+    /** On the control thread of an engine. A busy database must not hold up the music. */
+    private fun relocate(mediaId: String): Uri? = runBlocking { withTimeoutOrNull(1000) { host?.findItems(listOf(mediaId)) } }?.firstOrNull()
         ?.let { it.requestMetadata.mediaUri ?: it.localConfiguration?.uri }
 
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
@@ -410,8 +411,9 @@ class MpvPlayer internal constructor(
     /** [order] is as in [PlayQueue.originalOrder]. */
     internal class Snapshot(val mediaIds: List<String>, val order: IntArray?, val index: Int, val positionMs: Long, val repeat: RepeatMode)
 
-    internal fun snapshot() = Snapshot(queue.items.map { it.media.mediaId }, queue.originalOrder(), queue.currentIndex, position(), queue.repeat)
-    internal fun place(): Pair<Int, Long> = queue.currentIndex to position()
+    internal fun snapshot() = Snapshot(queue.items.map { it.media.mediaId }, queue.originalOrder(), queue.currentIndex, place().second, queue.repeat)
+    /** Where to go on another time. A song that was heard to its end begins again: from its very end nothing can be played. */
+    internal fun place(): Pair<Int, Long> = queue.currentIndex to if (status == Player.STATE_ENDED) 0 else position()
 
     /** Shows a saved queue. Nothing is loaded before the user plays it. Does nothing if there is a queue already. */
     internal fun restore(items: List<MediaItem>, order: IntArray?, index: Int, positionMs: Long, repeat: RepeatMode) {

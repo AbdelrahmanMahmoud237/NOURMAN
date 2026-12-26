@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,6 +51,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import kotlinx.coroutines.delay
 
 /** The lyrics of the song that plays, over the whole screen. It is dragged up over the player and down again. */
@@ -78,7 +77,10 @@ fun LyricsScreen(connection: PlayerConnection, model: LyricsViewModel, state: Pl
                 else {
                     val position = rememberLyricsPosition(connection, state, progress, lyrics, ui.delayMs) { !sheet.restsClosed }
                     val list = remember(lyrics) { androidx.compose.foundation.lazy.LazyListState() }
-                    LyricsLines(lyrics, look, position, list, { connection.send(PlayerAction.SeekTo(it + ui.delayMs)) }, modifier.clipToBounds(), sheet.listConnection)
+                    LyricsLines(
+                        lyrics, look, position, list, { connection.send(PlayerAction.SeekTo(it + ui.delayMs)) }, modifier.clipToBounds(), sheet.listConnection,
+                        rememberEntrance(sheet.hasCome()),
+                    )
                 }
             }
             val below = @Composable { modifier: Modifier ->
@@ -100,7 +102,7 @@ fun LyricsScreen(connection: PlayerConnection, model: LyricsViewModel, state: Pl
                     ) { designing = !designing }
                 }
                 if (wide) Row(Modifier.weight(1f)) {
-                    lines(Modifier.weight(1.3f).fillMaxHeight())
+                    lines(Modifier.weight(1.15f).fillMaxHeight())
                     below(Modifier.weight(1f).fillMaxHeight())
                 } else {
                     lines(Modifier.weight(1f).fillMaxWidth())

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.player
 
+import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
 import androidx.annotation.OptIn
@@ -24,6 +25,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What was queued when the last player ended, for those who show it while none runs. */
+class LastQueue private constructor(val mediaIds: List<String>, val index: Int, val positionMs: Long) {
+    companion object {
+        suspend fun read(context: Context): LastQueue? =
+            QueueStore.last(context)?.let { LastQueue(it.mediaIds, it.index.coerceIn(it.mediaIds.indices), it.positionMs) }
+    }
+}
+
 /**
  * Writes down the queue and where it was, and brings both back when the player starts again. The queue goes into [file]
  * when it changes. The place goes into a small file next to it, because it changes all the time.
@@ -45,7 +54,7 @@ internal class QueueStore(
         try {
             withContext(files) { read(file, placeFile) }?.let { raw ->
                 // A controller sends only the request. The player itself needs the address in the item.
-                complete(raw, find(raw.mediaIds).map { it?.buildUpon()?.setUri(it.requestMetadata.mediaUri)?.build() })
+                complete(raw, find(raw.mediaIds).map { it?.addressed() })
             }
         } catch (e: Exception) { // a damaged file must not keep the player from starting
             Log.w("nourman", "The last queue cannot be read: ${e.javaClass.simpleName}")
@@ -110,6 +119,11 @@ internal class QueueStore(
         private val writer = Executors.newSingleThreadExecutor()
         private val files = writer.asCoroutineDispatcher()
         private const val TICK_MS = 10_000L
+
+        fun file(context: Context) = File(context.noBackupFilesDir, "queue")
+        suspend fun last(context: Context): Raw? = file(context).let { file ->
+            try { withContext(files) { read(file, File(file.path + ".place")) } } catch (e: Exception) { null } // damaged
+        }
 
         private fun write(file: File, content: (DataOutputStream) -> Unit) {
             val target = AtomicFile(file)

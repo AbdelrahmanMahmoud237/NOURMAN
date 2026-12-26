@@ -70,6 +70,20 @@ class PagerTest {
         assertEquals(1, pager.currentPage)
     }
 
+    /** Not even the first frame of a new song may show the place where the old one was. */
+    @Test fun aNewSongHasItsOwnPositionAtOnce() {
+        var place = 180_000L
+        val seen = mutableListOf<Pair<Int, Long>>()
+        rule.setContent {
+            val progress = rememberProgress(state) { place }
+            seen += state.currentIndex to progress.positionMs
+        }
+        rule.runOnIdle { place = 0; state = at(1) }
+        rule.waitForIdle()
+        assertEquals("$seen", 180_000L, seen.last { it.first == 0 }.second)
+        assertEquals("$seen", 0L, seen.first { it.first == 1 }.second)
+    }
+
     @Test fun followsThePlayerWithoutAnswering() {
         show()
         for (index in listOf(1, 2, 500, 499)) {

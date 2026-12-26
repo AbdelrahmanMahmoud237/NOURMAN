@@ -11,16 +11,16 @@ enum class Module { COVER, NAMES, TIMELINE, CONTROLS, LYRICS, QUEUE }
 /** The buttons that control playback. */
 enum class Control { SHUFFLE, PREVIOUS, SEEK_BACK, PLAY, SEEK_FORWARD, NEXT, REPEAT, FAVORITE }
 /** The buttons at the top of the player. */
-enum class Tool { SOUND, LOOK, VIBES, LYRICS, QUEUE }
+enum class Tool { SOUND, LOOK, VIBES, SIMILAR, LYRICS, QUEUE }
 
 enum class GestureAction {
-    NONE, SKIP, COLUMNS, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
+    NONE, SKIP, COLUMNS, PAGES, PLAY_NEXT, ADD_TO_QUEUE, FAVORITE, ADD_TO_PLAYLIST, VIBES, SIMILAR, SEEK_BACK, SEEK_FORWARD, PREVIOUS, NEXT, PLAY_PAUSE, OPEN_LYRICS, OPEN_QUEUE, OPEN_SOUND,
 }
 
-private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES)
+private val ForRows = listOf(GestureAction.NONE, GestureAction.PLAY_NEXT, GestureAction.ADD_TO_QUEUE, GestureAction.FAVORITE, GestureAction.ADD_TO_PLAYLIST, GestureAction.VIBES, GestureAction.SIMILAR)
 private val ForCover = listOf(
     GestureAction.NONE, GestureAction.SEEK_BACK, GestureAction.SEEK_FORWARD, GestureAction.PREVIOUS, GestureAction.NEXT, GestureAction.PLAY_PAUSE,
-    GestureAction.FAVORITE, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
+    GestureAction.FAVORITE, GestureAction.SIMILAR, GestureAction.OPEN_LYRICS, GestureAction.OPEN_QUEUE, GestureAction.OPEN_SOUND,
 )
 
 /** When the app does without grain, fog, pictures behind the lists, and movement. [AUTO] follows the battery saver of the phone. */
@@ -34,6 +34,7 @@ enum class Gesture(val choices: List<GestureAction>, val default: GestureAction)
     COVER_HOLD(ForCover, GestureAction.NONE),
     MINI_SWIPE(listOf(GestureAction.NONE, GestureAction.SKIP), GestureAction.SKIP),
     GRID_PINCH(listOf(GestureAction.NONE, GestureAction.COLUMNS), GestureAction.COLUMNS),
+    PAGE_SWIPE(listOf(GestureAction.NONE, GestureAction.PAGES), GestureAction.PAGES),
 }
 
 /** Things in the user's order, some of them hidden. All of them are always in [order]. */
@@ -47,11 +48,12 @@ data class Ordered<T : Enum<T>>(val order: List<T>, val hidden: Set<T> = emptySe
     }
     fun toggle(item: T) = copy(hidden = if (item in hidden) hidden - item else hidden + item)
 
-    fun encode() = order.joinToString(",") { (if (it in hidden) "-" else "") + it.name }
+    /** Nothing if it is the [default]. So a default that gets better also reaches those who have changed something else. */
+    fun encode(default: Ordered<T>) = if (this == default) "" else order.joinToString(",") { (if (it in hidden) "-" else "") + it.name }
 
     /** Reads [text] with this one as the default. Unknown names are left out, and what is missing goes behind its neighbor from here. */
     fun decode(text: String?): Ordered<T> {
-        if (text == null) return this
+        if (text.isNullOrEmpty()) return this
         val names = text.split(',').distinctBy { it.removePrefix("-") }
         val found = names.mapNotNull { name -> order.find { it.name == name.removePrefix("-") } }.toMutableList()
         val hidden = order.filterTo(HashSet()) { item -> if (item in found) "-${item.name}" in names else item in hidden }
@@ -67,12 +69,14 @@ data class Custom(
     val presets: List<LookPreset> = emptyList(),
     /** The first [BAR] shown ones are at the bottom of the screen, the others under More. */
     val tabs: Ordered<Tab> = Ordered(MainTabs + (Tab.entries - MainTabs.toSet())),
-    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.COVER, Column.NUMBER, Column.PLAYS, Column.TEMPO, Column.ENERGY)),
+    val columns: Ordered<Column> = Ordered(Column.entries, setOf(Column.NUMBER, Column.PLAYS, Column.TEMPO, Column.ENERGY)),
     val modules: Ordered<Module> = Ordered(Module.entries, setOf(Module.QUEUE)),
     val controls: Ordered<Control> = Ordered(Control.entries, setOf(Control.SEEK_BACK, Control.SEEK_FORWARD, Control.FAVORITE)),
     val tools: Ordered<Tool> = Ordered(Tool.entries),
     val gestures: Map<Gesture, GestureAction> = emptyMap(),
     val lowPower: LowPower = LowPower.AUTO,
+    /** How dense the background of widgets is, in percent. */
+    val widgets: Int = 100,
 ) {
     val general: Look get() = Look().with(look)
     val bar: List<Tab> get() = tabs.shown.take(BAR)
@@ -82,15 +86,19 @@ data class Custom(
     fun encode(): Map<String, String> = mapOf(
         "look" to Look.encode(look),
         "presets" to presets.joinToString("\n") { preset -> (listOf(preset.name) + preset.changes.map { "${it.key}=${it.value}" }).joinToString("\t") },
-        "tabs" to tabs.encode(), "columns" to columns.encode(), "modules" to modules.encode(), "controls" to controls.encode(), "tools" to tools.encode(),
-        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" }, "power" to lowPower.name,
+        "tabs" to tabs.encode(DEFAULT.tabs), "columns" to columns.encode(DEFAULT.columns), "modules" to modules.encode(DEFAULT.modules),
+        "controls" to controls.encode(DEFAULT.controls), "tools" to tools.encode(DEFAULT.tools),
+        "gestures" to gestures.entries.joinToString(",") { "${it.key}=${it.value}" }, "power" to lowPower.name, "widgets" to "$widgets",
     )
 
     companion object {
-        const val BAR = 4
+        const val BAR = 5
         /** More do not fit beside each other. */
         const val MAX_CONTROLS = 6
         const val OWN = "own:"
+        private val DEFAULT by lazy { Custom() }
+        /** Rows had no covers at first. Version 0.9.0 saved this with any other change, so it does not mean that somebody wanted it. */
+        private const val FIRST_COLUMNS = "-COVER,-NUMBER,ARTIST,ALBUM,-PLAYS,TIME,FORMAT,-TEMPO,-ENERGY"
 
         fun cleanName(name: String) = name.replace(Regex("\\s+"), " ").trim().take(40)
 
@@ -109,13 +117,13 @@ data class Custom(
                     LookPreset(OWN + name, name, changes(Look.decode(parts.drop(1).joinToString("\n"))))
                 }.distinctBy { it.id },
                 if (tabs.shown.isEmpty()) d.tabs else tabs,
-                d.columns.decode(saved["columns"]), d.modules.decode(saved["modules"]),
+                d.columns.decode(saved["columns"].takeUnless { it == FIRST_COLUMNS }), d.modules.decode(saved["modules"]),
                 controls.copy(hidden = controls.hidden + (controls.shown - Control.PLAY).drop(MAX_CONTROLS - 1)), d.tools.decode(saved["tools"]),
                 saved["gestures"].orEmpty().split(',').mapNotNull { text ->
                     val gesture = Gesture.entries.find { it.name == text.substringBefore('=') } ?: return@mapNotNull null
                     gesture.choices.find { it.name == text.substringAfter('=') }?.let { gesture to it }
                 }.toMap(),
-                LowPower.entries.find { it.name == saved["power"] } ?: d.lowPower,
+                LowPower.entries.find { it.name == saved["power"] } ?: d.lowPower, saved["widgets"]?.toIntOrNull()?.coerceIn(0, 100) ?: d.widgets,
             )
         }
 
@@ -130,4 +138,4 @@ data class Custom(
     }
 }
 
-internal val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS)
+internal val MainTabs = listOf(Tab.HOME, Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS, Tab.VIBES, Tab.LISTENING)

@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,16 +38,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -55,15 +57,20 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
+import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
+import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -150,12 +157,13 @@ internal class Reorder(private val list: LazyListState) {
 }
 
 @Composable
-fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetState) {
+fun QueueScreen(connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, sheet: SheetState) {
     // Starts near the current song: a queue can hold thousands.
     val list = rememberLazyListState((state.currentIndex - 1).coerceAtLeast(0))
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) {
         if (it.isNotEmpty()) connection.send(PlayerAction.AddFiles(it))
     }
+    val entrance = rememberEntrance(sheet.hasCome())
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().navigationBarsPadding().sidesPadding()) {
         Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Down, stringResource(R.string.close_queue), onClick = sheet::close)
@@ -168,22 +176,24 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
             Modifier.fillMaxWidth().dragsSheet(sheet).lineBelow().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             Arrangement.SpaceBetween, Alignment.Bottom,
         ) {
-            Text(stringResource(R.string.queue), Modifier.semantics { heading() }, Nour.type.display)
+            Box(Modifier.clipToBounds()) { Text(stringResource(R.string.queue), Modifier.arrives(entrance, 0, Arrivals.Moonrise).semantics { heading() }, Nour.type.display) }
             if (state.count > 0) Text(
-                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp), Nour.type.mono,
+                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp).arrives(entrance, 3, Arrivals.Rise), Nour.type.mono,
                 Nour.colors.muted,
             )
         }
         if (state.count == 0) BasicText(
             stringResource(R.string.queue_empty), Modifier.weight(1f).padding(20.dp), Nour.type.body.copy(color = Nour.colors.muted),
-        ) else Entries(connection, state, list, Modifier.weight(1f).nestedScroll(sheet.listConnection))
+        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
         UndoBar(connection)
     }
 }
 
 @Composable
-private fun Entries(connection: PlayerConnection, state: PlayerState, list: LazyListState, modifier: Modifier) {
+private fun Entries(connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, list: LazyListState, entrance: Entrance, modifier: Modifier) {
+    val top = remember { list.firstVisibleItemIndex }
     val reorder = remember { Reorder(list) }
+    reorder.rows = 0 until state.count
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var opened by remember { mutableStateOf<Long?>(null) }
@@ -200,7 +210,7 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, list: Lazy
             val remove = RowAction(stringResource(R.string.remove), Icons.Remove, removesRow = true) { connection.send(PlayerAction.Remove(now)) }
             Column(
                 if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift() }.background(Nour.colors.raised)
-                else Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null),
+                else Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null).arrives(entrance, 2 + (position - top).coerceAtLeast(0), Arrivals.Swing),
             ) {
                 SwipeRow(remove, remove) {
                     Entry(
@@ -227,6 +237,7 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, list: Lazy
                 ) { listOfNotNull(up, down, remove).forEach { TextButton(it.label, icon = it.icon, onClick = it.run) } }
             }
         }
+        item("end") { Box(Modifier.padding(bottom = 24.dp)) { KeepGoing(settings) } }
     }
 }
 
@@ -241,6 +252,10 @@ private fun Entry(
             .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Large text needs the width more.
+        if (Column.COVER in LocalCustom.current.columns.shown && LocalDensity.current.fontScale <= 1.3f) {
+            Box(Modifier.padding(end = 12.dp).size(Nour.row - 14.dp).eclipsed(current)) { Cover(item.art, Covers.Size.TINY) }
+        }
         Column(Modifier.weight(1f)) {
             Text(item.title ?: stringResource(R.string.unknown_file), color = if (current) colors.accent else colors.text)
             Text(item.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)

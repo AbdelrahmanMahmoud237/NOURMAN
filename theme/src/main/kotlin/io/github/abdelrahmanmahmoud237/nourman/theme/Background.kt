@@ -95,7 +95,7 @@ private object Texture {
 private fun tiles(image: ImageBitmap) = ShaderBrush(ImageShader(image, TileMode.Repeated, TileMode.Repeated))
 
 /** Everything a background is made of, ready to be drawn. */
-private class Sky(val look: Look, val picture: ImageBitmap?, val fogTop: Dp, val fog: Float) {
+class Sky internal constructor(private val look: Look, private val picture: ImageBitmap?, private val fogTop: Dp, private val fog: Float) {
     private val picked = look.backdrop.takeUnless { it == Backdrop.IMAGE && picture == null } ?: Backdrop.PLAIN
     private val base = if (picked == Backdrop.PLAIN && look.noise == 0) SolidColor(Color(look.surface)) else if (picked == Backdrop.PLAIN) tiles(Texture.surface(look.surface, look.noise)) else null
     private val grain = if (picked != Backdrop.PLAIN && look.noise > 0) tiles(Texture.grain(look.noise)) else null
@@ -105,7 +105,8 @@ private class Sky(val look: Look, val picture: ImageBitmap?, val fogTop: Dp, val
         ColorFilter.lighting(Color(1 - dim, 1 - dim, 1 - dim), Color(mix(0xFF000000.toInt(), look.surface, dim)))
     }
 
-    fun DrawScope.draw(alpha: Float) {
+    /** Fills the whole area. */
+    fun DrawScope.draw(alpha: Float = 1f) {
         when (picked) {
             Backdrop.PLAIN -> drawRect(base!!, alpha = alpha)
             Backdrop.GRADIENT -> drawImage(Texture.gradient(look.gradient, size), dstSize = whole(), alpha = alpha, filterQuality = FilterQuality.Low)
@@ -143,15 +144,21 @@ fun Look.calm(): Look {
     return if (backdrop != Backdrop.IMAGE) still else still.copy(backdrop = Backdrop.PLAIN).takeIf { Contrast.check(it).isEmpty() } ?: still
 }
 
+/** The background of the current look, for those who draw it themselves. */
+@Composable
+fun rememberSky(fogTop: Dp, fog: Float): Sky {
+    val look = Nour.look
+    val picture = Nour.picture
+    return remember(look, picture, fogTop, fog) { Sky(look, picture, fogTop, fog) }
+}
+
 /**
  * The background of the current look, with one patch of light. [fogTop] is where the light begins, [fog] how strong it is.
  * [smooth] fades from one look to the next, for screens where it changes by itself.
  */
 @Composable
 fun Modifier.nightSky(fogTop: Dp, fog: Float, smooth: Boolean = false): Modifier {
-    val look = Nour.look
-    val picture = Nour.picture
-    val sky = remember(look, picture, fogTop, fog) { Sky(look, picture, fogTop, fog) }
+    val sky = rememberSky(fogTop, fog)
     if (!smooth) return drawBehind { with(sky) { draw(1f) } }
     var before by remember { mutableStateOf(sky) }
     val shown = remember(sky) { Animatable(if (before === sky) 1f else 0f) }
