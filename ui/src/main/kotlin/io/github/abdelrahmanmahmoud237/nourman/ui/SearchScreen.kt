@@ -109,7 +109,7 @@ private fun LazyListScope.songs(desk: Desk, found: SearchResults, all: Boolean, 
                 Modifier.rowActions(*own.all).fillMaxWidth().clickable { desk.connection.send(PlayerAction.PlaySongs(found.songs, index)) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
+                Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
                 Column(Modifier.weight(1f)) {
                     Marked(song.title, found.text, Nour.type.body, current = current)
                     val artist = song.artist ?: stringResource(R.string.unknown_artist)

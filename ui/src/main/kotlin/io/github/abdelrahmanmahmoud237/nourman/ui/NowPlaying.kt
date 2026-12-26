@@ -341,7 +341,8 @@ private fun Artwork(
     ) {
         val open = !sheet.restsClosed
         val covers = LocalCovers.current
-        LaunchedEffect(open) { covers.keepNeighbors(open) }
+        val current = state.current?.art
+        LaunchedEffect(open, current) { covers.keep(current, open) }
         HorizontalPager(
             // While the player opens, its cover grows out of the small one in the closed player.
             pager, Modifier.fillMaxSize().onGloballyPositioned { flight.lands(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }, beyondViewportPageCount = 1,
@@ -353,7 +354,7 @@ private fun Artwork(
             // Each full cover takes about 4 MB, so a closed player only has the one it would open with.
             val full = open || page == pager.currentPage
             Cover(
-                item?.art, if (full) Covers.Size.FULL else Covers.Size.SMALL,
+                item?.art, if (full) Covers.Size.FULL else Covers.Size.TINY,
                 if (item?.key == state.current?.key) Modifier.eclipse { progress.fraction } else Modifier,
             )
         }
@@ -645,7 +646,7 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
         Box(
             Modifier.padding(start = 16.dp).size(46.dp).onGloballyPositioned { flight.starts(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }
                 .clip(CircleShape).eclipse { progress.fraction },
-        ) { Cover(state.current?.art, Covers.Size.SMALL) }
+        ) { Cover(state.current?.art, Covers.Size.TINY) }
         HorizontalPager(
             pager, Modifier.weight(1f), key = { connection.itemAt(it)?.key ?: "none $it" },
             userScrollEnabled = LocalCustom.current.action(Gesture.MINI_SWIPE) == GestureAction.SKIP,

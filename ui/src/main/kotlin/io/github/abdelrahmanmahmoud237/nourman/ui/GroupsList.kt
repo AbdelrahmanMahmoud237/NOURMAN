@@ -118,7 +118,7 @@ private fun GroupRow(desk: Desk, ui: LibraryUi, kind: GroupKind, group: Group, e
         group.name ?: stringResource(kind.unknown), pluralStringResource(R.plurals.songs, group.songs, group.songs),
         Modifier.arrives(entrance, place, if (people) Arrivals.Rise else Arrivals.Side),
         {
-            if (people) MoonDisc(arts?.firstOrNull(), Covers.Size.SMALL, with(departure) { Modifier.starts() }.size(Nour.row - 10.dp).arrives(entrance, place + 1, Arrivals.Wax))
+            if (people) MoonDisc(arts?.firstOrNull(), Covers.Size.TINY, with(departure) { Modifier.starts() }.size(Nour.row - 10.dp).arrives(entrance, place + 1, Arrivals.Wax))
             else SmallSleeves(arts, Nour.row - 14.dp) { Icon(kind.icon, Nour.colors.muted) }
         },
         end = {
@@ -163,7 +163,9 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
     val playing by remember(songId) { songId?.let(model::details) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
     if (start > 0 && !groups.isLoaded) return
     // Covers are as large on a turned phone as on an upright one.
-    val across = LocalWindowInfo.current.containerSize.let { if (it.width > it.height) (columns * it.width.toFloat() / it.height).roundToInt() else columns }
+    val window = LocalWindowInfo.current.containerSize
+    val across = if (window.width > window.height) (columns * window.width.toFloat() / window.height).roundToInt() else columns
+    val size = if (window.width / across <= Covers.TINY_PIXELS * 6 / 5) Covers.Size.TINY else Covers.Size.SMALL
     LazyVerticalGrid(
         GridCells.Fixed(across),
         Modifier.fillMaxSize().then(
@@ -178,7 +180,7 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
             val group = groups[index]
             val departure = rememberDeparture(group?.let { ui.next(Place.OfGroup(GroupKind.ALBUM, it)) }.orEmpty())
             AlbumCell(
-                group, current = group != null && group.key == playing?.albumId?.toString(), with(departure) { Modifier.starts() },
+                group, size, current = group != null && group.key == playing?.albumId?.toString(), with(departure) { Modifier.starts() },
                 // The covers come in along a diagonal.
                 Modifier.animateItem(null, Nour.settle(), null).arrives(entrance, 2 + index % across + 2 * (index / across), Arrivals.Turn),
             ) { if (group != null) { departure.leave(group.art); desk.send(LibraryAction.OpenGroup(GroupKind.ALBUM, group)) } }
@@ -188,7 +190,7 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
 
 /** Covers touch each other, separated by hairlines only. The one that plays is in eclipse. */
 @Composable
-private fun AlbumCell(group: Group?, current: Boolean, cover: Modifier, modifier: Modifier, onClick: () -> Unit) {
+private fun AlbumCell(group: Group?, fine: Covers.Size, current: Boolean, cover: Modifier, modifier: Modifier, onClick: () -> Unit) {
     val colors = Nour.colors
     Column(
         modifier.clickable(onClick = onClick).drawWithContent {
@@ -198,7 +200,7 @@ private fun AlbumCell(group: Group?, current: Boolean, cover: Modifier, modifier
             drawRect(colors.line, Offset(size.width - w, 0f), Size(w, size.height))
         },
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).then(cover).eclipsed(current)) { Cover(group?.art, Covers.Size.SMALL) }
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).then(cover).eclipsed(current)) { Cover(group?.art, fine) }
         Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)) {
             Text(
                 if (group == null) "" else group.name ?: stringResource(R.string.unknown_album),

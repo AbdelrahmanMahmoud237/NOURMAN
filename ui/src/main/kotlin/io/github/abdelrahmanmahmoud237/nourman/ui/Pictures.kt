@@ -127,7 +127,7 @@ internal fun Sleeves(arts: List<String>, entrance: Entrance, modifier: Modifier 
     for (i in Widths.indices) {
         val art = arts.getOrNull(i)
         if (art == null && (i > 0 || arts.isNotEmpty())) { Spacer(Modifier.weight(Widths[i])); continue }
-        Box(Modifier.zIndex(-i.toFloat()).weight(Widths[i]).fillMaxHeight().comesOut(entrance, i)) { Cover(art, if (i == 0) first else Covers.Size.SMALL) }
+        Box(Modifier.zIndex(-i.toFloat()).weight(Widths[i]).fillMaxHeight().comesOut(entrance, i)) { Cover(art, if (i == 0) first else if (first == Covers.Size.FULL) Covers.Size.SMALL else Covers.Size.TINY) }
     }
 }
 
@@ -145,8 +145,8 @@ private fun Modifier.comesOut(entrance: Entrance, place: Int): Modifier = if (pl
 @Composable
 internal fun SmallSleeves(arts: List<String>?, size: Dp, empty: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
     if (arts != null && arts.isEmpty()) Box(Modifier.size(size).background(Nour.colors.raised), Alignment.Center) { empty() }
-    else Box(Modifier.size(size)) { if (arts != null) Cover(arts[0], Covers.Size.SMALL) }
-    for ((i, width) in listOf(9.dp, 5.dp, 3.dp).withIndex()) Box(Modifier.width(width).height(size)) { arts?.getOrNull(i + 1)?.let { Cover(it, Covers.Size.SMALL) } }
+    else Box(Modifier.size(size)) { if (arts != null) Cover(arts[0], Covers.Size.TINY) }
+    for ((i, width) in listOf(9.dp, 5.dp, 3.dp).withIndex()) Box(Modifier.width(width).height(size)) { arts?.getOrNull(i + 1)?.let { Cover(it, Covers.Size.TINY) } }
 }
 
 /** A cover that opens a page and flies there. */
@@ -155,7 +155,7 @@ internal class Departure(private val flights: Flights, private val covers: Cover
     private var place: LayoutCoordinates? = null
     @Composable
     fun Modifier.starts(): Modifier = departs(to) { place = it }
-    fun leave(art: String?, round: Boolean = false) = flights.depart(to, art, art?.let { covers.cached(it, Covers.Size.SMALL) }, place, round)
+    fun leave(art: String?, round: Boolean = false) = flights.depart(to, art, art?.let { covers.instead(it, Covers.Size.SMALL) }, place, round)
 }
 
 @Composable

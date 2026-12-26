@@ -367,7 +367,7 @@ private fun TopFive(orbit: Orbit, show: Show, words: Words) = Listed(R.string.ch
         Box(Modifier.comes(show, at, Arrivals.Swing)) {
             Share(if (show.reached(at + 0.2f)) heard.times.toFloat() / most else 0f, high = high) {
                 Box(Modifier.widthIn(min = 26.dp), Alignment.Center) { Text(words.number(i + 1), style = Nour.type.display.copy(fontSize = 28.sp, lineHeight = 34.sp), color = if (i == 0) Nour.colors.text else Nour.colors.muted) }
-                Box(Modifier.size(high - 14.dp)) { Cover(song.art, Covers.Size.SMALL) }
+                Box(Modifier.size(high - 14.dp)) { Cover(song.art, Covers.Size.TINY) }
                 Column(Modifier.weight(1f)) {
                     Text(song.title, lines = if (high < 60.dp) 1 else 2)
                     Text(song.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = Nour.colors.muted)
@@ -404,7 +404,7 @@ private fun TopArtist(orbit: Orbit, show: Show, words: Words, model: LibraryView
             })
             Portrait(top, model, Covers.Size.FULL, Modifier.size(side * 0.36f).comes(show, 0.1f, Arrivals.Wax, 1.2f))
             for (rank in 1 until minOf(5, artists.size)) {
-                Portrait(artists[rank], model, Covers.Size.SMALL, Modifier.size(side * (0.135f - 0.012f * rank)).graphicsLayer {
+                Portrait(artists[rank], model, Covers.Size.TINY, Modifier.size(side * (0.135f - 0.012f * rank)).graphicsLayer {
                     // They come from far away and slow down, those farther out more slowly, as planets do.
                     val come = show.progress(0.4f + 0.25f * rank, 1.8f)
                     val angle = rank * 2.4f - 0.9f - (2.6f - 0.4f * rank) * exp(-show.time / 4)

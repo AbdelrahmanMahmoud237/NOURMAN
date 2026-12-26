@@ -441,7 +441,7 @@ private fun Turned(art: String?, place: Int, modifier: Modifier) {
         shown = art
         turn.animateTo(0f, Nour.settle(260))
     }
-    Box(modifier.graphicsLayer { rotationY = turn.value; cameraDistance = 260.dp.toPx() / 72 }) { Cover(shown, Covers.Size.SMALL) }
+    Box(modifier.graphicsLayer { rotationY = turn.value; cameraDistance = 260.dp.toPx() / 72 }) { Cover(shown, Covers.Size.TINY) }
 }
 
 /** The list of the app that this is, or null if it is a group or a playlist. */
@@ -488,9 +488,9 @@ private fun RecentTile(desk: Desk, ui: LibraryUi, recent: Recent, modifier: Modi
         }.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val cover = with(departure) { Modifier.starts() }.size(56.dp)
-        if (people) MoonDisc(arts?.firstOrNull(), Covers.Size.SMALL, cover.padding(5.dp))
+        if (people) MoonDisc(arts?.firstOrNull(), Covers.Size.TINY, cover.padding(5.dp))
         else if (arts?.isEmpty() == true) Box(Modifier.size(56.dp).background(Nour.colors.raised), Alignment.Center) { Icon(tab?.icon ?: playlist?.kind?.icon ?: kind?.icon ?: Icons.Playlist, Nour.colors.muted) }
-        else Box(cover) { if (arts != null) Cover(arts[0], Covers.Size.SMALL) }
+        else Box(cover) { if (arts != null) Cover(arts[0], Covers.Size.TINY) }
         Text(recent.name(LocalResources.current), Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), Nour.type.small.copy(fontWeight = FontWeight(500)), lines = 2)
     }
 }

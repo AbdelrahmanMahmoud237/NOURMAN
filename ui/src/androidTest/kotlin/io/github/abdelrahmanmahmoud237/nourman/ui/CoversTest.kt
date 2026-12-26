@@ -26,21 +26,27 @@ class CoversTest {
     @Test fun aClosedPlayerKeepsItsCoverAndThatOfAnOpenAlbum() = runBlocking {
         val covers = Covers(context) { picture }
         fun kept() = listOf("a", "b", "c", "d").filter { covers.cached(it, Covers.Size.FULL) != null }
-        covers.keepNeighbors(true)
+        covers.keep("a", true)
         for (name in listOf("a", "b", "c", "d")) assertNotNull(covers.load(name, Covers.Size.FULL))
-        assertEquals(listOf("b", "c", "d"), kept())
-        covers.keepNeighbors(false)
-        assertEquals(listOf("c", "d"), kept())
-        covers.load("a", Covers.Size.FULL)
+        assertEquals("the one that plays stays", listOf("a", "c", "d"), kept())
+        covers.keep("a", false)
         assertEquals(listOf("a", "d"), kept())
+        for (album in listOf("b", "c")) {
+            covers.load(album, Covers.Size.FULL)
+            assertEquals(listOf("a", album), kept())
+        }
+        covers.keep("c", false)
+        covers.load("d", Covers.Size.FULL)
+        assertEquals("the next song took its place", listOf("c", "d"), kept())
     }
 
     @Test fun smallCoversDoNotPileUp() = runBlocking {
         val covers = Covers(context) { picture }
         val names = List(80) { "pile $it" }
-        for (name in names) covers.load(name, Covers.Size.SMALL)
-        val kept = names.mapNotNull { covers.cached(it, Covers.Size.SMALL) }.sumOf { it.width * it.height * 4 }
-        assertTrue("$kept bytes", kept in 1..24 * 1024 * 1024)
+        val sizes = listOf(Covers.Size.SMALL, Covers.Size.TINY)
+        for (name in names) for (size in sizes) covers.load(name, size)
+        val kept = names.flatMap { name -> sizes.mapNotNull { covers.cached(name, it) } }.sumOf { it.width * it.height * 4 }
+        assertTrue("$kept bytes", kept in 1..16 * 1024 * 1024)
         names.forEach { File(context.cacheDir, "covers/$it").delete() }
     }
 
@@ -49,7 +55,14 @@ class CoversTest {
         val width = context.resources.displayMetrics.widthPixels.coerceIn(480, 1200)
         val full = covers.load("size test", Covers.Size.FULL)!!
         assertEquals(width, full.width)
-        assertEquals(360, covers.load("size test", Covers.Size.SMALL)!!.width)
+        val tiny = covers.load("size test", Covers.Size.TINY)!!
+        assertEquals("made from the picture in the file", 180, tiny.width)
+        assertEquals("made from the copy on disk", 180, Covers(context) { null }.load("size test", Covers.Size.TINY)!!.width)
+        assertEquals("larger ones are better than smaller ones", full, covers.instead("size test", Covers.Size.SMALL))
+        val small = covers.load("size test", Covers.Size.SMALL)!!
+        assertEquals(360, small.width)
+        assertEquals(small, covers.instead("size test", Covers.Size.SMALL))
+        assertEquals("but a smaller one is better than none", 180, Covers(context) { null }.run { load("size test", Covers.Size.TINY); instead("size test", Covers.Size.FULL) }!!.width)
         val sent = covers.bitmap("size test")!!
         assertEquals(sent.width, sent.width.coerceIn(320, 720))
         assertTrue(Color.red(sent.getPixel(5, 5)) > 250)

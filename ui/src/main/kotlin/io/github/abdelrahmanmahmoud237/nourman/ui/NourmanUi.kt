@@ -196,7 +196,7 @@ private fun Player(
         }
         val art = state.current?.art
         Spacer(Modifier.fillMaxSize().drawBehind {
-            with(flight) { draw(player, art?.let { covers.cached(it, Covers.Size.FULL) ?: covers.cached(it, Covers.Size.SMALL) }, colors, progress.fraction) }
+            with(flight) { draw(player, art?.let { covers.instead(it, Covers.Size.FULL) }, colors, progress.fraction) }
         })
         Themed(theme) {
             Sheet(queue, R.string.queue) { QueueScreen(connection, state, settings, queue) }

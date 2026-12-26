@@ -467,7 +467,7 @@ private fun HeardRow(desk: Desk, heard: HeardSong, place: Int, most: Int, player
     val row = @Composable {
         Share(heard.times.toFloat() / most, if (heard.here) Modifier.rowActions(*own.all).clickable(onClick = onClick) else Modifier) {
             Box(Modifier.widthIn(min = 20.dp)) { Text("${place + 1}", style = Nour.type.mono, color = colors.muted) }
-            Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
+            Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = if (current) colors.accent else if (heard.here) colors.text else colors.muted)
                 Text(song.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)
@@ -656,7 +656,7 @@ private fun Moment(listen: Listen, words: Words, clock: Dp, player: PlayerState,
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             if (!large) Box(Modifier.width(clock + 1.dp), Alignment.CenterEnd) { Text(time, style = Nour.type.mono, color = colors.muted) }
-            Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
+            Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = if (current) colors.accent else if (listen.here) colors.text else colors.muted)
                 Text(song.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)

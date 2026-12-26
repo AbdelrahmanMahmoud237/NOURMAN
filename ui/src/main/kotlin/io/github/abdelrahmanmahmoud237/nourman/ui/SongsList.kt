@@ -244,7 +244,7 @@ internal fun SongRow(
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         for (column in columns) when (column) {
-            Column.COVER -> Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
+            Column.COVER -> Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
             Column.NUMBER -> Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 24.dp), Nour.type.mono, colors.muted)
             else -> Unit
         }

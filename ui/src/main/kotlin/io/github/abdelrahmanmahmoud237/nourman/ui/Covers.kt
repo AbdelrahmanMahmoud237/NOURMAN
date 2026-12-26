@@ -40,12 +40,13 @@ import kotlinx.coroutines.withContext
  * a music file for every row of a grid is too slow. [read] returns the original picture.
  */
 class Covers(context: Context, private val read: suspend (art: String) -> ByteArray?) {
-    enum class Size { SMALL, NOTIFICATION, FULL }
+    /** [TINY] is for the rows of lists, [SMALL] for grids and shelves, and [FULL] is as wide as the screen. */
+    enum class Size { TINY, SMALL, NOTIFICATION, FULL }
 
     private val folder = File(context.cacheDir, "covers")
     private val fullPixels = context.resources.displayMetrics.widthPixels.coerceIn(480, 1200)
     // About a screen full of albums. The memory class alone says nothing: some phones with 2 GB allow each app 512 MB.
-    private val small = cache((context.getSystemService(ActivityManager::class.java).memoryClass / 8).coerceAtMost(24) * MB)
+    private val small = cache((context.getSystemService(ActivityManager::class.java).memoryClass / 8).coerceAtMost(16) * MB)
     // What Android scales the picture of a media notification down to, as far as that is worth the memory.
     private val notificationPixels = (320 * context.resources.displayMetrics.density).toInt().coerceIn(320, 720)
     private val full = cache(fullPixels * fullPixels * 4 * 2)
@@ -53,25 +54,37 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     // Few at a time: more would take the processor from scrolling. Rows that scroll away leave the line.
     private val worker = Dispatchers.IO.limitedParallelism(2)
 
-    private fun cache(bytes: Int) = object : LruCache<String, ImageBitmap>(bytes) {
-        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    private fun cache(bytes: Int) = object : LruCache<Pair<String, Size>, ImageBitmap>(bytes) {
+        override fun sizeOf(key: Pair<String, Size>, value: ImageBitmap) = value.width * value.height * 4
     }
 
-    private fun cache(size: Size) = if (size == Size.SMALL) small else full
+    private fun cache(size: Size) = if (size <= Size.SMALL) small else full
 
-    fun cached(art: String, size: Size): ImageBitmap? = cache(size)[art]
+    fun cached(art: String, size: Size): ImageBitmap? = cache(size)[art to size]
+
+    /** What can be shown until [size] was read: rather a larger one than a smaller one. */
+    fun instead(art: String, size: Size): ImageBitmap? =
+        (Size.entries.drop(size.ordinal) + Size.entries.take(size.ordinal).asReversed()).firstNotNullOfOrNull { cached(art, it) }
 
     suspend fun load(art: String, size: Size): ImageBitmap? {
         cached(art, size)?.let { return it }
         if (art in none) return null
         return withContext(worker) { decode(art, size) }?.asImageBitmap()?.also {
             it.prepareToDraw()
-            cache(size).put(art, it)
+            // Looking at it makes it the last one to go.
+            playing?.let { full[it to Size.FULL] }
+            cache(size).put(art to size, it)
         }
     }
 
-    /** An open player keeps the covers of the previous, current and next song, a closed one only the current one and that of an open album. */
-    fun keepNeighbors(keep: Boolean) = full.resize(fullPixels * fullPixels * 4 * if (keep) 3 else 2)
+    /** The song that plays. The player can be opened at any time, so its cover stays, whatever else is looked at. */
+    @Volatile private var playing: String? = null
+
+    /** An open player keeps the covers of the previous, [current] and next song, a closed one only the current one and that of an open album. */
+    fun keep(current: String?, neighbors: Boolean) {
+        playing = current?.also { full[it to Size.FULL] }
+        full.resize(fullPixels * fullPixels * 4 * if (neighbors) 3 else 2)
+    }
 
     /** 0 stands for covers without a color. */
     private val tones = LruCache<String, Int>(500)
@@ -80,7 +93,7 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     /** The color of the light a cover gives. Null if it is gray or cannot be read. */
     suspend fun tone(art: String): Int? {
         tones[art]?.let { return it.takeIf { it != 0 } }
-        val image = load(art, Size.SMALL)?.asAndroidBitmap() ?: return null
+        val image = load(art, Size.TINY)?.asAndroidBitmap() ?: return null
         val tone = withContext(Dispatchers.Default) {
             Tone.of(IntArray(TONE * TONE) { i -> image.getPixel((i % TONE * 2 + 1) * image.width / (2 * TONE), (i / TONE * 2 + 1) * image.height / (2 * TONE)) })
         }
@@ -93,12 +106,15 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
 
     private suspend fun decode(art: String, size: Size): Bitmap? {
         val file = File(folder, art)
-        if (size == Size.SMALL) BitmapFactory.decodeFile(file.path)?.let { file.setLastModified(System.currentTimeMillis()); return it }
+        if (size <= Size.SMALL) {
+            val options = BitmapFactory.Options().apply { inSampleSize = if (size == Size.TINY) 2 else 1 }
+            BitmapFactory.decodeFile(file.path, options)?.let { file.setLastModified(System.currentTimeMillis()); return it }
+        }
         val data = read(art)
-        val target = when (size) { Size.SMALL -> SMALL_PIXELS; Size.NOTIFICATION -> notificationPixels; Size.FULL -> fullPixels }
+        val target = when (size) { Size.TINY, Size.SMALL -> SMALL_PIXELS; Size.NOTIFICATION -> notificationPixels; Size.FULL -> fullPixels }
         val bitmap = data?.let { shrink(it, target) }
-        if (bitmap == null) none += art else if (size == Size.SMALL) save(bitmap, file)
-        return bitmap
+        if (bitmap == null) none += art else if (size <= Size.SMALL) save(bitmap, file)
+        return if (size == Size.TINY) bitmap?.times(0.5f) else bitmap
     }
 
     private fun shrink(data: ByteArray, target: Int): Bitmap? {
@@ -111,12 +127,12 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
         options.inJustDecodeBounds = false
         val decoded = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
         val scale = target.toFloat() / minOf(decoded.width, decoded.height)
-        if (scale >= 1) return decoded
-        // The large original goes now. Waiting for the garbage collector lets many of them pile up when songs change quickly.
-        return Bitmap.createScaledBitmap(
-            decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true,
-        ).also { if (it !== decoded) decoded.recycle() }
+        return if (scale >= 1) decoded else decoded.times(scale)
     }
+
+    /** The large original goes now. Waiting for the garbage collector lets many of them pile up when songs change quickly. */
+    private fun Bitmap.times(scale: Float): Bitmap =
+        Bitmap.createScaledBitmap(this, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true).also { if (it !== this) recycle() }
 
     private fun save(bitmap: Bitmap, file: File) = try {
         folder.mkdirs()
@@ -137,6 +153,7 @@ class Covers(context: Context, private val read: suspend (art: String) -> ByteAr
     companion object {
         private const val MB = 1024 * 1024
         private const val SMALL_PIXELS = 360
+        const val TINY_PIXELS = SMALL_PIXELS / 2
         /** So many points along each side are enough to know the color of a cover. */
         private const val TONE = 24
         private const val MAX_DISK = 96L * MB
@@ -155,7 +172,7 @@ fun Cover(art: String?, size: Covers.Size, modifier: Modifier = Modifier) {
     val covers = LocalCovers.current
     var image by remember(art, size) { mutableStateOf(art?.let { covers.cached(it, size) }) }
     LaunchedEffect(art, size) { if (image == null && art != null) image = covers.load(art, size) }
-    val shown = image ?: art?.let { covers.cached(it, Covers.Size.SMALL) }
+    val shown = image ?: art?.let { covers.instead(it, size) }
     if (shown != null) return Image(shown, null, modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     val colors = Nour.colors
     Spacer(modifier.fillMaxSize().drawBehind { noCover(colors) })
