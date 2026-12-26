@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -182,6 +184,8 @@ internal fun SearchField(value: String, hint: String, modifier: Modifier = Modif
             text, { text = it; onChange(it) },
             Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).semantics { contentDescription = hint },
             textStyle = Nour.type.large.copy(color = Nour.colors.text), singleLine = true, cursorBrush = SolidColor(Nour.colors.accent),
+            // Named, because the Enter key of a real keyboard does nothing without it.
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions { onDone() },
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {

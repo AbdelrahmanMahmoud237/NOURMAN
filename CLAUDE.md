@@ -52,6 +52,7 @@
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
 - `SheetState` drives the player, queue, lyrics and sound sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
+- Behind an open panel the page can be seen, but neither the keys of a keyboard nor screen readers get there (`shownWhile(reach)`, `NourmanUi`).
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
 - A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue. Playlists use the same `Reorder`: the drop waits until the list from the database shows the new order.
 - Pages can be swiped on their head, on the bar, and wherever nothing else is swiped. On song rows the row wins, as long as it has a gesture.

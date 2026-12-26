@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -112,10 +113,12 @@ fun NourmanUi(
         Themed(behind) {
             Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
                 Box(Modifier.focusRequester(away).focusTarget())
-                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) { LibraryScreen(
+                // Behind an open panel the page can be seen, but neither keys nor screen readers may get there.
+                val closed = if (drawer.isOpen) Modifier.clearAndSetSemantics { } else Modifier
+                Box(closed.shownWhile({ !drawer.isOpen }) { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) { LibraryScreen(
                     model, connection, state, sound::open, { target = it; design.open() }, { player.open(); lyrics.open() }, { year = it; orbit.open() },
                 ) }
-                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
+                if (state.count > 0 || player.isOpen) Box(closed.shownWhile({ !drawer.isOpen }) { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
                     Player(
                         model, words, connection, state, settings, progress, player, queue, lyrics, sound, front,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
@@ -237,14 +240,15 @@ internal fun Modifier.sidesPadding() = windowInsetsPadding(WindowInsets.safeDraw
 
 /**
  * Puts the content out of sight and reach while it is covered, but keeps its state. It goes beside the screen and is not left
- * unplaced, because lists and pagers only let go of old pages when they are placed.
+ * unplaced, because lists and pagers only let go of old pages when they are placed. Content that can be seen, but is not in
+ * [reach], cannot be entered with the keys of a keyboard.
  */
-internal fun Modifier.shownWhile(visible: () -> Boolean) = layout { measurable, constraints ->
+internal fun Modifier.shownWhile(reach: () -> Boolean = { true }, visible: () -> Boolean) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) { placeable.place(if (visible()) 0 else 4 * placeable.width, 0) }
 }
     .drawWithContent { if (visible()) drawContent() }
-    .focusProperties { onEnter = { if (!visible()) cancelFocusChange() } }
+    .focusProperties { onEnter = { if (!visible() || !reach()) cancelFocusChange() } }
     .focusGroup()
 
 /**
