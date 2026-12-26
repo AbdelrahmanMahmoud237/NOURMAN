@@ -313,6 +313,15 @@ class DeckState internal constructor(private val scope: CoroutineScope, first: I
         offset = now
     }
 
+    /** The back gesture of Android lets page number [to] look in. */
+    internal fun pull(to: Int, progress: Float) {
+        if (isMoving || to == page || to !in 0 until count) return
+        other = to
+        offset = (if (to > page) 0.45f else -0.45f) * progress
+    }
+
+    internal fun letGo() { if (!isMoving) settle(0f, 0f) }
+
     private fun neighbor(side: Float) = (if (side > 0) page + 1 else if (side < 0) page - 1 else NONE).takeIf { it in 0 until count } ?: NONE
 
     /** A quick flick decides by its direction, a slow release by how far the page has come. */

@@ -188,6 +188,8 @@ class PlaylistScreenTest {
         until("one step back by itself") { model.state.value.trail.map { (it as Place.OfPlaylist).playlist.name } == listOf("Outer") }
         send(LibraryAction.Back)
         assertTrue(model.state.value.trail.isEmpty() && model.state.value.tab == Tab.PLAYLISTS)
+        send(LibraryAction.Back)
+        assertEquals("the first list comes before leaving", Tab.HOME, model.state.value.tab)
         assertEquals("nothing left but leaving", null, model.state.value.back())
     }
 

@@ -513,7 +513,7 @@
     <string name="layout_tabs">Lists</string>
     <string name="layout_tabs_help">The first five are at the bottom of the screen, the others under More. The app opens with the first.</string>
     <string name="layout_columns">Song rows</string>
-    <string name="layout_columns_help">What a row shows besides the title.</string>
+    <string name="layout_columns_help">What a row shows besides the title. An album has the numbers of its songs instead of the same cover in each row.</string>
     <string name="layout_modules">Player</string>
     <string name="layout_modules_help">The parts of the player from top to bottom. While a song has no lyrics, their place shows what comes next.</string>
     <string name="layout_controls">Playback buttons</string>

@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,8 +35,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +88,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -191,6 +193,16 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
                 Box(Modifier.fillMaxSize().sidesPadding()) { if (page.top == null) Lists(desk, page, player, deck) else Opened(desk, page, player) }
             }
             BackHandler(within) { model.send(LibraryAction.Back) }
+            // From another list the way out leads over the first one, as in other apps.
+            PredictiveBackHandler(atRoot && !within && ui.tab != ui.bar.first()) { events ->
+                try {
+                    events.collect { deck.pull(0, it.progress) }
+                    model.send(LibraryAction.Back)
+                } catch (e: CancellationException) {
+                    deck.letGo()
+                    throw e
+                }
+            }
             Notices(ui, model::send)
             Spacer(Modifier.height(mini))
             Row {

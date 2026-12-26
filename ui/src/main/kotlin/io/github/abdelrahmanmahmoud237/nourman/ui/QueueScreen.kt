@@ -44,6 +44,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -251,6 +252,10 @@ private fun Entry(
             .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Large text needs the width more.
+        if (Column.COVER in LocalCustom.current.columns.shown && LocalDensity.current.fontScale <= 1.3f) {
+            Box(Modifier.padding(end = 12.dp).size(Nour.row - 14.dp).eclipsed(current)) { Cover(item.art, Covers.Size.TINY) }
+        }
         Column(Modifier.weight(1f)) {
             Text(item.title ?: stringResource(R.string.unknown_file), color = if (current) colors.accent else colors.text)
             Text(item.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)

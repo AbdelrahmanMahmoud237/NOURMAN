@@ -97,7 +97,6 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
 import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
-import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Night
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
@@ -176,12 +175,12 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
                 Poster("vibe ${vibe.key}", Scope.In(GroupKind.VIBE, vibe.key), { vibe.name.orEmpty() }, { pluralStringResource(R.plurals.songs, vibe.songs, vibe.songs) }) { desk.send(LibraryAction.OpenGroup(GroupKind.VIBE, vibe)) }
             }
         if (posters.isNotEmpty()) item("mixes") {
-            Heading(R.string.mixes) { if (Tab.VIBES !in ui.bar) IconButton(Icons.Forward, stringResource(R.string.all_vibes)) { desk.send(LibraryAction.OpenTab(Tab.VIBES)) } }
+            Heading(R.string.mixes, R.string.all_vibes.takeIf { Tab.VIBES !in ui.bar }, { desk.send(LibraryAction.OpenTab(Tab.VIBES)) })
             Posters(desk, posters, below)
         }
         heard.week?.let { item("week") { Week(week, it, today, words) { desk.send(LibraryAction.OpenTab(Tab.LISTENING)) } } }
         if (!albums.isNullOrEmpty()) item("albums") {
-            Heading(R.string.tab_recent) { IconButton(Icons.Forward, stringResource(R.string.all_recent)) { desk.send(LibraryAction.OpenTab(Tab.RECENT)) } }
+            Heading(R.string.tab_recent, R.string.all_recent, { desk.send(LibraryAction.OpenTab(Tab.RECENT)) })
             Shelf(albums.map { album ->
                 exhibit(ui, album, album.name ?: stringResource(R.string.unknown_album), album.detail ?: stringResource(R.string.various_artists)) { desk.send(LibraryAction.OpenGroup(GroupKind.ALBUM, it)) }
             }, below, 4)

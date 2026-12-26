@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -126,6 +128,8 @@ internal fun Songs(
     val first = 1 + inside.size + (if (after != null) 1 else 0) + if (isEmpty) 1 else 0
     reorder.rows = first until first + songs.itemCount
     val actions = rememberSongActions(desk::act)
+    val album = ui.opened?.takeIf { ui.kind == GroupKind.ALBUM }
+    val artist = ui.opened?.takeIf { ui.kind == GroupKind.ARTIST }
 
     /** Which song is shown at [position] while one is being dragged. Once the list has the new order itself, it is just that. */
     fun source(position: Int): Int {
@@ -166,7 +170,8 @@ internal fun Songs(
             ) {
                 SwipeRow(own.toEnd, own.toStart) {
                     SongRow(
-                        song, song.id == player.current?.songId, player.isPlaying, song.key in ui.selected,
+                        song, song.id == player.current?.songId, player.isPlaying, song.key in ui.selected, album != null,
+                        if (album != null) album.detail == null || song.artist != album.detail else artist == null || song.artist != artist.name,
                         Modifier.rowActions(*own.all, up, down, remove), onLongClick = { model.send(LibraryAction.ToggleSelected(song.key)) },
                         handle = if (!movable) null else {
                             {
@@ -228,9 +233,13 @@ internal fun SongsTitle(desk: Desk, ui: LibraryUi, name: String, count: Int?, en
 /** The columns with technical data, at the end of a row. */
 internal val Numbers = setOf(Column.TIME, Column.FORMAT, Column.PLAYS, Column.TEMPO, Column.ENERGY)
 
+/**
+ * A row does not repeat what its page says about all songs: [ofAlbum] shows the place on the album instead of the same cover in each
+ * row, and there is no artist unless it is a [guest], somebody else than the page is about.
+ */
 @Composable
 internal fun SongRow(
-    song: Song, current: Boolean, playing: Boolean, selected: Boolean, modifier: Modifier, onLongClick: () -> Unit,
+    song: Song, current: Boolean, playing: Boolean, selected: Boolean, ofAlbum: Boolean, guest: Boolean, modifier: Modifier, onLongClick: () -> Unit,
     handle: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     val colors = Nour.colors
@@ -243,15 +252,19 @@ internal fun SongRow(
             .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
+        // In an album the number takes the place of the cover. The song that plays, and one without a number, has the cover as a small moon.
+        val moon = ofAlbum && Column.COVER in columns && (current || song.track == null)
         for (column in columns) when (column) {
-            Column.COVER -> Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
-            Column.NUMBER -> Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 24.dp), Nour.type.mono, colors.muted)
+            Column.COVER -> if (!ofAlbum) Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.TINY) }
+                else if (moon) MoonDisc(song.art, Covers.Size.TINY, Modifier.size(28.dp).clip(CircleShape).eclipsed(current))
+                else if (Column.NUMBER !in columns) Number(song)
+            Column.NUMBER -> if (!moon) Number(song)
             else -> Unit
         }
         Column(Modifier.weight(1f)) {
             Text(song.title, color = if (current) colors.accent else colors.text)
             val artist = song.artist ?: stringResource(R.string.unknown_artist)
-            val names = columns.mapNotNull { if (it == Column.ARTIST) artist else if (it == Column.ALBUM) song.album else null }
+            val names = columns.mapNotNull { if (it == Column.ARTIST && guest) artist else if (it == Column.ALBUM && !ofAlbum) song.album else null }
             if (names.isNotEmpty()) Text(names.joinToString(), style = Nour.type.small, color = colors.muted)
         }
         val numbers = columns.filter { it in Numbers }
@@ -270,6 +283,9 @@ internal fun SongRow(
         handle?.invoke()
     }
 }
+
+@Composable
+private fun Number(song: Song) = Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 28.dp), Nour.type.mono, Nour.colors.muted)
 
 @Composable
 internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {

@@ -119,15 +119,13 @@ internal fun MoonDisc(art: String?, size: Covers.Size, modifier: Modifier = Modi
 private val Widths = listOf(0.56f, 0.23f, 0.13f, 0.08f)
 
 /**
- * The covers of a playlist over the whole width: the first is seen whole, of the others ever less. At the start they come out from
- * behind the first one.
+ * The covers of a playlist over the whole width, however many there are: the first is seen best, of the others ever less. At the
+ * start they come out from behind the first one.
  */
 @Composable
 internal fun Sleeves(arts: List<String>, entrance: Entrance, modifier: Modifier = Modifier, first: Covers.Size = Covers.Size.FULL) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
-    for (i in Widths.indices) {
-        val art = arts.getOrNull(i)
-        if (art == null && (i > 0 || arts.isNotEmpty())) { Spacer(Modifier.weight(Widths[i])); continue }
-        Box(Modifier.zIndex(-i.toFloat()).weight(Widths[i]).fillMaxHeight().comesOut(entrance, i)) { Cover(art, if (i == 0) first else if (first == Covers.Size.FULL) Covers.Size.SMALL else Covers.Size.TINY) }
+    for ((i, width) in Widths.take(arts.size.coerceAtLeast(1)).withIndex()) Box(Modifier.zIndex(-i.toFloat()).weight(width).fillMaxHeight().comesOut(entrance, i)) {
+        Cover(arts.getOrNull(i), if (i == 0) first else if (first == Covers.Size.FULL) Covers.Size.SMALL else Covers.Size.TINY)
     }
 }
 
@@ -141,12 +139,12 @@ private fun Modifier.comesOut(entrance: Entrance, place: Int): Modifier = if (pl
     }
 }
 
-/** The same for the row of a list: one whole cover and the edges of up to three more. */
+/** The same for the row of a list: one whole cover and the edges of up to three more. It is always as wide, so that the names line up. */
 @Composable
-internal fun SmallSleeves(arts: List<String>?, size: Dp, empty: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+internal fun SmallSleeves(arts: List<String>?, size: Dp, empty: @Composable () -> Unit) = Row(Modifier.width(size + 20.dp), Arrangement.spacedBy(1.dp)) {
     if (arts != null && arts.isEmpty()) Box(Modifier.size(size).background(Nour.colors.raised), Alignment.Center) { empty() }
     else Box(Modifier.size(size)) { if (arts != null) Cover(arts[0], Covers.Size.TINY) }
-    for ((i, width) in listOf(9.dp, 5.dp, 3.dp).withIndex()) Box(Modifier.width(width).height(size)) { arts?.getOrNull(i + 1)?.let { Cover(it, Covers.Size.TINY) } }
+    for ((art, width) in arts.orEmpty().drop(1).zip(listOf(9f, 5f, 3f))) Box(Modifier.weight(width).height(size)) { Cover(art, Covers.Size.TINY) }
 }
 
 /** A cover that opens a page and flies there. */

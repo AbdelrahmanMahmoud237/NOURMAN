@@ -168,6 +168,7 @@ data class LibraryUi(
         selected.isNotEmpty() -> copy(selected = emptySet())
         filtering -> copy(filters = filters - list)
         trail.isNotEmpty() -> copy(trail = trail.dropLast(1), search = if (screen == Screen.SEARCH) "" else search)
+        tab != bar.first() -> copy(tab = bar.first())
         else -> null
     }
 
