@@ -37,7 +37,8 @@
 - Signs that change are `PlayPause`, `LiveIcon`, `SignButton`: the new one is drawn stroke by stroke.
 - What belongs together must change in the same frame. An effect comes one frame later, and the eye sees that: `rememberProgress` therefore gives each song a position of its own while composing, and `Passing.below` lets a covered page go before the deck knows that it arrived. The open player shows its cover only once it has landed (`CoverFlight.hasLanded`). The clock of Compose tests leaves such frames out, a film shows them: `adb shell screenrecord`, then `tools/motion/flashes.py`. With `animator_duration_scale 5` the emulator is quick enough for every frame (the review of the year has a clock of its own, which this does not slow).
 - What moves by itself starts after `firstFrame()`: the first frame of a page takes longest, and a movement that has begun before it jumps. A new movement must end the one that still waits (`moving?.cancel()`).
-- Heavy work waits until the finger rests (`Quiet`). Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
+- Heavy work waits until the finger rests (`Quiet`), and after the start until the first page has come in (`rememberLull`). The shadow on the small cover glides in after the first page (`Progress.shadow`, `rememberDawn`): its curved edge in the very first picture made the start 0.2 s slower.
+- Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
 - The light behind a page has the color of its cover (`Look.under(tone)`), unless the user chose a color for the fog.
 
 ## Text and screens

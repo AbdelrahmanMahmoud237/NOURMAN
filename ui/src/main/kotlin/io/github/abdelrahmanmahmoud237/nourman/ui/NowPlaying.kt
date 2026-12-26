@@ -126,13 +126,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
-/** Where playback is, and where the finger is while it drags the position. Read it while drawing, not while composing. */
-class Progress(private val played: State<Long>, private val duration: State<Long?>) {
+/**
+ * Where playback is, and where the finger is while it drags the position. Read it while drawing, not while composing.
+ * [dawn] goes from 0 to 1 after the start.
+ */
+class Progress(private val played: State<Long>, private val duration: State<Long?>, private val dawn: () -> Float = { 1f }) {
     /** 0 to 1 while the finger is down, otherwise null. */
     var scrub by mutableStateOf<Float?>(null)
     val durationMs get() = duration.value
     val fraction: Float get() = scrub ?: duration.value?.takeIf { it > 0 }?.let { (played.value.toFloat() / it).coerceIn(0f, 1f) } ?: 0f
     val positionMs: Long get() = scrub?.let { s -> duration.value?.let { (it * s).toLong() } } ?: played.value
+    /** How far the shadow of the eclipse has come. After the start it glides in, because the first page should not wait for it. */
+    val shadow: Float get() = fraction * dawn()
 }
 
 /** Where the current song is. Null in previews and tests of single parts. */
@@ -142,7 +147,7 @@ val LocalProgress = staticCompositionLocalOf<Progress?> { null }
 @Composable
 internal fun Modifier.eclipsed(current: Boolean): Modifier {
     val progress = LocalProgress.current
-    return if (!current || progress == null) this else eclipse { progress.fraction }
+    return if (!current || progress == null) this else eclipse { progress.shadow }
 }
 
 /** [positionMs] tells where the current song is at this moment. */
@@ -161,7 +166,8 @@ fun rememberProgress(state: PlayerState, positionMs: () -> Long): Progress {
             }
         }
     }
-    return remember { Progress(derivedStateOf { latest.longValue }, duration) }
+    val dawn = rememberDawn()
+    return remember { Progress(derivedStateOf { latest.longValue }, duration, dawn) }
 }
 
 /** A pager over the queue. Swiping it changes the song, and it follows when the song changes by itself. */
@@ -358,7 +364,7 @@ private fun Artwork(
             val full = open || page == pager.currentPage
             Cover(
                 item?.art, if (full) Covers.Size.FULL else Covers.Size.TINY,
-                if (item?.key == state.current?.key) Modifier.eclipse { progress.fraction } else Modifier,
+                if (item?.key == state.current?.key) Modifier.eclipse { progress.shadow } else Modifier,
             )
         }
         val veil = Nour.colors.surface
@@ -650,7 +656,7 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
         // The cover is the time line here: the shadow crosses it while the song plays.
         Box(
             Modifier.padding(start = 16.dp).size(46.dp).onGloballyPositioned { flight.starts(it) }.drawWithContent { if (!flight.isOn(sheet)) drawContent() }
-                .clip(CircleShape).eclipse { progress.fraction },
+                .clip(CircleShape).eclipse { progress.shadow },
         ) { Cover(state.current?.art, Covers.Size.TINY) }
         HorizontalPager(
             pager, Modifier.weight(1f), key = { connection.itemAt(it)?.key ?: "none $it" },

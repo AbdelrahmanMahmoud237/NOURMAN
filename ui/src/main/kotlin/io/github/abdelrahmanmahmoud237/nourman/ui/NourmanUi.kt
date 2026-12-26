@@ -173,7 +173,8 @@ private fun Player(
     WhenEmptied(state, wait = queue.isOpen) { lyrics.close(); player.close() }
     // Built ahead, while nothing moves, so that the first drag is as smooth as every other one.
     var ready by remember { mutableStateOf(player.isOpen) }
-    LaunchedEffect(Unit) { delay(800); Quiet.wait(); ready = true }
+    val lull = rememberLull()
+    LaunchedEffect(Unit) { lull(800); ready = true }
     val modules = LocalCustom.current.modules.shown
     LaunchedEffect(modules) { if (Module.COVER !in modules) flight.forget() }
     val colors = Nour.colors
@@ -201,7 +202,7 @@ private fun Player(
         }
         val art = state.current?.art
         Spacer(Modifier.fillMaxSize().drawBehind {
-            with(flight) { draw(player, art?.let { covers.instead(it, Covers.Size.FULL) }, colors, progress.fraction) }
+            with(flight) { draw(player, art?.let { covers.instead(it, Covers.Size.FULL) }, colors, progress.shadow) }
         })
         Themed(theme) {
             Sheet(queue, R.string.queue) { QueueScreen(connection, state, settings, queue) }

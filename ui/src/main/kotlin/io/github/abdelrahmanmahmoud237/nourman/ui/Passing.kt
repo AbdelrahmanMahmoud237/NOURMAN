@@ -2,7 +2,10 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.os.SystemClock
+import androidx.activity.FullyDrawnReporter
+import androidx.activity.compose.LocalFullyDrawnReporterOwner
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
@@ -77,6 +80,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Sky
 import io.github.abdelrahmanmahmoud237.nourman.theme.rememberSky
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -87,6 +91,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * How pages change. One page passes over the other as the moon passes over the sun: it comes in with a curved, glowing rim,
@@ -105,6 +111,48 @@ internal object Quiet {
     val Watch = Modifier.pointerInput(Unit) {
         awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched = SystemClock.uptimeMillis() } }
     }
+}
+
+/** How long the first page takes to come to rest. */
+private const val ARRIVAL_MS = 1500L
+
+/**
+ * Waits for a moment in which something can be built ahead: some time from now, and while no finger is on the screen. After the
+ * start this begins only when the first page is there and rests, because nobody should wait for what they have not asked for.
+ */
+@Composable
+internal fun rememberLull(): suspend (Long) -> Unit {
+    val reporter = LocalFullyDrawnReporterOwner.current?.fullyDrawnReporter
+    return remember(reporter) {
+        { ms ->
+            if (reporter.firstPage() && !Nour.calm) delay(ARRIVAL_MS)
+            delay(ms)
+            Quiet.wait()
+        }
+    }
+}
+
+/** Goes from 0 to 1 after the first page is there: for something small that comes last. */
+@Composable
+internal fun rememberDawn(): () -> Float {
+    val reporter = LocalFullyDrawnReporterOwner.current?.fullyDrawnReporter
+    val dawn = remember { Animatable(if (reporter?.isFullyDrawnReported == false) 0f else 1f) }
+    LaunchedEffect(dawn) { if (reporter.firstPage() && !Nour.calm) delay(ARRIVAL_MS / 2); dawn.animateTo(1f, Nour.settle(900)) }
+    return { dawn.value }
+}
+
+/** Waits until the first page after the start was drawn, if it was not. */
+private suspend fun FullyDrawnReporter?.firstPage(): Boolean {
+    if (this == null || isFullyDrawnReported) return false
+    // Not every page tells when it is there.
+    withTimeoutOrNull(3000) {
+        suspendCancellableCoroutine { waiting ->
+            val listener = { waiting.resume(Unit) }
+            waiting.invokeOnCancellation { removeOnReportDrawnListener(listener) }
+            addOnReportDrawnListener(listener)
+        }
+    }
+    return true
 }
 
 /**
@@ -403,14 +451,14 @@ internal fun <K : Any> Deck(state: DeckState, keys: List<K>, swipes: Boolean, on
     val sky = librarysky()
     var origin by remember { mutableStateOf(Offset.Zero) }
     var near by remember { mutableStateOf(emptySet<Int>()) }
+    val lull = rememberLull()
     state.count = keys.size
     LaunchedEffect(state.goal) { onPage(state.goal) }
     LaunchedEffect(state.page, state.other, keys.size) {
         if (state.other != DeckState.NONE) return@LaunchedEffect
         near = near.filterTo(HashSet()) { abs(it - state.page) <= 1 }
         for (page in listOf(state.page + 1, state.page - 1)) if (page in keys.indices && page !in near) {
-            delay(500)
-            Quiet.wait()
+            lull(500)
             near = near + page
         }
     }
