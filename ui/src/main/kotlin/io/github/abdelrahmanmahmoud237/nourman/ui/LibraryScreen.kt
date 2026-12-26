@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -244,7 +245,7 @@ private fun MainList(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Bo
 /** Goes back to the beginning of a list when its name in the bar is tapped again. */
 @Composable
 internal fun Rewinds(ui: LibraryUi, visible: Boolean, rewind: suspend () -> Unit) {
-    var seen by remember { mutableStateOf(ui.rewinds) }
+    var seen by remember { mutableIntStateOf(ui.rewinds) }
     LaunchedEffect(ui.rewinds) {
         if (seen == ui.rewinds) return@LaunchedEffect
         seen = ui.rewinds
@@ -412,7 +413,7 @@ private fun FilterBar(ui: LibraryUi, send: (LibraryAction) -> Unit) = Column {
 @Composable
 private fun SelectionBar(desk: Desk, ui: LibraryUi) {
     // While the bar rolls away nothing is selected any more, but the number must not change to 0.
-    var count by remember { mutableStateOf(ui.selected.size) }
+    var count by remember { mutableIntStateOf(ui.selected.size) }
     if (ui.selected.isNotEmpty()) count = ui.selected.size
     Row(
         Modifier.fillMaxWidth().background(Nour.colors.raised).lineBelow().statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp),

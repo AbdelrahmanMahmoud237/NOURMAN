@@ -14,7 +14,7 @@
                 <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textAlignment="viewStart" android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layoutDirection="ltr" android:paddingRight="4dp">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layoutDirection="ltr" android:paddingEnd="4dp">
             <ImageView android:id="@+id/widget_previous" android:layout_width="44dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/previous" android:scaleType="center" android:src="@drawable/widget_previous" />
             <ImageView android:id="@+id/widget_play" android:layout_width="44dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/play" android:scaleType="center" android:src="@drawable/widget_play" />
             <ImageView android:id="@+id/widget_next" android:layout_width="44dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/next" android:scaleType="center" android:src="@drawable/widget_next" />

@@ -20,7 +20,7 @@
             <ImageView android:id="@+id/widget_previous" android:layout_width="56dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/previous" android:scaleType="center" android:src="@drawable/widget_previous" />
             <ImageView android:id="@+id/widget_play" android:layout_width="56dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/play" android:scaleType="center" android:src="@drawable/widget_play" />
             <ImageView android:id="@+id/widget_next" android:layout_width="56dp" android:layout_height="48dp" android:background="@drawable/widget_touch" android:contentDescription="@string/next" android:scaleType="center" android:src="@drawable/widget_next" />
-            <TextView android:id="@+id/widget_length" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:gravity="right" android:includeFontPadding="false" android:maxLines="1" android:textSize="12sp" />
+            <TextView android:id="@+id/widget_length" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:gravity="end" android:includeFontPadding="false" android:maxLines="1" android:textSize="12sp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/widget_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_press" android:orientation="vertical" />
     </LinearLayout>

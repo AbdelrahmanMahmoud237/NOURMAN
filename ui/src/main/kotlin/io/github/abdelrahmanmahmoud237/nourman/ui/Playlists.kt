@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -204,7 +205,7 @@ internal fun LazyListScope.rules(model: LibraryViewModel, draft: Draft) {
 /** What is looked at, how it is compared, and with what. The first two open their choices below. */
 @Composable
 private fun RuleRow(rule: Rule, fields: List<Field>, onChange: (Rule) -> Unit, onRemove: () -> Unit) {
-    var choosing by remember { mutableStateOf(0) }
+    var choosing by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().lineBelow().padding(start = 20.dp, end = 4.dp, top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {

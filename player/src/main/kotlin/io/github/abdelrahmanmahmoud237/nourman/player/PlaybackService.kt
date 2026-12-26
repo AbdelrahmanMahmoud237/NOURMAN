@@ -103,6 +103,7 @@ class PlaybackService : MediaSessionService() {
         session = builder.build()
     }
 
+    @OptIn(UnstableApi::class)
     private fun connect(player: MpvPlayer, host: PlaybackHost) {
         val settings = host.playerSettings
         player.onRemember = host::onLeftAt

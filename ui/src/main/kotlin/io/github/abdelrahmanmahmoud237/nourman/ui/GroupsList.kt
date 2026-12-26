@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,7 +158,7 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
     val entrance = rememberEntrance(visible && groups.isLoaded && hasCome())
     val saved by model.columns.collectAsStateWithLifecycle()
     // Kept here as well, because saving takes longer than the fingers wait.
-    var columns by remember(saved) { mutableStateOf(saved) }
+    var columns by remember(saved) { mutableIntStateOf(saved) }
     val songId = player.current?.songId
     val playing by remember(songId) { songId?.let(model::details) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
     if (start > 0 && !groups.isLoaded) return
