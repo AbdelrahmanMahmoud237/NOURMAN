@@ -454,7 +454,7 @@ internal fun Recent.name(resources: Resources): String =
 /** What was played from last, two beside each other. */
 @Composable
 private fun Recents(desk: Desk, ui: LibraryUi, recents: List<Recent>, entrance: Entrance) {
-    val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else if (isWide()) 3 else 2
+    val columns = minOf(recents.size, if (LocalDensity.current.fontScale > 1.3f) 1 else if (isWide()) 3 else 2)
     val line = Nour.colors.line
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).border(1.dp, line)) {
         recents.chunked(columns).forEachIndexed { y, row ->

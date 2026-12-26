@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -428,7 +427,7 @@ private fun SelectionBar(desk: Desk, ui: LibraryUi) {
     var count by remember { mutableIntStateOf(ui.selected.size) }
     if (ui.selected.isNotEmpty()) count = ui.selected.size
     Row(
-        Modifier.fillMaxWidth().background(Nour.colors.raised).lineBelow().statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().barGround().statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(Icons.Close, stringResource(R.string.clear_selection), Modifier.weight(1f)) { desk.send(LibraryAction.ClearSelection) }

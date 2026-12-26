@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -137,7 +140,11 @@ private fun TextPage(send: (LyricsAction) -> Unit, editor: Editor, ui: LyricsUi,
                 textStyle = Nour.type.large.copy(color = Nour.colors.text, textAlign = TextAlign.Start), cursorBrush = SolidColor(Nour.colors.accent),
             )
         }
-        Column(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+        // While somebody types, a small screen has no room for anything but the words.
+        val density = LocalDensity.current
+        val keyboard = WindowInsets.ime
+        val typing by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+        if (!typing) Column(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
             ui.lyrics?.let { Text(stringResource(it.source.label), style = Nour.type.small, color = Nour.colors.muted) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(stringResource(R.string.open_lyrics_file)) { open.launch(arrayOf("*/*")) }

@@ -292,20 +292,30 @@ private fun Tools(
     tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onDesign: () -> Unit, onSimilar: (() -> Unit)?, onVibes: (() -> Unit)?, onLyrics: () -> Unit, onQueue: () -> Unit,
 ) = Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
     IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
-    Row(Modifier.weight(1f), Arrangement.End) {
-        // On a narrow screen they share the room.
-        val part = Modifier.weight(1f, false)
+    AtTheEnd(Modifier.weight(1f)) {
         for (tool in tools) when (tool) {
             Tool.SOUND -> IconButton(
-                Icons.Sound, stringResource(R.string.sound_and_sleep), part, tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
+                Icons.Sound, stringResource(R.string.sound_and_sleep), tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
                 state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
             )
-            Tool.LOOK -> IconButton(Icons.Appearance, stringResource(R.string.look_of_song), part, onClick = onDesign)
-            Tool.VIBES -> if (onVibes != null) IconButton(Icons.Vibe, stringResource(R.string.vibes_of_song), part, onClick = onVibes)
-            Tool.SIMILAR -> if (onSimilar != null) IconButton(Icons.Radio, stringResource(R.string.similar_songs), part, onClick = onSimilar)
-            Tool.LYRICS -> IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), part, onClick = onLyrics)
-            Tool.QUEUE -> IconButton(Icons.Queue, stringResource(R.string.queue), part, onClick = onQueue)
+            Tool.LOOK -> IconButton(Icons.Appearance, stringResource(R.string.look_of_song), onClick = onDesign)
+            Tool.VIBES -> if (onVibes != null) IconButton(Icons.Vibe, stringResource(R.string.vibes_of_song), onClick = onVibes)
+            Tool.SIMILAR -> if (onSimilar != null) IconButton(Icons.Radio, stringResource(R.string.similar_songs), onClick = onSimilar)
+            Tool.LYRICS -> IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
+            Tool.QUEUE -> IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
         }
+    }
+}
+
+/** Buttons at the end of a row. On a narrow screen they share the room. Where that makes them too small, they stand in two rows. */
+@Composable
+private fun AtTheEnd(modifier: Modifier, buttons: @Composable () -> Unit) = Layout(buttons, modifier) { parts, size ->
+    val inRow = if (size.maxWidth >= parts.size * 44.dp.roundToPx()) parts.size else (parts.size + 1) / 2
+    val width = minOf(48.dp.roundToPx(), size.maxWidth / inRow.coerceAtLeast(1))
+    val rows = parts.map { it.measure(Constraints.fixedWidth(width)) }.chunked(inRow.coerceAtLeast(1))
+    val height = rows.firstOrNull()?.maxOf { it.height } ?: 0
+    layout(size.maxWidth, rows.size * height) {
+        rows.forEachIndexed { y, row -> row.forEachIndexed { x, part -> part.placeRelative(size.maxWidth - (row.size - x) * width, y * height) } }
     }
 }
 

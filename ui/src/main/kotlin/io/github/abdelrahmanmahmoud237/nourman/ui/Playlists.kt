@@ -140,11 +140,19 @@ private fun TargetRow(icon: Glyph, name: String, depth: Int, onClick: () -> Unit
 
 /** The name of something new, and the button that makes it. */
 @Composable
-internal fun DraftName(draft: Draft, send: (LibraryAction) -> Unit) = Column(
-    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.Start,
-) {
-    SearchField(draft.name, stringResource(R.string.name), Modifier.fillMaxWidth(), { send(LibraryAction.SaveDraft) }) { send(LibraryAction.ChangeDraft(draft.copy(name = it))) }
-    SaveButton(draft, send)
+internal fun DraftName(draft: Draft, send: (LibraryAction) -> Unit) {
+    val field = @Composable { modifier: Modifier ->
+        SearchField(draft.name, stringResource(R.string.name), modifier, { send(LibraryAction.SaveDraft) }) { send(LibraryAction.ChangeDraft(draft.copy(name = it))) }
+    }
+    val around = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+    // On a turned phone the keyboard leaves no room below the name.
+    if (isWide()) Row(around, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        field(Modifier.weight(1f))
+        SaveButton(draft, send)
+    } else Column(around, Arrangement.spacedBy(16.dp)) {
+        field(Modifier.fillMaxWidth())
+        SaveButton(draft, send)
+    }
 }
 
 @Composable

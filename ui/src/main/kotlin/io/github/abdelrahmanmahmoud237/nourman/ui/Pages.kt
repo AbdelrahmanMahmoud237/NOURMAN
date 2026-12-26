@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -113,16 +114,17 @@ internal fun LazyGridState.gone(): Float =
  */
 @Composable
 internal fun TopBar(title: String, gone: () -> Float, onBack: (() -> Unit)?, solid: Boolean = false, actions: @Composable RowScope.() -> Unit) {
-    val colors = Nour.colors
     val shine = LocalShine.current
+    val sides = WindowInsets.safeDrawing
     fun change() = ((gone() - 0.65f) / 0.35f).coerceIn(0f, 1f)
     Box(Modifier.fillMaxWidth().drawBehind {
-        shine.draw?.let { draw -> clipRect { translate(top = size.height) { draw(shine.strength()) } } }
-        val change = change()
-        val line = 1.dp.toPx()
-        if (solid && change > 0f) drawRect(colors.raised, alpha = change)
-        if (change > 0f) drawRect(colors.line, Offset(0f, size.height - line), Size(size.width, line), change)
-    }.statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp)) {
+        val draw = shine.draw ?: return@drawBehind
+        fun light(left: Float, right: Float, bottom: Float) { if (right > left) clipRect(left, 0f, right, bottom) { translate(top = size.height) { draw(shine.strength()) } } }
+        light(0f, size.width, size.height)
+        // Beside the page it also falls on the strip of the camera, all the way down.
+        light(-sides.getLeft(this, layoutDirection).toFloat(), 0f, 100 * size.height)
+        light(size.width, size.width + sides.getRight(this, layoutDirection), 100 * size.height)
+    }.barGround(solid, ::change).statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(Icons.Back, stringResource(R.string.back), onClick = onBack)
             Box(Modifier.weight(1f).fillMaxHeight().clipToBounds(), Alignment.CenterStart) {
@@ -139,6 +141,22 @@ internal fun TopBar(title: String, gone: () -> Float, onBack: (() -> Unit)?, sol
             }
             actions()
         }
+    }
+}
+
+/** The ground of a bar and the line below it. They go on beside the page, up to the edge of a turned screen. */
+@Composable
+internal fun Modifier.barGround(solid: Boolean = true, there: () -> Float = { 1f }): Modifier {
+    val colors = Nour.colors
+    val sides = WindowInsets.safeDrawing
+    return drawBehind {
+        val alpha = there()
+        if (alpha <= 0f) return@drawBehind
+        val left = -sides.getLeft(this, layoutDirection).toFloat()
+        val width = size.width - left + sides.getRight(this, layoutDirection)
+        val line = 1.dp.toPx()
+        if (solid) drawRect(colors.raised, Offset(left, 0f), Size(width, size.height), alpha)
+        drawRect(colors.line, Offset(left, size.height - line), Size(width, line), alpha)
     }
 }
 

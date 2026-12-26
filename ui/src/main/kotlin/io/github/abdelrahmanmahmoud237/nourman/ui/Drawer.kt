@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -79,6 +81,8 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState) {
     val colors = Nour.colors
     val name = title(shown)
     val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // On a turned phone a keyboard leaves so little that nothing may be given away.
+    val most = if (isWide()) height - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else height * 0.88f
     val close = stringResource(R.string.close)
     Box(
         Modifier.fillMaxSize().drawBehind { drawRect(colors.shadow, alpha = 0.72f * sheet.fraction) }
@@ -89,7 +93,7 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState) {
             Modifier.widthIn(max = 640.dp).fillMaxWidth().onSizeChanged { sheet.travel = it.height.toFloat() }
                 .graphicsLayer { translationY = (1 - sheet.fraction) * size.height }.horizon(sheet, colors.raised)
                 .background(colors.raised).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = name }
-                .heightIn(max = height * 0.88f).animateContentSize(Nour.settle()).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+                .heightIn(max = most).animateContentSize(Nour.settle()).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f).semantics { heading() }, Nour.type.large.copy(fontSize = Nour.type.large.fontSize * 1.18f))

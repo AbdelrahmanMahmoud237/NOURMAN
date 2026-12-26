@@ -45,7 +45,8 @@
 - Text runs in the direction of its content and is aligned by the layout: `Typography.on(direction)` sets both, so an English name in an Arabic layout keeps its full stops and brackets. What runs left to right in every language (time, charts) goes into `Directed(LayoutDirection.Ltr) { }`; never provide `LocalLayoutDirection` directly, because the alignment has to change, too. Lyrics stay aligned by their own language.
 - A translation into a right-to-left language that begins with a Latin word needs U+200F in front.
 - Android before 9 counts negative letter spacing also for letters hidden behind "…", so `display` has none from right to left.
-- `isWide()` is a turned phone. There the closed player stands beside the bar, pictures beside the text, and the name of a list beside its tools.
+- `isWide()` is a turned phone. There the closed player stands beside the bar, pictures beside the text, and the name of a list beside its tools. A keyboard leaves about 120 dp, so a panel may use the whole height, and "Save" stands beside the name.
+- Beside a page of a turned phone lies the strip of the camera (`sidesPadding`). Light and bars must go on there (`barGround`, `TopBar`), or the page seems to be cut off.
 - `Modifier.dissolves(top, bottom)` lets content fade at an edge without a layer for all of it.
 
 ## Gestures
