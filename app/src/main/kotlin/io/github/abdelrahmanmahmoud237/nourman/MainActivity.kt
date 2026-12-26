@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
                 library.send(LibraryAction.PermissionChanged)
             }
         }
-        // Reading files competes with loading the first list, so it starts after that, or soon if there is no list.
-        fullyDrawnReporter.addOnReportDrawnListener(app::startLibrary)
+        // Reading files competes with the first page. That tells just before it is drawn, and needs a moment to come in. Not all pages tell.
+        fullyDrawnReporter.addOnReportDrawnListener { window.decorView.postDelayed(app::startLibrary, 1000) }
         window.decorView.postDelayed(app::startLibrary, 3000)
     }
 

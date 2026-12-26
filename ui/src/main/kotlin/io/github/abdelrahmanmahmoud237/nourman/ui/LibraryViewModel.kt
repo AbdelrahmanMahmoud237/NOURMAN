@@ -43,6 +43,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Vibe
 import io.github.abdelrahmanmahmoud237.nourman.library.VibeChoice
 import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -321,7 +322,7 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
     }
 
     internal val statistics by lazy { Statistics(library.listening) }
-    internal val home by lazy { Home(library) }
+    internal val home by lazy { Home(library, viewModelScope) }
     fun history(): Flow<PagingData<Past>> = keep("history") {
         library.listening.history().map { all ->
             all.map<Listen, Past> { Past.Heard(it) }.insertSeparators { before, after ->
@@ -383,6 +384,10 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 val byId = library.playlists.first().associateBy { it.id }
                 mutableState.update { ui -> if (ui.trail == restored.first.trail) ui.copy(trail = ui.trail + rest.current(byId)) else ui }
             }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            // The main thread is busy with the first page now, and that page is not complete without its mix.
+            if ((restored?.first?.tab ?: (application as AppearanceHost).appearance.stored.await().bar.first()) == Tab.HOME) home.begin()
         }
         viewModelScope.launch {
             // The app opens with the first list of the bar.

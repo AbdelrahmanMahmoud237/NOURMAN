@@ -44,11 +44,13 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.calm
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +80,10 @@ class Appearance(context: Context, private val library: Library) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Storage.handler)
     internal val fonts = LyricsFonts(app)
+    /** What was saved. It is there before [custom], which waits until the main thread has time. */
+    internal val stored: Deferred<Custom> = scope.async(Dispatchers.Default) {
+        Custom.decode(runCatching { app.appearance.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap())
+    }
     private val mutableCustom = MutableStateFlow<Custom?>(null)
     /** Null until it was read, which takes a moment after the app starts. */
     val custom: StateFlow<Custom?> = mutableCustom
@@ -110,8 +116,7 @@ class Appearance(context: Context, private val library: Library) {
         }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch { combine(mutableCustom.filterNotNull().map { it.lowPower }, saver, ::Pair).collect { (mode, saver) -> setCalm(mode, saver) } }
         scope.launch {
-            val saved = runCatching { app.appearance.data.first().asMap() }.getOrDefault(emptyMap()).map { (key, value) -> key.name to value.toString() }.toMap()
-            val custom = Custom.decode(saved)
+            val custom = stored.await()
             // Before the first picture of the app is drawn.
             setCalm(custom.lowPower, saver.value)
             mutableCustom.value = custom

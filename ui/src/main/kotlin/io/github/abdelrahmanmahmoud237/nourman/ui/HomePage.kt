@@ -139,7 +139,7 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
     val dial = remember(sky) { Dial(scope, sky, home.turned.value) }
     LaunchedEffect(dial) { snapshotFlow { if (dial.isTurned) dial.at else null }.collect { home.turned.value = it } }
 
-    val tonight = rememberLive(visible, night, home.knownTonight) { home.tonight(night, sky) }
+    val tonight = rememberLive(visible, night, home.knownTonight) { home.tonight(night) }
     val season = inReview(today)
     val week = remember(today, words) { Period.of(Stretch.WEEK, today, weekStart(words.locale)) }
     val heard = rememberLive(visible, week to season, home.knownHeard) { home.heard(week, season) }

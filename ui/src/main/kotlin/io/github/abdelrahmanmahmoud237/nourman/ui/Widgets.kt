@@ -190,7 +190,7 @@ class Widgets(context: Context, private val library: Library, private val covers
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Storage.handler)
     private val jobs = EnumMap<WidgetKind, Job>(WidgetKind::class.java)
     private val starting = Mutex()
-    private val home = Home(library)
+    private val home = Home(library, scope)
 
     internal fun launch(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
@@ -301,7 +301,7 @@ class Widgets(context: Context, private val library: Library, private val covers
     private fun tonight(): Flow<Face> {
         val (night, isEvening) = Home.night(LocalDateTime.now())
         val sky = Home.sky(night)
-        val songs = home.tonight(night, Dial.of(sky)).map { it.songs.size }.distinctUntilChanged()
+        val songs = home.tonight(night).map { it.songs.size }.distinctUntilChanged()
         return combine(style, songs) { style, songs -> TonightFace(style, fullMoon(app), sky, isEvening, songs) }
     }
 
@@ -424,7 +424,7 @@ class Widgets(context: Context, private val library: Library, private val covers
             withTimeoutOrNull(WAIT_MS) {
                 if (deed == Deed.TONIGHT) {
                     val (night, _) = Home.night(LocalDateTime.now())
-                    val songs = home.tonight(night, Dial.of(Home.sky(night))).first().songs
+                    val songs = home.tonight(night).first().songs
                     if (songs.isEmpty()) return@withTimeoutOrNull
                     connection.send(PlayerAction.PlaySongs(songs, inOrder = true))
                     connection.state.first { it.isPlaying }

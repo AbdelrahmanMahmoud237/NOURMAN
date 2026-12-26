@@ -25,36 +25,50 @@ import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
 /** What the home page shows, besides what [Statistics] counts. What was read last is there at once when the page comes back. */
-internal class Home(private val library: Library) {
+internal class Home(private val library: Library, private val scope: CoroutineScope) {
     /** How far the user has turned the moon, see [Dial.at]. Null leaves it as it is in the sky. */
     val turned = MutableStateFlow<Float?>(null)
 
     // While a scan finds song after song, the page must not change all the time.
     private val songs: Flow<Int> get() = library.songCount().distinctUntilChanged().conflate().transform { emit(it); delay(PAUSE_MS) }
 
-    /** The mix for the night of [day], when the moon stands at [sky]. */
-    fun tonight(day: LocalDate, sky: Float): Flow<Tonight> {
+    private var shared: Pair<LocalDate, Flow<Tonight>>? = null
+
+    /** The mix for the night of [day]. It is read once for all who ask at the same time, and again for those who ask later. */
+    @Synchronized fun tonight(day: LocalDate): Flow<Tonight> {
+        shared?.let { (known, mix) -> if (known == day) return mix }
+        val sky = Dial.of(sky(day))
         val light = turned.map { (Dial.light(it ?: sky) * STEPS).roundToInt() / STEPS }.distinctUntilChanged()
         // Among a few songs there are no quiet and no lively ones, so the moon may only choose once the app knows many of them.
         val known = library.analysisCount.map { (it.heard >= ENOUGH || it.heard > it.left) to (it.left == 0) }.distinctUntilChanged()
         return combine(songs, known, light) { _, (enough, all), light -> light.takeIf { enough } to all }.conflate()
             .map { (light, all) -> library.tonight(light, day.toEpochDay()).copy(allHeard = all) }.onEach { knownTonight = it }
+            .flowOn(Dispatchers.Default).shareIn(scope, SharingStarted.WhileSubscribed(PAUSE_MS, 0), 1).also { shared = day to it }
     }
-    var knownTonight: Tonight? = null
+
+    /** Begins to read the mix before the page asks for it. */
+    fun begin() {
+        scope.launch { tonight(night(LocalDateTime.now()).first).first() }
+    }
+    @Volatile var knownTonight: Tonight? = null
         private set
 
     fun mixes(day: LocalDate): Flow<List<Mix>> = songs.map { library.mixes(day.toEpochDay()) }.onEach { knownMixes = it }
