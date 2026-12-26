@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no tracking, no ads.
 
-**Status: all nine phases are built, version 0.10.0. There is no signed release yet. Version 0.9.0 was tried on one phone with Android 16; what is new since then ran only on emulators so far.**
+**Status: all nine phases are built, version 0.10.1. There is no signed release yet. Version 0.9.0 was tried on one phone with Android 16; 0.10.0 was only installed and started there. What is new since then ran only on emulators so far.**
 
 <p align="center">
   <img src="docs/media/motion.webp" width="270" alt="Moving picture: the moon is turned, pages pass over each other, an album opens, and the player follows the finger">
@@ -84,6 +84,11 @@ What you hear adds up to statistics that never leave the phone, except in a back
 
 ## Home screen widgets
 Player (from a strip to a large card with the next songs), Eclipse (the cover as a moon on your wallpaper; a tap plays or pauses), Tonight's moon, Listening this week, and Jump back in. They use the colors of the app, and you choose how much of your wallpaper shines through. Add them on your home screen, or under More, Home screen widgets.
+
+## Pass it on
+Under More, Send NOURMAN. The app hands over the very file it was installed from, so every phone that has it can give it to the next one, for example with Quick Share. It needs no internet and no extra permission, and nothing else goes along: no music, no lists, no settings. Bluetooth works only with some phones, because plain Android refuses apps that come that way.
+
+On the other phone, open the file in the file manager. Android lets only some apps install others, and with the rest, such as Link to Windows, nothing happens at all.
 
 ## Library
 - Finds music in Android's media index and in folders you add. Android 8 hides Opus, APE and tracker files from its music list, so the scanner looks at all files.

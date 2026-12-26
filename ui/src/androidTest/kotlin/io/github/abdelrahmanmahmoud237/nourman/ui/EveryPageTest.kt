@@ -314,7 +314,7 @@ class EveryPageTest {
 
     @Test fun otherPages() {
         for ((screen, sign) in mapOf(
-            Screen.MORE to text(R.string.tab_listening), Screen.SOURCES to "", Screen.LYRICS to "", Screen.MISSING to "", Screen.HISTORY to "", Screen.WIDGETS to text(R.string.widget_player), Screen.SEARCH to "",
+            Screen.MORE to text(R.string.tab_listening), Screen.SOURCES to "", Screen.LYRICS to "", Screen.MISSING to "", Screen.HISTORY to "", Screen.WIDGETS to text(R.string.widget_player), Screen.SEND to text(R.string.send_app_help), Screen.SEARCH to "",
         )) {
             send(LibraryAction.OpenScreen(screen))
             look("page-${screen.name.lowercase()}", sign)

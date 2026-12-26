@@ -276,6 +276,7 @@ private fun Opened(desk: Desk, ui: LibraryUi, player: PlayerState) {
             Screen.SOURCES -> SourcesPage(desk, ui)
             Screen.LYRICS -> ImportPage(desk, ui)
             Screen.WIDGETS -> WidgetsPage(desk, ui)
+            Screen.SEND -> SendPage(desk, ui)
             Screen.MISSING -> MissingPage(desk, ui)
             Screen.HISTORY -> HistoryPage(desk, ui, player)
         }

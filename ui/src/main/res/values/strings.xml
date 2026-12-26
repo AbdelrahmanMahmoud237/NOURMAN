@@ -695,6 +695,16 @@
     <string name="open_app">Open NOURMAN</string>
     <string name="add">Add</string>
     <string name="widget_add">Add %1$s to the home screen</string>
+    <string name="send_app">Send NOURMAN</string>
+    <string name="send_app_help">Send the app to a phone near you, for example with Quick Share. It needs no internet, and none of your music, lists or settings go along. Some phones refuse apps that come over Bluetooth.</string>
+    <string name="version">Version %1$s</string>
+    <string name="for_android">Android 8 or newer</string>
+    <string name="other_phone">On the other phone</string>
+    <string name="send_step_accept">Accept the file.</string>
+    <string name="send_step_open">Open it in the file manager, usually under Downloads. Other apps may not be allowed to install anything, and then nothing happens.</string>
+    <string name="send_step_allow">Allow the file manager to install apps if Android asks, and tap Install.</string>
+    <string name="free_software">NOURMAN is free software. You may use it, change it and pass it on under the GNU General Public License, version 3 or later. There is no warranty. The source code is at %1$s.</string>
+    <string name="source_address" translatable="false">github.com/AbdelrahmanMahmoud237/NOURMAN</string>
     <string name="mix_tonight">Tonight\'s mix</string>
     <string name="mix_tonight_help">As lively as the moon is bright. It begins quietly, rises to the middle and sets again.</string>
     <string name="mix_lot_help">Drawn by lot, and different every day.</string>

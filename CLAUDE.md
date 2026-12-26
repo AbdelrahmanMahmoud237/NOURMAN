@@ -197,6 +197,9 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 ## Release
 - See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.
 - The Baseline Profile in `app/src/main/generated/baselineProfiles` is source. CI makes a new one per pull request (artifact `baseline-profile`), because it needs Android 13. Look at it before committing it.
+- "Send NOURMAN" (`SendPage.kt`) hands over `sourceDir` through a provider of its own, `AppFile`, without a copy. What gets passed on is what was installed, so a build that leaves this PC needs all processors phones have (`-Pnourman.abis=arm64-v8a,armeabi-v7a`) and a `versionCode` of its own. `LICENSE` and `THIRD_PARTY_NOTICES.md` travel in it (`assets/licenses`).
+- Android's installer closes without a word if the app a file is opened from does not declare `REQUEST_INSTALL_PACKAGES` (Link to Windows, for example). The file is fine then: it has to be opened in the file manager.
+- Plain Android takes no apps over Bluetooth: `ACCEPTABLE_SHARE_INBOUND_TYPES` of its Bluetooth app has ZIP, but not APK. Some makers, such as Xiaomi, added it. So the page names Quick Share, and an APK for Bluetooth goes into a ZIP.
 - After installing, Android compiles by the profile only later (at night, on the charger). To measure what it does: start once, wait, stop, then `cmd package compile -m speed-profile -f <app>`.
 - When comparing two builds, install them in turns and look at medians: other programs on the PC change the numbers more than most code does.
 - CI builds the release twice in different folders and compares the APKs. No dates, random values or paths may get in; own native libraries have no build ID for that reason.

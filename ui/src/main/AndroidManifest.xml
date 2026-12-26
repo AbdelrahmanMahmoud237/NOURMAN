@@ -9,6 +9,12 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared" />
         </provider>
+        <!-- The same for the app itself, which the user can pass on to another phone. -->
+        <provider
+            android:name=".AppFile"
+            android:authorities="${applicationId}.app"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- Widgets on the home screen. They stay bound to these names. -->
         <receiver android:name=".PlayerWidget" android:exported="false" android:label="@string/widget_player">
             <intent-filter>

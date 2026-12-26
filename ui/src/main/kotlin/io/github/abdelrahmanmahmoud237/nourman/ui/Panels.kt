@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -80,6 +81,7 @@ internal fun PlainPage(desk: Desk, ui: LibraryUi, title: Int, help: Int? = null,
 internal fun MorePage(desk: Desk, ui: LibraryUi) {
     val open by desk.model.importCount.collectAsState(0)
     val others = LocalCustom.current.tabs.shown - ui.bar.toSet()
+    val whole = AppFile.isWhole(LocalContext.current)
     PlainPage(desk, ui, R.string.more) { entrance ->
         items(others.size, { others[it].name }) { MoreRow(others[it].icon, stringResource(others[it].label), entrance, 1 + it) { desk.send(LibraryAction.OpenTab(others[it])) } }
         item { Text("", Modifier.padding(top = 8.dp)) }
@@ -92,6 +94,7 @@ internal fun MorePage(desk: Desk, ui: LibraryUi) {
                 Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 6 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
             ) { desk.send(LibraryAction.OpenScreen(Screen.LYRICS)) }
         }
+        if (whole) item { MoreRow(Icons.Share, stringResource(R.string.send_app), entrance, 7 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SEND)) } }
     }
 }
 

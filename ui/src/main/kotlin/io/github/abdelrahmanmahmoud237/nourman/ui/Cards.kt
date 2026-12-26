@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -294,8 +292,5 @@ private suspend fun keep(layer: GraphicsLayer, open: () -> OutputStream?): Boole
 private suspend fun share(context: Context, layer: GraphicsLayer, name: String) {
     val file = File(context.cacheDir, "shared").run { mkdirs(); File(this, "nourman.png") }
     if (!keep(layer) { file.outputStream() }) return
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.shared", file)
-    val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newRawUri(name, uri)
-    context.startActivity(Intent.createChooser(send, null))
+    context.handOver(FileProvider.getUriForFile(context, "${context.packageName}.shared", file), "image/png", name)
 }

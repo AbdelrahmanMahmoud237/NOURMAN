@@ -99,7 +99,7 @@ data class Draft(
 )
 
 /** Pages that are not lists of music. */
-enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING, HISTORY, WIDGETS }
+enum class Screen { SEARCH, MORE, SOURCES, LYRICS, MISSING, HISTORY, WIDGETS, SEND }
 
 /** A page that lies on top of a list of the bar. */
 sealed interface Place {
