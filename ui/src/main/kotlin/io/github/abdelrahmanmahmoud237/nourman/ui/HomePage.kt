@@ -224,11 +224,12 @@ private fun Hero(
             (0.9f + 0.1f * alpha).let { scaleX = it; scaleY = it }
         }.size(diameter))
     }
+    val called by remember(dial) { derivedStateOf { moonName(Dial.phase(dial.at)) } }
     val name = @Composable {
         Column(Modifier.padding(horizontal = 20.dp)) {
             ListName(title, null, entrance)
             Text(
-                stringResource(moonName(remember(dial) { Dial.phase(dial.sky) })), Modifier.widthIn(max = if (wide || large) Dp.Unspecified else 104.dp).arrives(entrance, 2, Arrivals.Rise),
+                stringResource(called), Modifier.widthIn(max = if (wide || large) Dp.Unspecified else 104.dp).arrives(entrance, 2, Arrivals.Rise),
                 Nour.type.small, Nour.colors.muted, 2,
             )
         }
