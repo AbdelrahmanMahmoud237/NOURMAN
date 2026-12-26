@@ -17,8 +17,9 @@ import kotlin.concurrent.withLock
 class Pipe(val input: InputStream, val output: OutputStream, val address: String?, val close: () -> Unit)
 
 /**
- * Carries messages over a [Pipe]. Files wait for everything else, piece by piece, because music that plays together cannot wait for
- * them. The time of a [Message.Probe] and [Message.Echo] is written down at the last moment.
+ * Carries messages over a [Pipe]. Files wait for everything else, piece by piece, because music that plays together cannot wait for them.
+ * That would not help if hundreds of kilobytes already lay in the buffers of the radio, so only [window] bytes of files are ever on the way.
+ * The time of a [Message.Probe] and [Message.Echo] is written down at the last moment.
  */
 internal class Link(private val pipe: Pipe, private val now: () -> Long, private val listener: Listener) {
     /** Both are called on the thread that reads. Taking long there slows the other phone down, which is right for files. */
@@ -32,8 +33,11 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
     private val changed = lock.newCondition()
     private val urgent = ArrayDeque<Message>()
     private var bulk: Message? = null
+    private var underway = 0
     private var quietUntil = 0L
     private var ending = false
+    /** Bytes of files that may be on the way. A large one is faster, a small one lets everything else through sooner. */
+    @Volatile var window = WINDOW
     @Volatile var closed = false; private set
     /** When something was heard from the other phone for the last time. */
     @Volatile var heardAt = now(); private set
@@ -57,8 +61,8 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
         !closed
     }
 
-    /** Holds files back for a moment, so that clocks can be compared without them in the way. */
-    fun keepQuiet(nanos: Long) = lock.withLock { quietUntil = now() + nanos }
+    /** Bytes of files that were sent, but did not arrive yet as far as known. */
+    val unconfirmed: Int get() = lock.withLock { underway }
 
     /** Says what is left to say, and hangs up. */
     fun end() = lock.withLock { ending = true; changed.signalAll() }
@@ -74,8 +78,9 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
             urgent.removeFirstOrNull()?.let { return it }
             if (ending) return null
             val quiet = quietUntil - now()
-            if (bulk != null && quiet <= 0) return bulk
-            if (bulk != null) changed.awaitNanos(quiet) else changed.await()
+            val fits = bulk !is Message.Chunk || underway < window
+            if (bulk != null && fits && quiet <= 0) return bulk
+            if (bulk != null && fits) changed.awaitNanos(quiet) else changed.await()
         }
         @Suppress("UNREACHABLE_CODE") null
     }
@@ -86,13 +91,16 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
             while (true) {
                 val message = next() ?: break
                 val timed = when (message) {
-                    is Message.Probe -> message.copy(sent = now())
+                    is Message.Probe -> message.copy(sent = now()).also { if (it.quiet) lock.withLock { quietUntil = it.sent + QUIET } }
                     is Message.Echo -> message.copy(answered = now())
                     else -> message
                 }
                 Wire.write(out, timed)
                 out.flush()
-                lock.withLock { if (bulk === message) { bulk = null; changed.signalAll() } }
+                lock.withLock {
+                    if (message is Message.Chunk) underway += message.size
+                    if (bulk === message) { bulk = null; changed.signalAll() }
+                }
             }
             // The other side reads until the end. Hanging up at once could swallow the last words.
             if (!closed) Thread.sleep(LAST_WORDS_MS)
@@ -103,13 +111,24 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
     private fun read() {
         try {
             val input = DataInputStream(BufferedInputStream(pipe.input, Wire.CHUNK + 64))
+            var taken = 0
             while (!closed) {
                 val message = Wire.read(input)
                 val at = now()
                 heardAt = at
                 when (message) {
                     null -> Unit
-                    is Message.Probe -> send(Message.Echo(message.sent, at, 0))
+                    is Message.Probe -> {
+                        if (message.quiet) lock.withLock { quietUntil = at + QUIET }
+                        send(Message.Echo(message.sent, at, 0))
+                    }
+                    is Message.Took -> lock.withLock { underway = (underway - message.bytes).coerceAtLeast(0); changed.signalAll() }
+                    is Message.Chunk -> {
+                        listener.onMessage(this, message, at)
+                        // Only now, so that a slow memory card slows down the other phone.
+                        taken += message.size
+                        if (taken >= CONFIRM) { send(Message.Took(taken)); taken = 0 }
+                    }
                     else -> listener.onMessage(this, message, at)
                 }
             }
@@ -125,5 +144,11 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
         closed
     }
 
-    private companion object { const val LAST_WORDS_MS = 150L }
+    companion object {
+        const val WINDOW = 64 * 1024
+        const val SMALL_WINDOW = 24 * 1024
+        private const val CONFIRM = 12 * 1024
+        private const val QUIET = 250_000_000L
+        private const val LAST_WORDS_MS = 150L
+    }
 }

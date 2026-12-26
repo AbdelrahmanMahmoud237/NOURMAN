@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.near
 
+import io.github.abdelrahmanmahmoud237.nourman.player.Beat
+import io.github.abdelrahmanmahmoud237.nourman.player.Phase
+import io.github.abdelrahmanmahmoud237.nourman.player.Wish
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -12,83 +15,65 @@ import java.io.IOException
  * A song as two phones can recognize it. [hash] and [size] belong to the file, [startMs] tells the songs in one long file apart. If the
  * other phone has the song from elsewhere, its names and its length have to do.
  */
-data class Card(val hash: String, val size: Long, val startMs: Long, val title: String, val artist: String?, val album: String?, val durationMs: Long)
+data class Card(
+    val hash: String, val size: Long, val startMs: Long, val title: String, val artist: String?, val album: String?, val durationMs: Long,
+)
 
 /** A place in the queue of the phone that leads. The same song can be there twice, with different keys. */
 data class Slot(val key: Long, val song: Card)
 
 /** A file that one phone offers to the other. */
-data class Parcel(val name: String, val size: Long, val hash: String, val title: String, val artist: String?)
-
-/** What the phone that follows would like. Both may pause and skip, but only one phone decides when. */
-sealed interface Wish {
-    data object Play : Wish
-    data object Pause : Wish
-    data object Next : Wish
-    data object Previous : Wish
-    data class Seek(val positionMs: Long) : Wish
-}
-
-/** What the phone that leads says about its music. [at] is the time on its own clock, in nanoseconds. */
-data class Beat(
-    val key: Long, val positionMs: Double, val at: Long, val playing: Boolean, val speed: Float, val pitch: Float,
-    /** Measured, and not just what the player expects. */
-    val exact: Boolean,
-)
-
-/** How it is going for the phone that follows. */
-enum class Phase {
-    /** Looks for the song or the right place in it. */
-    JOINING,
-    IN_STEP,
-    PAUSED,
-    /** The song is not on this phone. */
-    MISSING,
-    /** A call or another app has the sound now. */
-    AWAY,
-}
+data class Parcel(val name: String, val size: Long, val hash: String, val title: String, val artist: String?, val album: String?)
 
 /** What two phones say to each other. */
 internal sealed interface Message {
     data class Hello(val version: Int, val id: Long, val name: String) : Message
-    /** Asks for the time. All times are nanoseconds on the clock of whoever wrote them. */
-    data class Probe(val sent: Long) : Message
-    data class Echo(val sent: Long, val received: Long, val answered: Long) : Message
-    /** The other one shall know that this phone does not want or need the connection any more. */
+    /** The other one shall know that this phone does not need the connection any more. */
     data object Bye : Message
+    /**
+     * Asks for the time. All times are nanoseconds on the clock of whoever wrote them. With [quiet] the other phone holds files back for a
+     * moment, because more questions follow.
+     */
+    data class Probe(val sent: Long, val quiet: Boolean) : Message
+    data class Echo(val sent: Long, val received: Long, val answered: Long) : Message
+    /** So many bytes of files have arrived. */
+    data class Took(val bytes: Int) : Message
 
     // Playing together.
-    data class Invite(val song: Card) : Message
-    data class Reply(val yes: Boolean) : Message
+    /** [song] is null if nothing plays yet. With [again] the two played together until their connection broke off. */
+    data class Invite(val number: Int, val song: Card?, val again: Boolean) : Message
+    data class Reply(val number: Int, val yes: Boolean) : Message
     data class Program(val slots: List<Slot>) : Message
     data class Tick(val beat: Beat) : Message
     data class Please(val wish: Wish) : Message
     /** [lateMs] is how much later the music is heard here. */
-    data class Report(val phase: Phase, val lateMs: Double?, val missing: List<Long>) : Message
-    /** Send me these. */
-    data class Ask(val keys: List<Long>) : Message
+    data class Report(val phase: Phase, val lateMs: Double?) : Message
     data object Leave : Message
+    /** Send me these. */
+    data class Ask(val songs: List<Card>) : Message
 
     // Sending songs.
-    /** [asked] if the other one wanted them. */
-    data class Offer(val id: Long, val parcels: List<Parcel>, val asked: Boolean) : Message
-    /** Empty if none is wanted. */
-    data class Accept(val id: Long, val wanted: List<Int>) : Message
+    /** Without any: the songs that the other phone asked for will not come. */
+    data class Offer(val id: Long, val parcels: List<Parcel>) : Message
+    /** [here] is how many are there already. Neither wanted nor here means: no, thank you. */
+    data class Accept(val id: Long, val wanted: List<Int>, val here: Int) : Message
     data class File(val id: Long, val index: Int) : Message
     class Chunk(val bytes: ByteArray, val size: Int = bytes.size) : Message
+    /** [digest] is that of the whole file, or empty if it could not be read to its end. */
     class End(val index: Int, val digest: ByteArray) : Message
-    data class Got(val index: Int, val ok: Boolean) : Message
+    data class Got(val id: Long, val index: Int, val ok: Boolean) : Message
     data class Stop(val id: Long) : Message
 }
 
 /** Turns messages into bytes and back. What comes in is not trusted: everything has a limit. */
 internal object Wire {
+    /** Phones with different ones cannot talk to each other. Messages may be added without a new one: older phones skip them. */
     const val VERSION = 1
-    const val MAX_PARCELS = 1000
+    const val MAX_PARCELS = 2000
     const val MAX_SLOTS = 20
     const val CHUNK = 8 * 1024
-    private const val MAX_FRAME = 2 * 1024 * 1024
-    private const val MAX_TEXT = 300
+    private const val MAX_FRAME = 8 * 1024 * 1024
+    private const val MAX_TEXT = 200
 
     fun write(out: DataOutputStream, message: Message) {
         if (message is Message.Chunk) { // the only one worth not copying
@@ -118,62 +103,72 @@ internal object Wire {
 
     private fun DataOutputStream.body(m: Message): Int = when (m) {
         is Message.Hello -> 1.also { writeInt(m.version); writeLong(m.id); text(m.name) }
-        is Message.Probe -> 2.also { writeLong(m.sent) }
+        is Message.Probe -> 2.also { writeLong(m.sent); writeBoolean(m.quiet) }
         is Message.Echo -> 3.also { writeLong(m.sent); writeLong(m.received); writeLong(m.answered) }
-        is Message.Invite -> 4.also { card(m.song) }
-        is Message.Reply -> 5.also { writeBoolean(m.yes) }
+        is Message.Invite -> 4.also { writeInt(m.number); writeBoolean(m.song != null); m.song?.let { card(it) }; writeBoolean(m.again) }
+        is Message.Reply -> 5.also { writeInt(m.number); writeBoolean(m.yes) }
         is Message.Program -> 6.also { list(m.slots) { writeLong(it.key); card(it.song) } }
         is Message.Tick -> 7.also {
-            m.beat.run { writeLong(key); writeDouble(positionMs); writeLong(at); writeBoolean(playing); writeFloat(speed); writeFloat(pitch); writeBoolean(exact) }
+            m.beat.run {
+                writeLong(key); writeDouble(positionMs); writeLong(at); writeBoolean(playing); writeFloat(speed); writeFloat(pitch)
+                writeBoolean(exact); writeInt(round)
+            }
         }
         is Message.Please -> 8.also {
-            writeByte(when (m.wish) { Wish.Play -> 0; Wish.Pause -> 1; Wish.Next -> 2; Wish.Previous -> 3; is Wish.Seek -> 4 })
-            writeLong((m.wish as? Wish.Seek)?.positionMs ?: 0)
+            when (val wish = m.wish) {
+                Wish.Play -> writeByte(0)
+                Wish.Pause -> writeByte(1)
+                Wish.Next -> writeByte(2)
+                Wish.Previous -> writeByte(3)
+                is Wish.Seek -> { writeByte(4); writeLong(wish.key); writeLong(wish.positionMs) }
+                is Wish.Go -> { writeByte(5); writeLong(wish.key) }
+            }
         }
-        is Message.Report -> 9.also { writeByte(m.phase.ordinal); writeDouble(m.lateMs ?: Double.NaN); list(m.missing, ::writeLong) }
-        is Message.Ask -> 10.also { list(m.keys, ::writeLong) }
+        is Message.Report -> 9.also { writeByte(m.phase.ordinal); writeDouble(m.lateMs ?: Double.NaN) }
+        is Message.Ask -> 10.also { list(m.songs) { card(it) } }
         Message.Leave -> 11
         is Message.Offer -> 12.also {
-            writeLong(m.id); writeBoolean(m.asked)
-            list(m.parcels) { text(it.name); writeLong(it.size); text(it.hash); text(it.title); maybe(it.artist) }
+            writeLong(m.id)
+            list(m.parcels) { text(it.name); writeLong(it.size); text(it.hash); text(it.title); maybe(it.artist); maybe(it.album) }
         }
-        is Message.Accept -> 13.also { writeLong(m.id); list(m.wanted, ::writeInt) }
+        is Message.Accept -> 13.also { writeLong(m.id); list(m.wanted, ::writeInt); writeInt(m.here) }
         is Message.File -> 14.also { writeLong(m.id); writeInt(m.index) }
         is Message.Chunk -> error("written directly")
         is Message.End -> 16.also { writeInt(m.index); list(m.digest.toList()) { writeByte(it.toInt()) } }
-        is Message.Got -> 17.also { writeInt(m.index); writeBoolean(m.ok) }
+        is Message.Got -> 17.also { writeLong(m.id); writeInt(m.index); writeBoolean(m.ok) }
         is Message.Stop -> 18.also { writeLong(m.id) }
         Message.Bye -> 19
+        is Message.Took -> 20.also { writeInt(m.bytes) }
     }
 
     private fun DataInputStream.message(type: Int): Message? = when (type) {
         1 -> Message.Hello(readInt(), readLong(), text())
-        2 -> Message.Probe(readLong())
+        2 -> Message.Probe(readLong(), readBoolean())
         3 -> Message.Echo(readLong(), readLong(), readLong())
-        4 -> Message.Invite(card())
-        5 -> Message.Reply(readBoolean())
+        4 -> Message.Invite(readInt(), if (readBoolean()) card() else null, readBoolean())
+        5 -> Message.Reply(readInt(), readBoolean())
         6 -> Message.Program(list(MAX_SLOTS) { Slot(readLong(), card()) })
-        7 -> Message.Tick(Beat(readLong(), number(), readLong(), readBoolean(), factor(), factor(), readBoolean()))
-        8 -> Message.Please(
-            readByte().toInt().let { kind ->
-                val at = readLong()
-                when (kind) { 0 -> Wish.Play; 1 -> Wish.Pause; 2 -> Wish.Next; 3 -> Wish.Previous; 4 -> Wish.Seek(at.coerceAtLeast(0)); else -> return null }
-            },
-        )
-        9 -> Message.Report(Phase.entries.getOrNull(readByte().toInt()) ?: Phase.JOINING, readDouble().takeIf { it.isFinite() }, list(MAX_SLOTS) { readLong() })
-        10 -> Message.Ask(list(MAX_SLOTS) { readLong() })
+        7 -> Message.Tick(Beat(readLong(), number(), readLong(), readBoolean(), factor(), factor(), readBoolean(), readInt()))
+        8 -> when (readByte().toInt()) {
+            0 -> Wish.Play
+            1 -> Wish.Pause
+            2 -> Wish.Next
+            3 -> Wish.Previous
+            4 -> Wish.Seek(readLong(), size())
+            5 -> Wish.Go(readLong())
+            else -> null
+        }?.let(Message::Please)
+        9 -> Message.Report(Phase.entries.getOrNull(readByte().toInt()) ?: Phase.JOINING, readDouble().takeIf { it.isFinite() })
+        10 -> Message.Ask(list(MAX_SLOTS) { card() })
         11 -> Message.Leave
-        12 -> {
-            val id = readLong()
-            val asked = readBoolean()
-            Message.Offer(id, list(MAX_PARCELS) { Parcel(text(), size(), text(), text(), maybe()) }, asked)
-        }
-        13 -> Message.Accept(readLong(), list(MAX_PARCELS) { readInt() })
+        12 -> Message.Offer(readLong(), list(MAX_PARCELS) { Parcel(text(), size(), text(), text(), maybe(), maybe()) })
+        13 -> Message.Accept(readLong(), list(MAX_PARCELS) { readInt() }, readInt())
         14 -> Message.File(readLong(), readInt())
         16 -> Message.End(readInt(), list(64) { readByte() }.toByteArray())
-        17 -> Message.Got(readInt(), readBoolean())
+        17 -> Message.Got(readLong(), readInt(), readBoolean())
         18 -> Message.Stop(readLong())
         19 -> Message.Bye
+        20 -> Message.Took(readInt().also { if (it < 0) throw IOException("A negative size") })
         else -> null
     }
 

@@ -10,6 +10,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     lint { warningsAsErrors = false; abortOnError = true }
+    // They mostly wait for each other, so several classes can do that at the same time.
+    testOptions { unitTests.all { it.maxParallelForks = 3 } }
 }
 
 dependencies {
