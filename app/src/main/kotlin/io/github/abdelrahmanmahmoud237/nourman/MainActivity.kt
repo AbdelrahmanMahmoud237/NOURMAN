@@ -21,6 +21,7 @@ import io.github.abdelrahmanmahmoud237.nourman.ui.Entry
 import io.github.abdelrahmanmahmoud237.nourman.ui.LibraryAction
 import io.github.abdelrahmanmahmoud237.nourman.ui.LibraryViewModel
 import io.github.abdelrahmanmahmoud237.nourman.ui.LyricsViewModel
+import io.github.abdelrahmanmahmoud237.nourman.ui.Moonrise
 import io.github.abdelrahmanmahmoud237.nourman.ui.NourmanUi
 import io.github.abdelrahmanmahmoud237.nourman.ui.PlayerConnection
 import kotlinx.coroutines.launch
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val lyrics by viewModels<LyricsViewModel>()
     private lateinit var connection: PlayerConnection
     private var arrival by mutableStateOf<Arrival?>(null)
+    private val moonrise = Moonrise()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +40,8 @@ class MainActivity : ComponentActivity() {
         val app = application as NourmanApp
         connection = PlayerConnection(this, lifecycleScope)
         if (savedInstanceState == null) arrive(intent)
-        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, app.appearance, app.backup, arrival) }
+        moonrise.take(this, back = savedInstanceState != null)
+        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, app.appearance, app.backup, arrival, moonrise) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Permissions can change in the system settings while the app is in the background.

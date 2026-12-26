@@ -4,7 +4,7 @@
 - Project and app name: **NOURMAN**. Full branding: **NOURMAN-MOON**.
 - Wordmark: `NOUR` in gray (`#8A8D91`), everything after it in white, on near-black. Source: `docs/branding/wordmark.svg`.
 - Application ID: `io.github.abdelrahmanmahmoud237.nourman` (cannot change after release).
-- The launcher icon is a moon in eclipse (`ic_launcher_foreground.xml`, one color in `ic_launcher_monochrome.xml`). `tools/branding/icon.py` draws the icon for stores with the same numbers: change both together.
+- The launcher icon is a moon in eclipse (`ic_launcher_foreground.xml`, one color in `ic_launcher_monochrome.xml`). `tools/branding/icon.py` draws the icon for stores with the same numbers, and `Moonrise.Drawn` (`:ui`) at the start of the app: change all of them together.
 - Pictures for README and stores show an invented collection: `tools/branding/demo.py music <folder>` makes songs and covers, `demo.py history <library.db>` a year of listening in a copy of the database. Never show anybody's real music.
 
 ## Decisions
@@ -33,11 +33,14 @@
 ## Motion
 - One idea for all pages (Phase 9): the new page passes over the old one like the moon over the sun, with a curved coral rim, while the old one lags behind (30 %) and goes dark. `Deck` does it for the tabs, `Stage` for opened pages, whose cover flies along (`Flights`), `Drawer` and the sheets from below. All follow the finger and can be caught.
 - A page has one entrance: `rememberEntrance`, then `Modifier.arrives(entrance, place, how)` for its parts or `arriving(entrance) { }` for list items. `Arrivals` has the ways in. It plays once, also after turning the phone. An item inside `arriving` may emit several parts, so it is wrapped in a `Column`.
+- From Android 12 on the start is one movement (`Moonrise`): the app takes the start picture over from Android, the moon of the icon stands over the page until that is there, and then becomes its moon and rises to its place. If the first page has no moon, it fades. It must never stay on the screen (`EveryPageTest.startPictureGoes`), so every activity takes it, also one that comes back, and nothing waits for it but the covers that will lie on the edge of the moon.
 - Touch is an indication (`Touch.kt`): rows, tiles and text buttons tilt, icons send out a ring of light. Lists tilt as a whole when pulled past their end (`Table.kt`). Only drawing changes, never the layout.
 - Signs that change are `PlayPause`, `LiveIcon`, `SignButton`: the new one is drawn stroke by stroke.
 - What belongs together must change in the same frame. An effect comes one frame later, and the eye sees that: `rememberProgress` therefore gives each song a position of its own while composing, and `Passing.below` lets a covered page go before the deck knows that it arrived. The open player shows its cover only once it has landed (`CoverFlight.hasLanded`), and what lies on that cover flies with it (`CoverFlight.riding`). The clock of Compose tests leaves such frames out, a film shows them: `adb shell screenrecord`, then `tools/motion/flashes.py`. With `animator_duration_scale 5` the emulator is quick enough for every frame (the review of the year has a clock of its own, which this does not slow).
 - What moves by itself starts after `firstFrame()`: the first frame of a page takes longest, and a movement that has begun before it jumps. A new movement must end the one that still waits (`moving?.cancel()`).
 - Heavy work waits until the finger rests (`Quiet`), and after the start until the first page has come in (`rememberLull`). The shadow on the small cover glides in after the first page (`Progress.shadow`, `rememberDawn`): its curved edge in the very first picture made the start 0.2 s slower.
+- What moves uses gradients of at most four steps, kept instead of made anew for every frame.
+- The software graphics of the Android 16 emulator can crash while the moon rises at the start (exit code 139, no word in the log). With `-gpu host` it did not, and it shows movements nearly as a phone does.
 - Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
 - The light behind a page has the color of its cover (`Look.under(tone)`), unless the user chose a color for the fog.
 

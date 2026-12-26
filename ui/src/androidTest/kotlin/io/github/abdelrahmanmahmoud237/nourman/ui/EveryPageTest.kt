@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import android.animation.ValueAnimator
+import android.graphics.Color
+import android.os.ParcelFileDescriptor
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -12,6 +22,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.sqlite.execSQL
@@ -29,12 +40,15 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +68,7 @@ class EveryPageTest {
     private var form by mutableStateOf(Form.USUAL)
     private var keyboard by mutableStateOf(false)
     private var arrival by mutableStateOf<Arrival?>(null)
+    private var moonrise by mutableStateOf<Moonrise?>(null)
 
     @Before fun fill() {
         runBlocking { library.playlists.first().forEach { library.deletePlaylist(it.id) } }
@@ -84,7 +99,7 @@ class EveryPageTest {
         }
         val covers = drawnCovers(context)
         val backup = Backup(context, library, settings, host.appearance)
-        rule.setContent { Formed(form, keyboard) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival) } }
+        rule.setContent { Formed(form, keyboard) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival, moonrise) } }
     }
 
     @After fun end() {
@@ -115,6 +130,71 @@ class EveryPageTest {
         }
         form = Form.USUAL
         rule.waitForIdle()
+    }
+
+    /** Shows what Android shows while an app starts: the icon in the middle of everything. */
+    private fun start(gone: () -> Unit): Moonrise {
+        val rise = Moonrise()
+        rule.runOnUiThread {
+            val all = rule.activity.findViewById<ViewGroup>(android.R.id.content)
+            val icon = View(rule.activity)
+            val screen = FrameLayout(rule.activity)
+            screen.setBackgroundColor(Color.BLACK)
+            screen.addView(icon, FrameLayout.LayoutParams(ICON, ICON, Gravity.CENTER))
+            all.addView(screen, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            moonrise = rise
+            screen.doOnLayout { rise.hold(screen, icon) { all.removeView(screen); gone() } }
+        }
+        return rise
+    }
+
+    /** The picture of the start must not stay, whatever the first page is. */
+    @Test fun startPictureGoes() {
+        val moon = hasContentDescription(text(R.string.moon_of_mix))
+        until("the moon") { rule.onAllNodes(moon).fetchSemanticsNodes().isNotEmpty() }
+        val place = rule.onNode(moon).fetchSemanticsNode().boundsInWindow
+        for (page in listOf("home", "songs", "player")) {
+            if (page == "songs") send(LibraryAction.OpenTab(Tab.SONGS))
+            if (page == "player") { send(LibraryAction.OpenTab(Tab.HOME)); play(); arrival = Arrival(true) }
+            rule.waitForIdle()
+            var isGone = false
+            val rise = start { isGone = true }
+            until("the picture of the start goes away on $page") { isGone && !rise.isUp }
+            if (page == "home") assertEquals(place, rule.onNode(moon).fetchSemanticsNode().boundsInWindow)
+        }
+    }
+
+    /** The devices of CI have animations switched off. */
+    private fun withMotion(block: () -> Unit) {
+        fun scale(value: Float) {
+            val command = "settings put global ${Settings.Global.ANIMATOR_DURATION_SCALE} $value"
+            // Its output ends when it is done.
+            ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        }
+        val before = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        scale(1f)
+        try {
+            until("animations are on") { ValueAnimator.areAnimatorsEnabled() }
+            block()
+        } finally {
+            scale(before)
+        }
+    }
+
+    /** Where the icon showed its moon, the one of the page takes over. */
+    @Test fun moonOfThePageBeginsAsTheOneOfTheIcon() = withMotion {
+        val moon = hasContentDescription(text(R.string.moon_of_mix))
+        until("the moon") { rule.onAllNodes(moon).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        val place = rule.onNode(moon).fetchSemanticsNode().boundsInWindow
+        rule.mainClock.autoAdvance = false
+        start { }
+        val way = List(10) { rule.mainClock.advanceTimeByFrame(); rule.runOnIdle { }; rule.onNode(moon).fetchSemanticsNode().boundsInWindow }
+        val window = rule.activity.findViewById<View>(android.R.id.content)
+        val icon = Rect(Offset(window.width / 2f, window.height / 2f), ICON * 0.75f / 2)
+        assertTrue("$icon is not on the way: $way", way.any { (it.center - icon.center).getDistance() < 2 && abs(it.width - icon.width) < 2 })
+        rule.mainClock.autoAdvance = true
+        until("the moon has come") { rule.onNode(moon).fetchSemanticsNode().boundsInWindow == place }
     }
 
     @Test fun lightLook() = dressed("daylight") { it.copy(look = Custom.PRESETS.first { preset -> preset.id == "daylight" }.changes) }
@@ -273,5 +353,9 @@ class EveryPageTest {
             tap(text(part))
             look("settings-${text(part).lowercase()}", text(part))
         }
+    }
+
+    private companion object {
+        const val ICON = 200
     }
 }

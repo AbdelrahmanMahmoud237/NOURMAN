@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
@@ -151,8 +153,14 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
     val isWhole = heard != null && recents != null && mixes != null && vibes != null && albums != null
     val below = rememberEntrance(visible && tonight != null && isWhole && hasCome())
     val grown = rememberGrowth(visible && tonight != null && hasCome(), 1500)
+    val moonrise = LocalMoonrise.current
+    val arc = rememberEntrance(visible && tonight != null && hasCome() && moonrise?.isInTheWay != true)
     val title = stringResource(if (isEvening) R.string.home_tonight else R.string.home_today)
     val diameter = moonSize()
+    if (moonrise != null) {
+        val waits = visible && !list.canScrollBackward && tonight?.songs?.isEmpty() != true
+        SideEffect { moonrise.expect(waits) }
+    }
     if (tonight == null) return Spacer(Modifier.fillMaxSize())
     val hasMusic = tonight.songs.isNotEmpty()
 
@@ -163,11 +171,11 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
                 Empty(desk.model, ui)
             }
         }
-        item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, words) }
+        item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, arc, words) }
         if (!isWhole) return@LazyColumn
         if (season != null) heard.year?.let { item("review") { Review(season, it, today, words, Modifier.arrives(below, 0, Arrivals.Rise)) { desk.openOrbit(season) } } }
         if (!recents.isNullOrEmpty()) item("recents") {
-            Heading(R.string.jump_back_in)
+            Heading(R.string.jump_back_in, modifier = Modifier.arrives(below, 0, Arrivals.Rise))
             Recents(desk, ui, recents, below)
         }
         val posters = mixes.orEmpty().map { mix -> Poster(mix.kind.name + mix.name, mix.scope, { mix.title() }, { mix.detail() }) { desk.send(LibraryAction.OpenMix(mix)) } } +
@@ -175,12 +183,12 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
                 Poster("vibe ${vibe.key}", Scope.In(GroupKind.VIBE, vibe.key), { vibe.name.orEmpty() }, { pluralStringResource(R.plurals.songs, vibe.songs, vibe.songs) }) { desk.send(LibraryAction.OpenGroup(GroupKind.VIBE, vibe)) }
             }
         if (posters.isNotEmpty()) item("mixes") {
-            Heading(R.string.mixes, R.string.all_vibes.takeIf { Tab.VIBES !in ui.bar }, { desk.send(LibraryAction.OpenTab(Tab.VIBES)) })
+            Heading(R.string.mixes, R.string.all_vibes.takeIf { Tab.VIBES !in ui.bar }, { desk.send(LibraryAction.OpenTab(Tab.VIBES)) }, Modifier.arrives(below, 2, Arrivals.Rise))
             Posters(desk, posters, below)
         }
-        heard.week?.let { item("week") { Week(week, it, today, words) { desk.send(LibraryAction.OpenTab(Tab.LISTENING)) } } }
+        heard.week?.let { item("week") { Week(week, it, today, words, below) { desk.send(LibraryAction.OpenTab(Tab.LISTENING)) } } }
         if (!albums.isNullOrEmpty()) item("albums") {
-            Heading(R.string.tab_recent, R.string.all_recent, { desk.send(LibraryAction.OpenTab(Tab.RECENT)) })
+            Heading(R.string.tab_recent, R.string.all_recent, { desk.send(LibraryAction.OpenTab(Tab.RECENT)) }, Modifier.arrives(below, 6, Arrivals.Rise))
             Shelf(albums.map { album ->
                 exhibit(ui, album, album.name ?: stringResource(R.string.unknown_album), album.detail ?: stringResource(R.string.various_artists)) { desk.send(LibraryAction.OpenGroup(GroupKind.ALBUM, it)) }
             }, below, 4)
@@ -211,9 +219,11 @@ private fun moonSize(): Dp {
 /** The moon of tonight with its mix. */
 @Composable
 private fun Hero(
-    desk: Desk, ui: LibraryUi, title: String, dial: Dial, tonight: Tonight, diameter: Dp, grown: () -> Float, list: LazyListState, entrance: Entrance, words: Words,
+    desk: Desk, ui: LibraryUi, title: String, dial: Dial, tonight: Tonight, diameter: Dp, grown: () -> Float, list: LazyListState, entrance: Entrance, arc: Entrance, words: Words,
 ) {
     val wide = isWide()
+    // On its way the moon passes over the text. The covers come after it, because they will lie on its edge.
+    val height = if (LocalMoonrise.current?.isUp == true) 1f else 0f
     val large = LocalDensity.current.fontScale > 1.3f
     // The moon stays where it is while the page goes up, and falls back into the dark before the text reaches it.
     val moon = @Composable { modifier: Modifier ->
@@ -234,7 +244,7 @@ private fun Hero(
         }
     }
     val rest = @Composable {
-        Arc(tonight.songs, entrance, Modifier.padding(horizontal = 20.dp)) { desk.send(LibraryAction.OpenMix(tonight.mix)) }
+        Arc(tonight.songs, arc, Modifier.zIndex(2 * height).padding(horizontal = 20.dp)) { desk.send(LibraryAction.OpenMix(tonight.mix)) }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), Arrangement.spacedBy(12.dp)) {
             if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model)
             ScanStatus(desk.model)
@@ -246,14 +256,14 @@ private fun Hero(
         }
     }
     if (wide) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        moon(Modifier.padding(start = MoonSide, top = MoonTop))
+        moon(Modifier.zIndex(height).padding(start = MoonSide, top = MoonTop))
         Column(Modifier.weight(1f)) {
             name()
             Spacer(Modifier.height(8.dp))
             rest()
         }
     } else Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Box(Modifier.fillMaxWidth().height(MoonTop + diameter - if (large) 0.dp else Overlap)) {
+        Box(Modifier.zIndex(height).fillMaxWidth().height(MoonTop + diameter - if (large) 0.dp else Overlap)) {
             if (!large) name()
             Box(Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, true)) { moon(Modifier.padding(top = MoonTop, end = MoonSide)) }
         }
@@ -270,7 +280,7 @@ private fun LazyListState.up(density: Density): Float {
 }
 
 /** The light around the moon, and the [stars], which can only be seen while the moon is dark. */
-internal class Moonshine(stars: List<Offset>, private val middle: Offset, private val radius: Float, private val color: Color) {
+internal class Moonshine(stars: List<Offset>, val middle: Offset, private val radius: Float, private val color: Color) {
     private val glow = Brush.radialGradient(
         0f to color.copy(alpha = 0.34f), 0.5f to color.copy(alpha = 0.13f), 0.75f to color.copy(alpha = 0.035f), 1f to Color.Transparent, center = middle, radius = REACH * radius,
     )
@@ -319,13 +329,14 @@ private fun Modifier.moonshine(dial: Dial, grown: () -> Float, list: LazyListSta
             Moonshine(Moonshine.stars(90, size.width.toFloat(), 2.35f * radius) { (it - middle).getDistance() > radius * 1.06f && (it.x - middle.x) * side > -radius * 1.05f }, middle, radius, color)
         }
     }
-    val draw: DrawScope.(Float, Boolean) -> Unit = remember(moonshine, dial, grown, list) {
+    val moonrise = LocalMoonrise.current
+    val draw: DrawScope.(Float, Boolean) -> Unit = remember(moonshine, moonrise, dial, grown, list) {
         { strength, stars ->
             val up = strength * list.up(this)
             if (up > 0f) {
                 val light = Dial.light(dial.at) * grown()
                 with(moonshine) {
-                    glow(up * (0.25f + 0.75f * light))
+                    if (moonrise == null) glow(up * (0.25f + 0.75f * light)) else with(moonrise) { along(moonshine.middle) { glow(it * up * (0.25f + 0.75f * light)) } }
                     if (stars) stars(up * grown() * (1 - 1.15f * light))
                 }
             }
@@ -343,7 +354,11 @@ private fun Modifier.moonshine(dial: Dial, grown: () -> Float, list: LazyListSta
 @Composable
 private fun TurningMoon(dial: Dial, turns: Boolean, grown: () -> Float, words: Words, modifier: Modifier) {
     val picture = rememberMoon()
+    val moonrise = LocalMoonrise.current
+    val isThere = picture != null
+    if (moonrise?.isUp == true) LaunchedEffect(isThere) { if (isThere) moonrise.rise() }
     val color = Nour.colors.shadow
+    val rim = Nour.colors.accent
     val haptics = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(1) }
     val percent by remember(dial) { derivedStateOf { (Dial.light(dial.at) * 100).roundToInt() } }
@@ -352,7 +367,7 @@ private fun TurningMoon(dial: Dial, turns: Boolean, grown: () -> Float, words: W
     // A quarter can be felt.
     if (turns) LaunchedEffect(dial) { snapshotFlow { if (dial.isTurned) (dial.at * 2).toInt() else -1 }.drop(1).collect { if (it >= 0) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) } }
     Spacer(
-        modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(
+        modifier.then(if (moonrise == null) Modifier else with(moonrise) { Modifier.rises() }).onSizeChanged { width = it.width.coerceAtLeast(1) }.then(
             if (!turns) Modifier.semantics { contentDescription = state } else Modifier.draggable(
                 rememberDraggableState { dial.drag(it / width) }, Orientation.Horizontal, startDragImmediately = false, onDragStarted = { dial.hold() }, onDragStopped = { dial.release(it / width) },
             ).semantics {
@@ -364,8 +379,14 @@ private fun TurningMoon(dial: Dial, turns: Boolean, grown: () -> Float, words: W
         ).drawWithCache {
             val night = Night(color)
             val middle = Offset(size.width / 2, size.height / 2)
-            // At the start the light comes over the disc.
-            onDrawBehind { if (picture != null) moonlight(picture, middle, size.minDimension / 2, night, Dial.phase(dial.at.let { if (it <= 1) it * grown() else 2 - (2 - it) * grown() })) }
+            val radius = size.minDimension / 2
+            onDrawBehind {
+                if (picture == null) return@onDrawBehind
+                val at = dial.at
+                // At the start the light comes over the disc, or what is not lit goes dark.
+                moonlight(picture, middle, radius, night, Dial.phase(if (moonrise?.cameFull == true) 1 + (at - 1) * grown() else if (at <= 1) at * grown() else 2 - (2 - at) * grown()))
+                if (moonrise != null) with(moonrise) { eclipse(middle, radius, rim) }
+            }
         },
     )
 }
@@ -456,7 +477,7 @@ internal fun Recent.name(resources: Resources): String =
 private fun Recents(desk: Desk, ui: LibraryUi, recents: List<Recent>, entrance: Entrance) {
     val columns = minOf(recents.size, if (LocalDensity.current.fontScale > 1.3f) 1 else if (isWide()) 3 else 2)
     val line = Nour.colors.line
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).border(1.dp, line)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).arrives(entrance, 1, Arrivals.Rise).border(1.dp, line)) {
         recents.chunked(columns).forEachIndexed { y, row ->
             if (y > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(line))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).arrives(entrance, 1 + y, Arrivals.Swing)) {
@@ -505,7 +526,7 @@ private fun Posters(desk: Desk, posters: List<Poster>, entrance: Entrance) {
         items(posters.size, { posters[it].key }) { index ->
             val poster = posters[index]
             val arts = rememberCovers(desk.model, poster.scope)
-            Column(Modifier.width(168.dp).arrives(entrance, index, Arrivals.Turn).clickable(onClick = poster.onClick)) {
+            Column(Modifier.width(168.dp).arrives(entrance, 3 + index, Arrivals.Turn).clickable(onClick = poster.onClick)) {
                 Box(Modifier.fillMaxWidth().height(94.dp).leans(row, index)) { Sleeves(arts.orEmpty(), Entrance.Done, Modifier.fillMaxHeight(), Covers.Size.SMALL) }
                 Text(poster.title(), Modifier.padding(top = 8.dp), Nour.type.small.copy(fontWeight = FontWeight(500)))
                 Text(poster.detail(), Modifier.padding(bottom = 4.dp), Nour.type.small, Nour.colors.muted, if (LocalDensity.current.fontScale > 1.3f) 4 else 2)
@@ -516,12 +537,15 @@ private fun Posters(desk: Desk, posters: List<Poster>, entrance: Entrance) {
 
 /** The days of this week as moons. All of it leads to the page about listening. */
 @Composable
-private fun Week(period: Period, overview: Overview, today: LocalDate, words: Words, onClick: () -> Unit) {
+private fun Week(period: Period, overview: Overview, today: LocalDate, words: Words, entrance: Entrance, onClick: () -> Unit) {
     val times = remember(overview, period) { overview.times(period) }
     val most = times.max().coerceAtLeast(1)
     val spoken = words.duration(overview.totals.heardMs, true)
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 23.dp, top = 24.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().arrives(entrance, 5, Arrivals.Rise).padding(start = 20.dp, end = 23.dp, top = 24.dp).heightIn(min = 48.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
             Text(stringResource(R.string.this_week), Modifier.weight(1f).semantics { heading() }, Nour.type.large)
             Text(words.duration(overview.totals.heardMs), Modifier.semantics { contentDescription = spoken }, Nour.type.mono)
             Icon(Icons.Forward, Nour.colors.text, 18.dp)
@@ -531,7 +555,7 @@ private fun Week(period: Period, overview: Overview, today: LocalDate, words: Wo
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clearAndSetSemantics { }) {
                 times.forEachIndexed { i, ms ->
                     val day = period.day(i)
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).arrives(entrance, 6 + i, Arrivals.Wax).padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                         MoonDisc(null, Covers.Size.SMALL, Modifier.size(30.dp).graphicsLayer { alpha = if (day > today) 0.35f else 1f }, Dial.phase(ms.toFloat() / most))
                         Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW_STANDALONE, words.locale), style = Tiny, color = if (day == today) Nour.colors.accent else Nour.colors.muted)
                     }

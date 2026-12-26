@@ -70,7 +70,7 @@ class Arrival(val toPlayer: Boolean)
 @Composable
 fun NourmanUi(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings,
-    appearance: Appearance, backup: Backup, arrival: Arrival?,
+    appearance: Appearance, backup: Backup, arrival: Arrival?, moonrise: Moonrise? = null,
 ) {
     val custom by appearance.custom.collectAsStateWithLifecycle()
     val state by connection.state.collectAsStateWithLifecycle()
@@ -109,8 +109,17 @@ fun NourmanUi(
     val list = listTheme ?: return
     val front = songTheme ?: return
     SystemBars(if (design.isOpen || sound.isOpen || orbit.isOpen) behind.look else if (player.isOpen) front.look else list.look)
-    CompositionLocalProvider(LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress) {
+    CompositionLocalProvider(
+        LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress, LocalMoonrise provides moonrise,
+    ) {
         Themed(behind) {
+            if (moonrise != null) LaunchedEffect(moonrise) {
+                if (Nour.calm || arrival != null || player.isOpen) moonrise.leave()
+                firstFrame()
+                moonrise.leaveUnlessExpected()
+                delay(1000)
+                moonrise.leaveUnlessHeld()
+            }
             Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
                 Box(Modifier.focusRequester(away).focusTarget())
                 // Behind an open panel the page can be seen, but neither keys nor screen readers may get there.

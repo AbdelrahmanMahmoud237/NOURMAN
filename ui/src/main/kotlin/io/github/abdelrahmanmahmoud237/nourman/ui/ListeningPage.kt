@@ -263,8 +263,8 @@ internal fun <T : Any> rememberLive(visible: Boolean, key: Any, known: T?, flow:
 
 /** The heading of a part of a page, with buttons at its end. If there is [more] of it, all of the heading leads there. */
 @Composable
-internal fun Heading(title: Int, more: Int? = null, onMore: () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) = Row(
-    (if (more == null) Modifier else Modifier.clickable(onClickLabel = stringResource(more), onClick = onMore))
+internal fun Heading(title: Int, more: Int? = null, onMore: () -> Unit = {}, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) = Row(
+    (if (more == null) modifier else modifier.clickable(onClickLabel = stringResource(more), onClick = onMore))
         .fillMaxWidth().padding(start = 20.dp, end = if (more == null) 8.dp else 23.dp, top = 24.dp).heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
