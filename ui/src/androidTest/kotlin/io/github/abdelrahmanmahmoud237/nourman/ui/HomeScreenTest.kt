@@ -40,7 +40,6 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -67,31 +66,7 @@ class HomeScreenTest {
 
     @Before fun fill() {
         runBlocking { library.playlists.first() } // makes the database
-        fillSongs(context) { db ->
-            for (table in listOf("playlists", "recents", "track_artists", "track_genres", "analysis")) db.execSQL("DELETE FROM $table")
-            for (i in 1..10) {
-                db.execSQL("INSERT OR REPLACE INTO artists (id, name, `key`) VALUES ($i, 'Artist $i', 'artist $i')")
-                db.execSQL("INSERT OR REPLACE INTO albums (id, name, nameKey, `key`) VALUES ($i, '${if (i == 9) "An album with a name that is much longer than its cover is wide" else "Album $i"}', 'album $i', 'album $i|')")
-            }
-            db.execSQL("INSERT OR REPLACE INTO genres (id, name, `key`) VALUES (1, 'Ambient', 'ambient'), (2, 'Progressive Electronic', 'progressive')")
-            for (i in 6..65) {
-                db.execSQL(
-                    "INSERT INTO files (id, location, uri, name, folder, size, modified, hash, missing, art, coverModified) VALUES " +
-                        "($i, 'primary:Music/$i.mp3', 'file:///none/$i.mp3', '$i.mp3', 'Music', 1, 1, '', 0, ${if (i % 5 == 0) 0 else 2}, 0)",
-                )
-                db.execSQL(
-                    "INSERT INTO tracks (id, fileId, segment, startMs, title, titleKey, artistKey, albumId, durationMs, codec, lossless, sampleRate, channels, bits, bitrate, available, added, plays, favorite) " +
-                        "VALUES ($i, $i, 0, 0, 'Song $i', 'song $i', '', ${1 + i % 10}, 200000, 'mp3', 0, 44100, 2, 0, 128, 1, $i, 0, 0)",
-                )
-                db.execSQL("INSERT INTO track_artists (trackId, artistId) VALUES ($i, ${1 + i % 10})")
-                db.execSQL("INSERT INTO track_genres (trackId, genreId) VALUES ($i, ${1 + i % 2})")
-                db.execSQL("INSERT INTO analysis (trackId, hash, version, tempo, energy, brightness) VALUES ($i, '', 1, ${80 + i}, $i, 50)")
-            }
-            for (back in 0L..400L) for (song in 6..12) {
-                val start = today.minusDays(back).atTime(song, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-                db.execSQL("INSERT INTO listens (startedAt, trackId, zone, heardMs, counted) VALUES ($start, ${song + back / 200}, 0, ${60_000 * (1 + back % 7)}, 1)")
-            }
-        }
+        fillShelves(context)
         runBlocking {
             for (key in listOf("3", "9", "5")) library.notePlayed(Scope.In(GroupKind.ALBUM, key))
             library.notePlayed(Scope.In(GroupKind.ARTIST, "4"))

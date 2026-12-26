@@ -102,7 +102,7 @@ fun LyricsScreen(connection: PlayerConnection, model: LyricsViewModel, state: Pl
                     ) { designing = !designing }
                 }
                 if (wide) Row(Modifier.weight(1f)) {
-                    lines(Modifier.weight(1.3f).fillMaxHeight())
+                    lines(Modifier.weight(1.15f).fillMaxHeight())
                     below(Modifier.weight(1f).fillMaxHeight())
                 } else {
                     lines(Modifier.weight(1f).fillMaxWidth())

@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,7 +60,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,6 +83,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.HeardGroup
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Night
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
@@ -341,7 +340,7 @@ private fun TopSong(orbit: Orbit, show: Show, words: Words, onPlay: (Song) -> Un
 @Composable
 private fun Listed(title: Int, show: Show, below: (@Composable () -> Unit)? = null, list: @Composable (high: Dp) -> Unit) {
     val name = @Composable {
-        Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).clipToBounds()) { Big(stringResource(title), Modifier.comes(show, 0.1f, Arrivals.Moonrise), align = TextAlign.Start) }
+        Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).clipToBounds()) { Big(stringResource(title), Modifier.comes(show, 0.1f, Arrivals.Moonrise), align = Nour.type.display.textAlign) }
     }
     BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
         val high = maxHeight
@@ -441,7 +440,7 @@ private fun SongOfMonths(orbit: Orbit, show: Show, story: Story, words: Words) {
     val colors = Nour.colors
     Scene({
         // The year runs from left to right in every language, and so does this circle.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Directed(LayoutDirection.Ltr) {
             BoxWithConstraints(Modifier.aspectRatio(1f), Alignment.Center) {
                 val side = maxWidth
                 orbit.months.forEachIndexed { i, heard ->

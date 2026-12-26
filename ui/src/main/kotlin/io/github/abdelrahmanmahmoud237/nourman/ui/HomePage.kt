@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -95,6 +94,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.library.Tonight
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
@@ -527,7 +527,7 @@ private fun Week(period: Period, overview: Overview, today: LocalDate, words: Wo
             Icon(Icons.Forward, Nour.colors.text, 18.dp)
         }
         // Time runs from left to right in every language.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Directed(LayoutDirection.Ltr) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clearAndSetSemantics { }) {
                 times.forEachIndexed { i, ms ->
                     val day = period.day(i)

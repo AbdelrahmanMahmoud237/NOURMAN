@@ -153,7 +153,7 @@ private fun SourceButtons(model: LibraryViewModel, connection: PlayerConnection)
 
 private fun LazyListScope.broken(files: List<BrokenFile>) {
     if (files.isNotEmpty()) item {
-        Text(stringResource(R.string.broken_files), Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp).semantics { heading() }, Nour.type.large)
+        Text(stringResource(R.string.broken_files), Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp).semantics { heading() }, Nour.type.large, lines = 2)
     }
     items(files) { file ->
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {

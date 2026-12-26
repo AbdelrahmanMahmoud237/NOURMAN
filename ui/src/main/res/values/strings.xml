@@ -629,7 +629,7 @@
     <!-- Two numbers of days. -->
     <string name="orbit_on_days">You listened on %1$s of %2$s days.</string>
     <plurals name="orbit_songs"><item quantity="one">You heard %1$s song</item><item quantity="other">You heard %1$s songs</item></plurals>
-    <plurals name="orbit_new"><item quantity="one">The bright one was new to you.</item><item quantity="other">The %1$s bright ones were new to you.</item></plurals>
+    <plurals name="orbit_new"><item quantity="one">The clear one was new to you.</item><item quantity="other">The %1$s clear ones were new to you.</item></plurals>
     <string name="orbit_none_new">You knew all of them already.</string>
     <string name="orbit_stood_out">And one stood out.</string>
     <!-- Number of plays and days, such as "87 plays" and "41 days". -->

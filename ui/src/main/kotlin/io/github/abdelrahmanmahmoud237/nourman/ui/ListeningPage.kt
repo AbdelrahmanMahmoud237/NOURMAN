@@ -40,7 +40,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +64,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -94,6 +94,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Listen
 import io.github.abdelrahmanmahmoud237.nourman.library.Mood
 import io.github.abdelrahmanmahmoud237.nourman.library.Streak
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
@@ -128,7 +129,7 @@ internal fun ListeningPage(desk: Desk, ui: LibraryUi, player: PlayerState, visib
     val first = since ?: return
     val entrance = rememberEntrance(visible && hasCome())
     if (first == NONE) return LazyColumn(Modifier.fillMaxSize(), list) {
-        item { ListName(stringResource(R.string.tab_listening), null, entrance, Modifier.padding(horizontal = 20.dp)) }
+        item { ListHead(desk, ui, stringResource(R.string.tab_listening), null, entrance) { } }
         item { NothingHeard(entrance) }
         item { Remembering(desk, false) }
     }
@@ -149,13 +150,10 @@ internal fun ListeningPage(desk: Desk, ui: LibraryUi, player: PlayerState, visib
 
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item("head") {
-            Column {
-                ListName(stringResource(R.string.tab_listening), null, entrance, Modifier.padding(horizontal = 20.dp))
-                ScanStatus(desk.model, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).arrives(entrance, 2, Arrivals.Rise),
-                    Arrangement.spacedBy(8.dp),
-                ) { for (one in Stretch.entries) Choice(stringResource(one.label), one == stretch) { stats.stretch.value = one } }
+            ListHead(desk, ui, stringResource(R.string.tab_listening), null, entrance) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    for (one in Stretch.entries) Choice(stringResource(one.label), one == stretch) { stats.stretch.value = one }
+                }
             }
         }
         item("picture") {
@@ -166,11 +164,11 @@ internal fun ListeningPage(desk: Desk, ui: LibraryUi, player: PlayerState, visib
                     if (stretch != Stretch.YEAR) Amount(spot, words, Modifier.padding(horizontal = 20.dp).padding(top = if (stretch == Stretch.ALWAYS) 12.dp else 0.dp))
                     // Time runs from left to right in every language, so the pages do it, too.
                     val direction = LocalLayoutDirection.current
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Directed(LayoutDirection.Ltr) {
                         HorizontalPager(pager, Modifier.fillMaxWidth(), beyondViewportPageCount = if (hasCome()) 1 else 0, key = { it - periods.count }, verticalAlignment = Alignment.Top) { page ->
                             val shown = periods[page.coerceAtMost(periods.count - 1)]
                             rememberLive(visible, shown to today, stats.known(shown)) { stats.overview(shown, periods.since, today) }?.let { SideEffect { overviews[shown] = it } }
-                            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            Directed(direction) {
                                 Picture(Spot(shown, overviews[shown], chosen.takeIf { shown == period }, today), words, periods, visible) { if (shown == period) chosen = it }
                             }
                         }
@@ -277,10 +275,10 @@ private fun Stepper(words: Words, period: Period, pager: PagerState) {
     val scope = rememberCoroutineScope()
     fun go(by: Int) { scope.launch { pager.animateScrollToPage(pager.targetPage + by, animationSpec = Nour.settle(420)) } }
     val direction = LocalLayoutDirection.current
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Back, stringResource(R.string.period_before), enabled = pager.targetPage > 0) { go(-1) }
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            Directed(direction) {
                 Box(Modifier.weight(1f), Alignment.Center) { Text(words.label(period), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body, lines = 2) }
             }
             IconButton(Icons.Forward, stringResource(R.string.period_after), enabled = pager.targetPage < pager.pageCount - 1) { go(1) }
@@ -327,7 +325,7 @@ private fun Amount(spot: Spot, words: Words, modifier: Modifier = Modifier, midd
         else -> comparison(spot, words) ?: plays
     }
     // Two lines have room, so that nothing below moves when the user points at something.
-    BasicText(note, style = Nour.type.small.copy(color = Nour.colors.muted, textAlign = if (middle) TextAlign.Center else TextAlign.Start), minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    BasicText(note, style = Nour.type.small.copy(color = Nour.colors.muted, textAlign = if (middle) TextAlign.Center else Nour.type.small.textAlign), minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -349,7 +347,9 @@ private fun Picture(spot: Spot, words: Words, periods: Periods, visible: Boolean
     val period = spot.period
     val come = hasCome()
     val ready = spot.overview != null && visible && come
-    val side = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+    // On the smallest phones seven days need the whole width to be large enough for a finger.
+    val narrow = LocalWindowInfo.current.containerSize.width < with(LocalDensity.current) { 340.dp.toPx() }
+    val side = Modifier.fillMaxWidth().padding(horizontal = if (narrow) 5.dp else 14.dp)
     val said = stringResource(R.string.value_of)
     val marks = remember(spot.overview, period, spot.today, words) {
         spot.parts.mapIndexed { i, (first, end) ->
@@ -648,16 +648,19 @@ private fun Moment(listen: Listen, words: Words, clock: Dp, player: PlayerState,
     val current = song.id == player.current?.songId
     val own = remember(song, actions) { actions.of(song) }
     val time = remember(listen, words) { words.clock(LocalTime.ofSecondOfDay(Math.floorMod(listen.startedAt / 1000 + listen.zone * 60L, 86_400L))) }
+    // Beside a column of large times there would be no room for the names. Then the time stands below them.
+    val large = LocalDensity.current.fontScale > 1.3f && !isWide()
     val row = @Composable {
         Row(
             (if (listen.here) Modifier.rowActions(*own.all).clickable(onClick = onClick) else Modifier).fillMaxWidth().lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(clock + 1.dp), Alignment.CenterEnd) { Text(time, style = Nour.type.mono, color = colors.muted) }
+            if (!large) Box(Modifier.width(clock + 1.dp), Alignment.CenterEnd) { Text(time, style = Nour.type.mono, color = colors.muted) }
             Box(Modifier.size(Nour.row - 14.dp).eclipsed(current)) { Cover(song.art, Covers.Size.SMALL) }
             Column(Modifier.weight(1f)) {
                 Text(song.title, color = if (current) colors.accent else if (listen.here) colors.text else colors.muted)
                 Text(song.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)
+                if (large) Text(time, Modifier.padding(bottom = 6.dp), Nour.type.mono, colors.muted)
             }
             Text(time(listen.heardMs), style = Nour.type.mono, color = colors.muted)
         }

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -30,15 +26,8 @@ class PlayerConnectionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     private fun songs(count: Int): List<Song> {
-        val rate = 8000
-        val bytes = rate * 60 * 2
-        val file = File(context.cacheDir, "silence.wav")
-        file.writeBytes(
-            ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + bytes)
-                .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
-                .put("data".toByteArray()).putInt(bytes).array(),
-        )
-        return List(count) { Song(it + 1L, "S$it", null, null, 60_000, "pcm", null, Uri.fromFile(file).toString(), 0, null, null) }
+        val file = silence(context)
+        return List(count) { Song(it + 1L, "S$it", null, null, 60_000, "pcm", null, file.toString(), 0, null, null) }
     }
 
     @Test fun theQueueCanBeEditedAndRepaired() = runBlocking {

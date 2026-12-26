@@ -17,14 +17,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -34,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -77,7 +81,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -105,6 +108,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.AudioFormats
 import io.github.abdelrahmanmahmoud237.nourman.library.SongDetails
 import io.github.abdelrahmanmahmoud237.nourman.player.RepeatMode
 import io.github.abdelrahmanmahmoud237.nourman.theme.Conveyor
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Heart
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
@@ -360,7 +364,7 @@ private fun Artwork(
             Box(Modifier.fillMaxWidth().height(128.dp).background(shade))
             tools()
         }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Directed(LayoutDirection.Ltr) {
             Box(
                 Modifier.align(if (forward) Alignment.CenterEnd else Alignment.CenterStart).padding(28.dp)
                     .graphicsLayer { alpha = flash.value }.background(veil.copy(alpha = 0.8f)).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -497,7 +501,7 @@ internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) 
     val position by remember { derivedStateOf { progress.positionMs / 1000 } }
     val spoken = stringResource(R.string.position_of, time(position * 1000), length?.let(::time) ?: "?")
     val colors = Nour.colors
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         Column {
             Box(
                 Modifier.fillMaxWidth().height(48.dp).semantics(mergeDescendants = true) {
@@ -548,13 +552,16 @@ internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Bo
     val colors = Nour.colors
     var skipped by remember { mutableIntStateOf(0) }
     var returned by remember { mutableIntStateOf(0) }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
-            // Many buttons on a narrow screen get smaller instead of falling off its edge.
-            val fit = (maxWidth / controls.fold(0.dp) { sum, control -> sum + control.size }).coerceAtMost(1f)
+            // Many buttons on a narrow screen get smaller instead of falling off its edge: first the large ones, then all of them.
+            val least = 44.dp * controls.size
+            val more = controls.fold(0.dp) { sum, control -> sum + control.size } - least
+            val fit = if (more > 0.dp) ((maxWidth - least) / more).coerceIn(0f, 1f) else 1f
+            val all = (maxWidth / least).coerceAtMost(1f)
             Row(Modifier.fillMaxWidth(), if (controls.size < 3) Arrangement.SpaceEvenly else Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 for (control in controls) {
-                    val size = control.size * fit
+                    val size = (44.dp + (control.size - 44.dp) * fit) * all
                     when (control) {
                         Control.SHUFFLE -> IconButton(
                             Icons.Shuffle, stringResource(R.string.shuffle), size = size, tint = if (state.shuffled) colors.accent else colors.muted,
@@ -627,7 +634,10 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
     val next = RowAction(stringResource(R.string.next), Icons.Next) { connection.send(PlayerAction.Next) }
     var skipped by remember { mutableIntStateOf(0) }
     Row(
-        modifier.background(colors.raised).lineAbove().sidesPadding().dragsSheet(sheet).clickable(onClickLabel = stringResource(R.string.open_player), onClick = sheet::open)
+        modifier.background(colors.raised).lineAbove().then(
+            // Beside the bar, only one of its sides is a side of the screen.
+            if (isWide()) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier.sidesPadding(),
+        ).dragsSheet(sheet).clickable(onClickLabel = stringResource(R.string.open_player), onClick = sheet::open)
             .rowActions(previous, next).padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -651,7 +661,7 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
                 )
             }
         }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Directed(LayoutDirection.Ltr) {
             Row {
                 SignButton(stringResource(if (state.showPlay) R.string.play else R.string.pause), onClick = { connection.send(PlayerAction.PlayPause) }) {
                     PlayPause(!state.showPlay, colors.accent, 24.dp)

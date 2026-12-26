@@ -16,10 +16,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
@@ -107,4 +114,22 @@ fun Modifier.lineAbove(color: Color = Nour.colors.line) = drawBehind { drawRect(
 fun Modifier.lineBelow(color: Color = Nour.colors.line) = drawBehind {
     val h = 1.dp.toPx()
     drawRect(color, Offset(0f, size.height - h), Size(size.width, h))
+}
+
+/** Lets what is drawn here dissolve towards the upper and the lower edge, on any background. Only these two strips need a layer. */
+fun Modifier.dissolves(top: Dp, bottom: Dp) = drawWithContent {
+    val upper = top.toPx()
+    val lower = size.height - bottom.toPx()
+    clipRect(top = upper, bottom = lower) { this@drawWithContent.drawContent() }
+    if (upper > 0) dissolve(0f, upper, 0f, upper)
+    if (lower < size.height) dissolve(lower, size.height, size.height, lower)
+}
+
+/** Draws only what lies between [from] and [to]. There is nothing of it at [clear] and all of it at [full]. */
+fun ContentDrawScope.dissolve(from: Float, to: Float, clear: Float, full: Float) {
+    val part = Rect(0f, from, size.width, to)
+    drawContext.canvas.saveLayer(part, Paint())
+    clipRect(top = from, bottom = to) { this@dissolve.drawContent() }
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), clear, full), part.topLeft, part.size, blendMode = BlendMode.DstIn)
+    drawContext.canvas.restore()
 }

@@ -64,7 +64,7 @@ internal fun Hearing(model: LibraryViewModel, first: Long? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         count?.let { count ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (running == null) R.string.heard else R.string.hearing, count.songs - count.left, count.songs), style = Nour.type.mono, color = Nour.colors.muted)
+                Text(stringResource(if (running == null) R.string.heard else R.string.hearing, count.songs - count.left, count.songs), style = Nour.type.mono, color = Nour.colors.muted, lines = 2)
                 val colors = Nour.colors
                 val done = if (count.songs == 0) 0f else 1 - count.left.toFloat() / count.songs
                 Spacer(Modifier.fillMaxWidth().height(2.dp).drawBehind {

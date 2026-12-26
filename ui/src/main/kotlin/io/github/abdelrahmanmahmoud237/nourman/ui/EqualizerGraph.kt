@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -44,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.abdelrahmanmahmoud237.nourman.player.Band
 import io.github.abdelrahmanmahmoud237.nourman.player.Equalizer
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import kotlin.math.roundToInt
@@ -68,7 +67,7 @@ internal fun EqualizerGraph(equalizer: Equalizer, chosen: Int, onChoose: (Int) -
     val count = Equalizer.CENTERS.size
     // The handles stand in the middle of equally wide columns, half an octave from the sides.
     val curve = remember(equalizer.gains, equalizer.bands) { FloatArray(POINTS + 1) { equalizer.response(tone(it / POINTS.toFloat())).toFloat() } }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         Column {
             Box(
                 Modifier.fillMaxWidth().height(220.dp).clipToBounds().pointerInput(Unit) {

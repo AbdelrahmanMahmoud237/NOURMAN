@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +61,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.flowOf
 
 /** How many covers may stand in a row. */
@@ -136,7 +138,7 @@ internal val GroupKind.icon get() = when (this) {
 
 @Composable
 private fun GroupsHead(desk: Desk, ui: LibraryUi, count: Int?, entrance: Entrance) = ListHead(desk, ui, stringResource(ui.shown!!.label), count, entrance) {
-    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterButton(ui, desk::send)
         SortButton(desk::send)
         if (ui.filtering && count != null) Text("$count", Modifier.padding(horizontal = 8.dp), Nour.type.mono, Nour.colors.muted)
@@ -160,8 +162,10 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
     val songId = player.current?.songId
     val playing by remember(songId) { songId?.let(model::details) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
     if (start > 0 && !groups.isLoaded) return
+    // Covers are as large on a turned phone as on an upright one.
+    val across = LocalWindowInfo.current.containerSize.let { if (it.width > it.height) (columns * it.width.toFloat() / it.height).roundToInt() else columns }
     LazyVerticalGrid(
-        GridCells.Fixed(columns),
+        GridCells.Fixed(across),
         Modifier.fillMaxSize().then(
             if (LocalCustom.current.action(Gesture.GRID_PINCH) == GestureAction.NONE) Modifier
             else Modifier.pinchesColumns(columns, Columns) { columns = it; model.send(LibraryAction.SetColumns(it)) },
@@ -176,7 +180,7 @@ internal fun Albums(desk: Desk, ui: LibraryUi, player: PlayerState, visible: Boo
             AlbumCell(
                 group, current = group != null && group.key == playing?.albumId?.toString(), with(departure) { Modifier.starts() },
                 // The covers come in along a diagonal.
-                Modifier.animateItem(null, Nour.settle(), null).arrives(entrance, 2 + index % columns + 2 * (index / columns), Arrivals.Turn),
+                Modifier.animateItem(null, Nour.settle(), null).arrives(entrance, 2 + index % across + 2 * (index / across), Arrivals.Turn),
             ) { if (group != null) { departure.leave(group.art); desk.send(LibraryAction.OpenGroup(GroupKind.ALBUM, group)) } }
         }
     }
@@ -217,7 +221,7 @@ internal fun Playlists(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLi
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
         item(contentType = "head") {
             ListHead(desk, ui, stringResource(R.string.tab_playlists), shown?.size, entrance) {
-                Row(Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     TextButton(stringResource(R.string.new_here), icon = Icons.Add) { desk.send(LibraryAction.Show(Panel.NEW)) }
                     if (!shown.isNullOrEmpty() || ui.filtering) FilterButton(ui, desk::send)
                 }

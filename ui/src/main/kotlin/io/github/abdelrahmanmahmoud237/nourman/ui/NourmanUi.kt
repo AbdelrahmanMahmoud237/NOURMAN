@@ -56,8 +56,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal val NavHeight = 56.dp
-/** Two lines of text and some room, more for those who need large text. */
-internal val MiniHeight: Dp @Composable get() = max(64.dp, with(LocalDensity.current) { 41.sp.toDp() } + 14.dp)
+/** Two lines of text and some room, more for those who need large text. On a turned phone it is as high as the bar beside it. */
+internal val MiniHeight: Dp @Composable get() = max(if (isWide()) NavHeight else 64.dp, with(LocalDensity.current) { 41.sp.toDp() } + 14.dp)
+/** How much of the width the closed player has beside the bar. */
+internal const val MiniPart = 0.5f
 
 /** The user comes from outside of the app, from the notification or a widget, and wants to see the player or a list. Each time is another one. */
 class Arrival(val toPlayer: Boolean)
@@ -159,7 +161,8 @@ private fun Player(
     val sleep by settings.sleep.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val mini = MiniHeight
-    val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (NavHeight + mini).roundToPx() }
+    val beside = isWide()
+    val below = with(density) { WindowInsets.navigationBars.getBottom(this) + (if (beside) mini else NavHeight + mini).roundToPx() }
     // The light behind the player comes from the cover of the song.
     val tone = rememberTone(state.current?.art)
     val theme = remember(own, tone) { Theme(own.look.under(tone), own.type, own.picture) }
@@ -188,7 +191,7 @@ private fun Player(
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(
                 connection, state, progress, player, flight,
-                Modifier.fillMaxWidth().height(mini).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
+                Modifier.fillMaxWidth(if (beside) MiniPart else 1f).height(mini).graphicsLayer { alpha = (1 - player.fraction / 0.3f).coerceIn(0f, 1f) },
             )
         }
         val art = state.current?.art

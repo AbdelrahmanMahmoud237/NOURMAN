@@ -205,10 +205,15 @@ private fun LazyPagingItems<Song>.at(index: Int): Song? = if (index in 0 until i
 /** The top of a main list: its name, what the app is doing, and what can be done with all of it. */
 @Composable
 internal fun ListHead(desk: Desk, ui: LibraryUi, name: String, count: Int?, entrance: Entrance, tools: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-    if (!ui.filtering) ListName(name, count, entrance, Modifier.padding(horizontal = 20.dp))
+    val row = isWide() && !ui.filtering
+    if (!ui.filtering && !row) ListName(name, count, entrance, Modifier.padding(horizontal = 20.dp))
     if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
     ScanStatus(desk.model, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-    Box(Modifier.arrives(entrance, 2, Arrivals.Rise)) { tools() }
+    // There is little height on a turned phone, but enough width for both.
+    if (row) Row(verticalAlignment = Alignment.CenterVertically) {
+        ListName(name, count, entrance, Modifier.weight(1f).padding(start = 20.dp, end = 12.dp))
+        Box(Modifier.weight(1f).arrives(entrance, 2, Arrivals.Rise), Alignment.CenterEnd) { tools() }
+    } else Box(Modifier.arrives(entrance, 2, Arrivals.Rise)) { tools() }
 }
 
 @Composable

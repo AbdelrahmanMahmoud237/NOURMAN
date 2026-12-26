@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +85,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.SignButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.Wordmark
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
+import io.github.abdelrahmanmahmoud237.nourman.theme.dissolve
 
 internal val BarHeight = 60.dp
 
@@ -157,13 +160,13 @@ internal fun LazyListScope.arriving(entrance: Entrance, how: Arrival = Arrivals.
     object : LazyListScope by list {
         override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
             val at = place++
-            list.item(key, contentType) { Box(Modifier.arrives(entrance, at, how), propagateMinConstraints = true) { this@item.content() } }
+            list.item(key, contentType) { Column(Modifier.arrives(entrance, at, how)) { this@item.content() } }
         }
 
         override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) {
             val from = place
             place += count
-            list.items(count, key, contentType) { i -> Box(Modifier.arrives(entrance, from + i, how), propagateMinConstraints = true) { this@items.itemContent(i) } }
+            list.items(count, key, contentType) { i -> Column(Modifier.arrives(entrance, from + i, how)) { this@items.itemContent(i) } }
         }
     }.content()
 }
@@ -203,14 +206,14 @@ internal fun Facts(facts: List<String>, modifier: Modifier = Modifier) = FlowRow
     for (fact in facts) Text(fact, style = Nour.type.mono, color = Nour.colors.muted)
 }
 
-/** Filter and sort on one side, shuffle and play on the other. */
+/** Filter and sort on one side, shuffle and play on the other. With more [tools] than usual they stand closer, so that all fit on a small phone. */
 @Composable
-internal fun PlayRow(onPlay: (shuffle: Boolean) -> Unit, modifier: Modifier = Modifier, tools: @Composable RowScope.() -> Unit) = Row(
-    modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically,
+internal fun PlayRow(onPlay: (shuffle: Boolean) -> Unit, modifier: Modifier = Modifier, crowded: Boolean = false, tools: @Composable RowScope.() -> Unit) = Row(
+    modifier.fillMaxWidth().padding(start = 8.dp, end = if (crowded) 16.dp else 20.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     tools()
     Spacer(Modifier.weight(1f))
-    IconButton(Icons.Shuffle, stringResource(R.string.shuffle), Modifier.padding(end = 8.dp), size = 56.dp) { onPlay(true) }
+    IconButton(Icons.Shuffle, stringResource(R.string.shuffle), if (crowded) Modifier else Modifier.padding(end = 8.dp), size = if (crowded) 48.dp else 56.dp) { onPlay(true) }
     SignButton(stringResource(R.string.play), size = 56.dp, frame = Nour.colors.accent, onClick = { onPlay(false) }) { PlayPause(false, Nour.colors.accent, 26.dp) }
 }
 
@@ -264,11 +267,16 @@ internal fun PageHead(
     name: String, list: LazyListState, entrance: Entrance, part: Float, picture: @Composable BoxScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit,
 ) {
     val height = stageHeight(part)
+    val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
     val drift = Modifier.graphicsLayer { translationY = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset * 0.38f else 0f }
+    /** [top] is where the name begins on the screen while nothing is scrolled. It dissolves before it gets under the button in the bar. */
     @Composable
-    fun Name(modifier: Modifier) {
+    fun Name(modifier: Modifier, top: Density.(high: Float) -> Float) {
         val display = Nour.type.display
-        Text(name, modifier.arrives(entrance, 1, Arrivals.Moonrise).semantics { heading() }, display.copy(
+        Text(name, modifier.drawWithContent {
+            val under = bar.toPx() - top(size.height) + if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else 0
+            if (under <= 0) drawContent() else dissolve(0f, size.height, under - 20.dp.toPx(), under)
+        }.arrives(entrance, 1, Arrivals.Moonrise).semantics { heading() }, display.copy(
             fontSize = display.fontSize * if (name.length > 34) 0.62f else if (name.length > 18) 0.76f else 1f,
             lineHeight = display.lineHeight * if (name.length > 34) 0.66f else if (name.length > 18) 0.8f else 1f,
         ), lines = 3)
@@ -276,13 +284,13 @@ internal fun PageHead(
     if (isWide()) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Box(Modifier.size(height).clipToBounds().veiled()) { Box(Modifier.fillMaxSize().then(drift), content = picture) }
         Column(Modifier.weight(1f).statusBarsPadding().padding(top = BarHeight), Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.padding(horizontal = 20.dp).clipToBounds()) { Name(Modifier) }
+            Box(Modifier.padding(horizontal = 20.dp).clipToBounds()) { Name(Modifier) { bar.toPx() } }
             rest()
         }
     } else Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(height).clipToBounds().lineUnder()) {
             Box(Modifier.fillMaxSize().then(drift).veiled(), content = picture)
-            Name(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
+            Name(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 6.dp)) { high -> (height - 6.dp).toPx() - high }
         }
         rest()
     }
@@ -361,7 +369,7 @@ internal fun SleevesHead(
     val arts = rememberCovers(desk.model, scope)
     val shown = listOfNotNull(art) + arts.orEmpty()
     PageHead(name, list, entrance, if (arts != null && shown.isEmpty()) 0.34f else 0.62f, {
-        if (shown.isNotEmpty()) Sleeves(shown.distinct().take(4), entrance, Modifier.fillMaxHeight())
+        if (shown.isNotEmpty()) Sleeves(shown.distinct().take(4), entrance, Modifier.fillMaxHeight()) else if (arts != null && isWide()) Cover(null, Covers.Size.SMALL)
     }) {
         if (facts.isNotEmpty()) Facts(facts, Modifier.padding(horizontal = 20.dp).arrives(entrance, 2, Arrivals.Rise))
         buttons()

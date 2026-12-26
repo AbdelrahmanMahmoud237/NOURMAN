@@ -70,6 +70,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.arrives
+import io.github.abdelrahmanmahmoud237.nourman.theme.dissolves
 import kotlin.math.abs
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -147,7 +148,7 @@ internal fun LyricsLines(
         }
         val padding = if (synced) PaddingValues(top = height * ANCHOR, bottom = height * (1 - ANCHOR)) else PaddingValues(vertical = 24.dp)
         LazyColumn(
-            (if (pull == null) Modifier else Modifier.nestedScroll(pull)).fillMaxSize(), list, contentPadding = padding,
+            (if (pull == null) Modifier else Modifier.nestedScroll(pull)).fillMaxSize().dissolves(28.dp, 52.dp), list, contentPadding = padding,
         ) {
             itemsIndexed(lyrics.lines) { index, line ->
                 val active = synced && line.startMs != null && line.startMs == start

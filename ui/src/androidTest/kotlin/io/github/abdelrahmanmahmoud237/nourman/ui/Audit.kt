@@ -22,6 +22,8 @@ internal fun ComposeTestRule.audit(screen: String, density: Density = this.densi
     fun name(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
         .firstOrNull { it.isNotBlank() } ?: node.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty().ifBlank { node.children.firstNotNullOfOrNull { child -> name(child).ifBlank { null } }.orEmpty() }
     fun look(node: SemanticsNode) {
+        // Lists prepare entries that are about to come. They are not on the screen yet, and a screen reader does not see them either.
+        if (!node.layoutInfo.isPlaced) return
         if (node.config.contains(SemanticsActions.OnClick)) {
             controls++
             val label = name(node)

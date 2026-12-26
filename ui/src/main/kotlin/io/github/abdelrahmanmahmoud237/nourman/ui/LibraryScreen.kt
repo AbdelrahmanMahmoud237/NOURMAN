@@ -4,6 +4,7 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,12 +65,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.LineResult
 import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
@@ -172,7 +177,10 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
     }
     LaunchedEffect(atRoot) { wasAtRoot = atRoot }
     val within = ui.selected.isNotEmpty() || ui.filtering
-    val mini by animateDpAsState(if (player.count > 0) MiniHeight else 0.dp, Nour.settle(), label = "mini")
+    // On a turned phone the closed player stands beside the bar, because there is no room for both on top of each other.
+    val beside = isWide()
+    val mini by animateDpAsState(if (player.count > 0 && !beside) MiniHeight else 0.dp, Nour.settle(), label = "mini")
+    val part by animateFloatAsState(if (player.count > 0 && beside) MiniPart else 0f, Nour.settle(), label = "part")
     Ground(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Stage(
@@ -184,7 +192,10 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
             BackHandler(within) { model.send(LibraryAction.Back) }
             Notices(ui, model::send)
             Spacer(Modifier.height(mini))
-            Navigation(ui, deck, model::send)
+            Row {
+                Spacer(Modifier.fillMaxWidth(part))
+                Navigation(ui, deck, if (beside && player.count > 0) MiniHeight else NavHeight, if (part > 0f) 1 - MiniPart else 1f, Modifier.weight(1f), model::send)
+            }
         }
     }
 }
@@ -305,8 +316,12 @@ private fun Opened(desk: Desk, ui: LibraryUi, player: PlayerState) {
             Page(desk, ui, playlist.name, list::gone, head, back) {
                 Songs(desk, ui, player, true, list) { count, entrance ->
                     if (!head) return@Songs
-                    val songs = if (playlist.kind == PlaylistKind.SMART) count ?: 0 else playlist.songs
-                    val facts = if (playlist.durationMs > 0) songsAndTime(songs, playlist.durationMs) else listOf(pluralStringResource(R.plurals.songs, songs, songs))
+                    // A folder plays with everything inside, so that is what its numbers are about.
+                    val all by desk.model.playlists.collectAsStateWithLifecycle()
+                    val inside = remember(all, playlist) { if (playlist.kind == PlaylistKind.FOLDER) all.orEmpty().inside(playlist) else listOf(playlist) }
+                    val songs = if (playlist.kind == PlaylistKind.SMART) count ?: 0 else inside.sumOf { it.songs }
+                    val time = inside.sumOf { it.durationMs }
+                    val facts = if (time > 0) songsAndTime(songs, time) else listOf(pluralStringResource(R.plurals.songs, songs, songs))
                     SleevesHead(desk, playlist.name, playlist.scope, facts, list, entrance) { Buttons(desk, ui, null) }
                 }
             }
@@ -329,16 +344,20 @@ internal fun Page(desk: Desk, ui: LibraryUi, title: String, gone: () -> Float, r
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { content() }
         }
         Prism(ui.selected.isNotEmpty(), {
-            TopBar(title, if (ui.filtering) ({ 1f }) else gone, onBack, solid = reaches) {
+            // The picture of a turned phone is small, and texts and buttons beside it come under the bar at once.
+            TopBar(title, if (ui.filtering) ({ 1f }) else if (reaches && isWide()) ({ (gone() * 4).coerceAtMost(1f) }) else gone, onBack, solid = reaches) {
                 if (pages.isNotEmpty()) IconButton(Icons.Appearance, stringResource(R.string.look_of_page)) { desk.openDesign(Target(pages, title)) }
             }
         }) { SelectionBar(desk, ui) }
     } }
 }
 
+/** This folder, and all that lies in it. */
+private fun List<Playlist>.inside(folder: Playlist): List<Playlist> = listOf(folder) + filter { it.parentId == folder.id }.flatMap { inside(it) }
+
 /** What can be done with an opened group or playlist. */
 @Composable
-private fun Buttons(desk: Desk, ui: LibraryUi, vibe: String?) = PlayRow(desk::playAll) {
+private fun Buttons(desk: Desk, ui: LibraryUi, vibe: String?) = PlayRow(desk::playAll, crowded = ui.place?.kind == PlaylistKind.FOLDER) {
     FilterButton(ui, desk::send)
     // A smart playlist has its order in its rules.
     if (ui.place?.kind != PlaylistKind.SMART) SortButton(desk::send)
@@ -359,7 +378,14 @@ internal fun FilterButton(ui: LibraryUi, send: (LibraryAction) -> Unit) = IconBu
 internal fun SortButton(send: (LibraryAction) -> Unit) = IconButton(Icons.Sort, stringResource(R.string.sort)) { send(LibraryAction.Show(Panel.SORT)) }
 
 @Composable
-private fun FilterBar(ui: LibraryUi, send: (LibraryAction) -> Unit) {
+private fun FilterBar(ui: LibraryUi, send: (LibraryAction) -> Unit) = Column {
+    val lossless = @Composable {
+        TextButton(stringResource(R.string.lossless_only), active = ui.filter.losslessOnly) {
+            send(LibraryAction.SetFilter(ui.filter.copy(losslessOnly = !ui.filter.losslessOnly)))
+        }
+    }
+    // Large letters need the whole width to show what is typed.
+    val large = LocalDensity.current.fontScale > 1.3f && !isWide()
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         // Kept here as well: the field must show each letter at once, not after a trip through the model.
         var text by remember(ui.list) { mutableStateOf(ui.filter.text) }
@@ -377,11 +403,10 @@ private fun FilterBar(ui: LibraryUi, send: (LibraryAction) -> Unit) {
                 }
             },
         )
-        TextButton(stringResource(R.string.lossless_only), active = ui.filter.losslessOnly) {
-            send(LibraryAction.SetFilter(ui.filter.copy(losslessOnly = !ui.filter.losslessOnly)))
-        }
+        if (!large) lossless()
         IconButton(Icons.Close, stringResource(R.string.close)) { send(LibraryAction.ToggleFilter) }
     }
+    if (large) Box(Modifier.padding(start = 20.dp, bottom = 8.dp)) { lossless() }
 }
 
 @Composable
@@ -408,7 +433,7 @@ private fun SelectionBar(desk: Desk, ui: LibraryUi) {
 
 /** The names of the lists. A light on the line above them marks the open one and moves along while pages change. It can also be dragged. */
 @Composable
-private fun Navigation(ui: LibraryUi, deck: DeckState, send: (LibraryAction) -> Unit) {
+private fun Navigation(ui: LibraryUi, deck: DeckState, height: Dp, part: Float, modifier: Modifier, send: (LibraryAction) -> Unit) {
     val colors = Nour.colors
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // At the start the light runs along the line until it finds its place.
@@ -416,9 +441,10 @@ private fun Navigation(ui: LibraryUi, deck: DeckState, send: (LibraryAction) -> 
     LaunchedEffect(Unit) { start.animateTo(1f, tween(900, 120, Landing)) }
     Row(
         // On a turned phone the bar goes on under the keys at the side.
-        Modifier.fillMaxWidth().drawBehind {
+        modifier.drawBehind {
             drawRect(colors.raised, Offset(-size.width, 0f), Size(3 * size.width, size.height))
             drawRect(colors.line, size = Size(size.width, 1.dp.toPx()))
+            if (part < 1f) drawRect(colors.line, Offset(if (rtl) size.width - 1.dp.toPx() else 0f, 0f), Size(1.dp.toPx(), size.height))
             val width = size.width / ui.bar.size
             val x = ((if (rtl) ui.bar.size - 1 - deck.place else deck.place) + 0.5f) * width * start.value
             val moving = sin(abs(deck.offset).coerceIn(0f, 1f) * PI.toFloat())
@@ -431,13 +457,15 @@ private fun Navigation(ui: LibraryUi, deck: DeckState, send: (LibraryAction) -> 
         }.draggable(
             rememberDraggableState { deck.drag(-it * ui.bar.size * if (rtl) -1 else 1) }, Orientation.Horizontal, enabled = ui.trail.isEmpty() && ui.selected.isEmpty() && !ui.filtering,
             startDragImmediately = false, onDragStopped = { deck.release(-it * if (rtl) -1 else 1) },
-        ).navigationBarsPadding().height(NavHeight),
+        ).navigationBarsPadding().height(height),
     ) {
         // All names get smaller together until the longest one fits.
         val names = ui.bar.map { stringResource(it.label) }
         val style = Nour.type.small.copy(fontWeight = FontWeight(600))
         val measurer = rememberTextMeasurer()
-        val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width / names.size - 6.dp.toPx() }
+        val density = LocalDensity.current
+        val keys = WindowInsets.navigationBars.run { getLeft(density, LocalLayoutDirection.current) + getRight(density, LocalLayoutDirection.current) }
+        val room = (LocalWindowInfo.current.containerSize.width * part - keys) / names.size - with(density) { 12.dp.toPx() }
         val fit = remember(names, style, room, measurer) { (room / names.maxOf { measurer.measure(it, style, maxLines = 1).size.width }).coerceIn(0.5f, 1f) }
         ui.bar.forEachIndexed { i, tab ->
             val near = { (1 - abs(deck.place - i)).coerceIn(0f, 1f) }

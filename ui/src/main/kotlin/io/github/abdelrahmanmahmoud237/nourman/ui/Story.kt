@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrival
 import io.github.abdelrahmanmahmoud237.nourman.theme.Arrivals
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Landing
@@ -194,14 +194,14 @@ internal fun OrbitScreen(model: LibraryViewModel, connection: PlayerConnection, 
             }
             val direction = LocalLayoutDirection.current
             // Time runs from left to right in every language.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Directed(LayoutDirection.Ltr) {
                 Deck(deck, chapters, true, {}, Modifier.weight(1f).fillMaxWidth().nestedScroll(sheet.listConnection).touches(story) { back -> deck.go(deck.goal + if (back) -1 else 1) }) { chapter, visible ->
                     val index = chapters.indexOf(chapter)
                     val here by remember(index) { derivedStateOf { abs(deck.place - index) < 0.4f } }
                     var seen by remember { mutableStateOf(false) }
                     LaunchedEffect(here && come, visible) { if (here && come) seen = true else if (!visible) seen = false }
                     val name = stringResource(chapter.title)
-                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Directed(direction) {
                         // Everything begins anew when a part is opened again.
                         key(seen) {
                             val show = remember { Show(still) }

@@ -121,14 +121,16 @@ internal class Mixes(private val db: LibraryDatabase, private val listening: Lis
             return sorted.filterIndexed { i, _ -> i % 2 == 0 } + sorted.filterIndexed { i, _ -> i % 2 == 1 }.asReversed()
         }
 
-        /** The [count] songs that are closest to [to], the closest first. */
+        /** The [count] songs that are closest to [to], the closest first. Two by the same people only follow each other if nothing else is left. */
         internal fun closest(to: MixRow, rows: List<MixRow>, count: Int, chance: Long): List<Long> {
             val by = HashMap<Long, Int>()
             val (first, later) = rows.map { it to distance(to, it) + 0.9f * chance(it.id, chance) }.sortedWith(compareBy({ it.second }, { it.first.id })).partition { (row, _) ->
                 val n = by.merge(row.artist, 1, Int::plus)!!
                 n <= BY_ONE
             }
-            return (first + later).take(count).map { it.first.id }
+            val left = (first + later).take(count).mapTo(mutableListOf()) { it.first }
+            var before = to.artist
+            return List(left.size) { left.removeAt(left.indexOfFirst { it.artist != before }.coerceAtLeast(0)).also { before = it.artist }.id }
         }
 
         /** How different two songs are. 1 is a change people notice: a tenth of the tempo, a fifth of the energy, or a quarter of the brightness. */

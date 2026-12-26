@@ -44,6 +44,7 @@ class MixesTest {
         assertEquals(20, chosen.toSet().size)
         assertEquals("one artist does not fill the list", 3, chosen.count { it in 100..199 })
         assertEquals(17, chosen.count { it in 200..299 })
+        assertTrue("$chosen", chosen.zipWithNext().none { (a, b) -> a in 100..199 && b in 100..199 })
         // Without others the artist may go on.
         assertEquals(20, Mixes.closest(song(1), close, 20, 5).size)
         assertNotEquals("another choice each time", chosen, Mixes.closest(song(1), far + others + close, 20, 6))

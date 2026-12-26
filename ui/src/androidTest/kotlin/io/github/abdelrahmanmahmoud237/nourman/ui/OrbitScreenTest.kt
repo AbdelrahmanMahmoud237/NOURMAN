@@ -28,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.Scope
+import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import java.io.File
@@ -59,6 +60,7 @@ class OrbitScreenTest {
     private var form by mutableStateOf(Form.USUAL)
     private var year by mutableIntStateOf(2025)
     private var auto by mutableStateOf(false)
+    private var look by mutableStateOf(Look())
 
     @Before fun fill() {
         runBlocking { library.playlists.first() } // makes the database
@@ -89,7 +91,7 @@ class OrbitScreenTest {
 
     private fun show() = rule.setContent {
         CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {
-            Formed(form) { key(form, year) { NourTheme {
+            Formed(form) { key(form, year) { NourTheme(look) {
                 val sheet = rememberSheetState()
                 LaunchedEffect(sheet) { sheet.open() }
                 OrbitScreen(model, connection, year, sheet, auto)
@@ -119,6 +121,18 @@ class OrbitScreenTest {
                 rule.picture("orbit-${now.name.lowercase()}-${chapter.ordinal + 10}")
                 if (chapter != Chapter.CARD) on()
             }
+        }
+    }
+
+    @Test fun everyPartCanBeReadInALightLook() {
+        Nour.calm = true
+        look = Look().with(Custom.PRESETS.first { it.id == "daylight" }.changes)
+        show()
+        for (chapter in Chapter.entries) {
+            until(chapter.name) { said(part(chapter)) }
+            rule.audit("${chapter.name}, light", rule.densityOf(form))
+            rule.picture("daylight-orbit_${chapter.ordinal + 10}")
+            if (chapter != Chapter.CARD) on()
         }
     }
 

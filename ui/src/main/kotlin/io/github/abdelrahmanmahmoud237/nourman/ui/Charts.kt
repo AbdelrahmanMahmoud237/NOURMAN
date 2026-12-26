@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -53,7 +52,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -72,6 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.Entrance
 import io.github.abdelrahmanmahmoud237.nourman.theme.Landing
 import io.github.abdelrahmanmahmoud237.nourman.theme.Moon
@@ -101,9 +100,9 @@ internal fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifi
     // Numbers read from left to right, also between words that do not. The whole runs as its own words do, whatever the page does.
     val runs = remember(text) { Regex("\\d+|\\D+").findAll(text).map { it.value }.toList() }
     val mirrored = remember(text) { text.any { Character.getDirectionality(it).let { way -> way == Character.DIRECTIONALITY_RIGHT_TO_LEFT || way == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } } }
-    CompositionLocalProvider(LocalLayoutDirection provides if (mirrored) LayoutDirection.Rtl else LayoutDirection.Ltr) { Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) }) {
+    Directed(if (mirrored) LayoutDirection.Rtl else LayoutDirection.Ltr) { Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) }) {
         for ((i, run) in runs.withIndex()) key(i) {
-            if (run[0].isDigit()) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            if (run[0].isDigit()) Directed(LayoutDirection.Ltr) {
                 Row { for (place in run.indices) key(run.length - place) { Digit(run[place].digitToInt(), digits, color) } }
             } else Text(run, style = style, color = color)
         }
@@ -175,7 +174,7 @@ internal class Mark(val value: Long, val name: String, val spoken: String, val e
 @Composable
 internal fun Moons(days: List<Mark>, from: Int, heads: List<String>?, today: Int, chosen: Int?, entrance: Entrance, diameter: Dp, onChoose: (Int?) -> Unit, modifier: Modifier = Modifier, rows: Int? = null) {
     val most = remember(days) { days.maxOf { it.value }.coerceAtLeast(1) }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         Column(modifier.fillMaxWidth()) {
             if (heads != null) Row(Modifier.padding(bottom = 4.dp)) { for (head in heads) Box(Modifier.weight(1f), Alignment.Center) { Text(head, style = Tiny, color = Nour.colors.muted) } }
             // Months need four to six rows. If all of them have six, nothing below jumps from one to the next.
@@ -242,7 +241,7 @@ internal fun Columns(marks: List<Mark>, words: Words, chosen: Int?, entrance: En
     // The longest column takes all of the height, so the uppermost line may lie below its end.
     val scale = maxOf(most, step)
     val lines = (scale / step).toInt()
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Directed(LayoutDirection.Ltr) {
         Column(modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(height).chooses(chosen, { at, size -> (at.x / size.width * marks.size).toInt().coerceIn(marks.indices).takeIf { marks[it].exists } }, onChoose).drawWithCache {
                 val path = Path()
@@ -325,7 +324,7 @@ internal fun Corona(
         fun angle(place: Float) = (place * 2 * PI).toFloat()
         onDrawBehind {
             val now = grown()
-            drawCircle(colors.shadow, rim)
+            drawCircle(colors.disc, rim)
             drawCircle(colors.line, rim, style = hair)
             drawCircle(colors.line, outside, style = hair, alpha = 0.7f)
             var lines = 0
