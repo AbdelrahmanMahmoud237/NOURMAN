@@ -12,20 +12,16 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -83,25 +79,14 @@ class EnsembleTest {
 
     private fun begin(options: Map<String, String> = mapOf("ao" to "null")) = main { lead = Phone(options); guest = Phone(options) }
 
-    @After fun release() = main { lead.close(); guest.close(); scope.cancel() }
+    /** The system would give the sound to only one of the two. */
+    @Before fun share() { AudioFocus.ignored = true }
+    @After fun release() = main { AudioFocus.ignored = false; lead.close(); guest.close(); scope.cancel() }
 
-    /** A tone of its own for each song. */
-    private fun song(name: String, seconds: Int): MediaItem {
-        val file = File(context.cacheDir, "together-$name.wav")
-        val rate = 16_000
-        val samples = rate * seconds
-        if (file.length() != 44L + samples * 2) {
-            val bytes = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
-            bytes.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
-                .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(samples * 2)
-            val pitch = 200 + name.hashCode().mod(400)
-            for (i in 0 until samples) bytes.putShort((sin(2 * PI * pitch * i / rate) * 3000).toInt().toShort())
-            file.writeBytes(bytes.array())
-        }
-        // As the library makes them: the address is only in the request.
-        return MediaItem.Builder().setMediaId(name).setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.fromFile(file)).build())
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setDurationMs(seconds * 1000L).build()).build().also { songs[name] = it }.addressed()!!
-    }
+    /** As the library makes it: the address is only in the request. */
+    private fun song(name: String, seconds: Int): MediaItem = MediaItem.Builder().setMediaId(name)
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.fromFile(Fixtures.tone(name, seconds))).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setDurationMs(seconds * 1000L).build()).build().also { songs[name] = it }.addressed()!!
 
     private fun play(vararg songs: MediaItem) = main { lead.own.setMediaItems(songs.toList()); lead.own.prepare(); lead.own.play() }
 

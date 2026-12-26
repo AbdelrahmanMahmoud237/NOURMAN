@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.sin
 
 internal object Fixtures {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -18,6 +19,18 @@ internal object Fixtures {
 
     fun file(name: String) = File(cache, name).also { target ->
         instrumentation.context.assets.open(name).use { input -> target.outputStream().use(input::copyTo) }
+    }
+
+    /** A song that is long enough for things that take a while: a tone of its own for each [name]. */
+    fun tone(name: String, seconds: Int, rate: Int = 16_000) = File(cache, "$name.wav").also { file ->
+        val samples = rate * seconds
+        if (file.length() == 44L + samples * 2) return@also
+        val bytes = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(samples * 2)
+        val pitch = 200 + name.hashCode().mod(400)
+        for (i in 0 until samples) bytes.putShort((sin(2 * PI * pitch * i / rate) * 3000).toInt().toShort())
+        file.writeBytes(bytes.array())
     }
 }
 

@@ -48,6 +48,8 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     @Volatile private var split: Split? = null
     @Volatile private var followed: List<Target> = emptyList()
     private var released = false
+    /** mpv only stops a track to get rid of it. Its thread may still come with one more piece then, and nobody will ever play that. */
+    @Volatile private var over = false
     private val here = Here()
     private val outputs = Outputs.current
     private val routed = AudioRouting.OnRoutingChangedListener { outputs?.onRouted(this, it.routedDevice?.id) }
@@ -66,7 +68,7 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     /** Lets the music come out where the user wants it now. */
     fun follow(): Unit = synchronized(following) {
         val plan = outputs?.plan ?: return
-        if (released || plan === followed || state != STATE_INITIALIZED) return
+        if (released || over || plan === followed || state != STATE_INITIALIZED) return
         if (plan.size > 1 && canSplit) {
             // What waits in a paused track can only go on there. Then this is called again when it plays.
             if (!spread(plan)) return
@@ -133,13 +135,14 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     }
 
     fun look() { split?.look() }
+    override fun toString() = split?.toString() ?: "one output"
 
     // What mpv calls.
 
     override fun write(audioData: ByteBuffer, sizeInBytes: Int, writeMode: Int): Int {
         // mpv has nothing to play and would ask again at once.
         if (sizeInBytes <= 0) { Thread.sleep(IDLE_MS); return 0 }
-        val mine = lock.withLock { era }
+        val mine = lock.withLock { if (over) return 0 else era }
         var done = 0
         while (done < sizeInBytes) {
             split?.let {
@@ -181,8 +184,8 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     }
 
     override fun stop() {
-        lock.withLock { era++; changed.signalAll() }
-        split?.run { pause(); flush() }
+        lock.withLock { over = true; era++; changed.signalAll() }
+        split?.release()
         if (state == STATE_INITIALIZED) super.stop()
     }
 

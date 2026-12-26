@@ -42,7 +42,7 @@ internal class AudioFocus(private val context: Context, private val callback: Ca
     }
 
     fun request(): Boolean {
-        if (held) return true
+        if (held || ignored) return true
         if (manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         held = true
         ContextCompat.registerReceiver(
@@ -56,5 +56,10 @@ internal class AudioFocus(private val context: Context, private val callback: Ca
         held = false
         manager.abandonAudioFocusRequest(request)
         context.unregisterReceiver(noisy)
+    }
+
+    companion object {
+        /** For tests with two players in one app, which would take the sound away from each other. */
+        internal var ignored = false
     }
 }

@@ -63,7 +63,8 @@ class PlaybackEngineTest {
             override fun onFatal(message: String) = Unit
         }
         val source = PlaybackEngine.Source(1, Uri.fromFile(Fixtures.file("flac.flac")))
-        fun loops() = Thread.getAllStackTraces().keys.count { it.name == "nourman-events" }
+        fun loops() = Thread.getAllStackTraces().keys.filter { it.name == "nourman-events" }
+        val others = loops()
         repeat(60) { round ->
             lateinit var engine: PlaybackEngine
             instrumentation.runOnMainSync {
@@ -74,7 +75,8 @@ class PlaybackEngineTest {
             instrumentation.runOnMainSync(engine::release)
         }
         val end = System.nanoTime() + 10_000_000_000
-        while (loops() > 0 && System.nanoTime() < end) Thread.sleep(20)
-        assertEquals("every player is gone", 0, loops())
+        while ((loops() - others.toSet()).isNotEmpty() && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals("every player is gone", 0, (loops() - others.toSet()).size)
+        assertEquals("nobody left one behind", emptyList<String>(), others.filter { it.isAlive }.map { it.stackTrace.joinToString("\n") })
     }
 }

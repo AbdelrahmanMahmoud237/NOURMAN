@@ -237,6 +237,7 @@ class Outputs internal constructor(context: Context, private val scope: Coroutin
         override fun volume(key: String): Float = if (plan.size < 2) 1f else (settings[key]?.volume ?: 100).let { it * it / 10_000f }
         override fun trimMs(key: String): Int = settings[key]?.trimMs ?: 0
         override fun startupMs(key: String): Int = settings[key]?.startupMs ?: plan.find { it.key == key }?.place?.usualDelayMs ?: Place.PHONE.usualDelayMs
+        override fun isKnown(key: String) = settings[key]?.startupMs != null
         override fun onMeasured(key: String, startupMs: Int) {
             if (startupMs !in 0..MAX_STARTUP_MS || settings[key]?.startupMs?.let { abs(it - startupMs) < 20 } == true) return
             main.post { settings[key] = (settings[key] ?: NEW).copy(startupMs = startupMs); save() }

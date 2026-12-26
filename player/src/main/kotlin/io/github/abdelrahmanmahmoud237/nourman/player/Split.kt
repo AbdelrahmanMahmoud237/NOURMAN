@@ -172,6 +172,8 @@ internal class StartClock(private val rate: Int) {
         return all[all.size / 2]
     }
 
+    override fun toString() = sorted().let { if (it.isEmpty()) "no stamps" else "$count stamps within ${(it.last() - it.first()) / 1_000_000} ms" }
+
     companion object {
         const val SECOND = 1_000_000_000L
         private const val SIZE = 9
@@ -209,6 +211,8 @@ internal interface Tuning {
     fun trimMs(key: String): Int
     /** How long it takes from the start until the first sound is heard, as measured the last time. */
     fun startupMs(key: String): Int
+    /** False if [startupMs] is only a guess. */
+    fun isKnown(key: String): Boolean
     fun onMeasured(key: String, startupMs: Int)
     /** [lateMs] is how far it is from the others. Null while that is not known. */
     fun onPlaying(key: String, lateMs: Int?)
@@ -303,15 +307,19 @@ internal class Split(
     /** Before the first [play], if nothing was played yet. */
     fun begin() { lock.withLock { lines.forEach { if (it.thread.state == Thread.State.NEW) it.thread.start() }; if (watcher.state == Thread.State.NEW) watcher.start() } }
 
-    /** Lets one more output play. It is silent until it is in step with the others. */
+    /**
+     * Lets one more output play. It is silent until it is in step with the others, unless it starts together with them and its delay is
+     * known from before: then nobody misses the first notes of a song.
+     */
     fun add(sink: Sink) {
         lock.withLock {
             if (ended) return sink.release()
-            val line = Line(sink, quiet = true)
+            val line = Line(sink, quiet = playing || !tuning.isKnown(sink.key))
             line.joinedAt = now()
             line.feed.start(main.feed.position, 0)
             lines += line
-            sink.setVolume(0f)
+            line.volume = if (line.quiet) 0f else tuning.volume(sink.key)
+            sink.setVolume(line.volume)
             if (playing) sink.play()
             if (main.thread.state != Thread.State.NEW) line.thread.start()
             changed.signalAll()
@@ -431,6 +439,15 @@ internal class Split(
 
     /** The frame of the sound that belongs to a frame of the first output. */
     fun source(frame: Long): Long = lock.withLock { if (!playing) from else from + (frame - main.lead).coerceAtLeast(0) }
+
+    /** For the log. */
+    override fun toString() = lock.withLock {
+        val clock = main.clock.first
+        lines.joinToString("; ") { line ->
+            val late = line.clock.first?.let { first -> clock?.let { late(line, first, it) * 1000 / rate } }
+            "${line.sink.key} ${if (line.quiet) "silent" else "heard"}, late $late ms, ${line.clock}${if (line.feed.busy) ", moving" else ""}${if (line.astray > 0) ", astray" else ""}"
+        }
+    }
 
     /** False for a time stamp from before the last start. */
     fun isRecent(nanos: Long) = lock.withLock { nanos >= startedAt }

@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +35,7 @@ class OutputsTest {
     @After fun release() {
         main { player.release(); outputs.pretend(1) }
         waitFor("tracks are gone") { outputs.tracks.isEmpty() }
+        waitFor("mpv is gone") { Thread.getAllStackTraces().keys.none { it.name == "nourman-events" } }
     }
 
     private fun <T> main(block: () -> T): T {
@@ -45,13 +47,14 @@ class OutputsTest {
     private fun waitFor(what: String, seconds: Int = 12, condition: () -> Boolean) {
         val deadline = System.nanoTime() + seconds * 1_000_000_000L
         while (!main(condition)) {
-            check(System.nanoTime() < deadline) { main { "Timed out: $what (state ${player.playbackState}, at ${position()}, ${outputs.tracks.size} tracks, ${player.playerError})" } }
+            check(System.nanoTime() < deadline) { main { "Timed out: $what (state ${player.playbackState}, at ${position()}, ${outputs.tracks.size} tracks: ${outputs.tracks.toList()}, ${player.playerError})" } }
             Thread.sleep(10)
         }
     }
 
-    private fun play(vararg names: String) = main {
-        player.setMediaItems(names.map { MediaItem.Builder().setMediaId(it).setUri(Uri.fromFile(Fixtures.file(it))).build() })
+    private fun play(vararg names: String) = play(names.map(Fixtures::file))
+    private fun play(files: List<File>) = main {
+        player.setMediaItems(files.map { MediaItem.Builder().setMediaId(it.name).setUri(Uri.fromFile(it)).build() })
         player.repeatMode = Player.REPEAT_MODE_ALL
         player.prepare()
         player.play()
@@ -95,10 +98,11 @@ class OutputsTest {
     }
 
     @Test fun aSecondOutputJoinsAndLeavesWhileMusicPlays() {
-        play("flac.flac", "flac_24.flac", "mp3.mp3")
+        play(listOf(Fixtures.tone("outputs", LONG), Fixtures.file("flac_24.flac"), Fixtures.file("mp3.mp3")))
         waitFor("playing") { player.isPlaying && position() > 100 }
         main { outputs.pretend(2) }
         waitFor("both in step") { outputs.isInStep("test 0") && outputs.isInStep("test 1") }
+        Log.i("TIMING", "two outputs: ${outputs.tracks.toList()}")
         assertRuns("two outputs")
 
         main { player.pause() }
@@ -109,9 +113,10 @@ class OutputsTest {
         main { player.play() }
         assertRuns("after a pause")
 
-        main { player.seekTo(0, 1000) }
-        waitFor("at the new place") { player.isPlaying && position() in 1000..1900 }
-        waitFor("the next song") { player.currentMediaItemIndex == 1 }
+        main { player.seekTo(0, LONG * 1000L - 2000) }
+        waitFor("at the new place") { player.isPlaying && position() in LONG * 1000 - 2000..LONG * 1000 - 200 }
+        // It has another format, so all outputs are made anew.
+        waitFor("the next song") { player.currentMediaItemIndex == 1 && position() in 100..2000 }
         main { outputs.pretend(1) }
         Thread.sleep(400)
         assertRuns("one again")
@@ -119,10 +124,25 @@ class OutputsTest {
 
     @Test fun startsWithTwoOutputs() {
         main { outputs.pretend(3) }
-        play("mp3.mp3", "opus.opus")
+        play(listOf(Fixtures.tone("outputs", LONG), Fixtures.file("opus.opus")))
         waitFor("all in step") { (0..2).all { outputs.isInStep("test $it") } }
         assertRuns("three outputs")
+        main { player.seekToNextMediaItem() }
         waitFor("the next song") { player.currentMediaItemIndex == 1 && position() > 100 }
+        assertEquals(null, error)
+    }
+
+    /** mpv makes a new output for each format. If one of them does not let go of the old one, there is no sound ever again. */
+    @Test fun changesTheFormatAtAnyMoment() {
+        play("flac.flac", "flac_24.flac", "mp3.mp3", "opus.opus")
+        waitFor("playing") { player.isPlaying && position() > 100 }
+        repeat(24) { round ->
+            if (round == 12) main { outputs.pretend(2) }
+            main { player.seekToNextMediaItem() }
+            Thread.sleep(round % 12 * 23L)
+        }
+        val index = main { player.currentMediaItemIndex }
+        waitFor("still plays") { player.isPlaying && player.currentMediaItemIndex == index && position() > 300 }
         assertEquals(null, error)
     }
 
@@ -137,6 +157,10 @@ class OutputsTest {
         assertTrue("one is always on", main { outputs.all.value.count { it.on } == 1 })
     }
 
-    /** Of every file here, in milliseconds. */
-    private companion object { const val LENGTH = 3000 }
+    private companion object {
+        /** Of the short files, in milliseconds. */
+        const val LENGTH = 3000
+        /** Of the long one, in seconds: until all is in step on a slow emulator. */
+        const val LONG = 40
+    }
 }

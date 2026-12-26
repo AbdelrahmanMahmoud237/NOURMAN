@@ -38,6 +38,10 @@ interface Ensemble {
         fun onLeft()
     }
 
+    /** What this phone would lead with, or null if its queue is empty. */
+    val current: Upcoming?
+    /** The own music can be heard. */
+    val isPlaying: Boolean
     /** Tells [audience] about the music of this phone, until it is called with null. */
     fun lead(audience: Audience?)
     /** Does what somebody at the other phone would like. */
@@ -109,10 +113,14 @@ internal class PlayerEnsemble(
         }
     }
 
+    private fun upcoming(count: Int) = own.upcoming(count).map { (key, media) ->
+        media.mediaMetadata.run { Upcoming(key, media.mediaId, title?.toString(), artist?.toString(), albumTitle?.toString(), durationMs) }
+    }
+    override val current: Upcoming? get() = upcoming(1).firstOrNull()
+    override val isPlaying get() = own.isPlaying
+
     private fun tellProgram() {
-        val now = own.upcoming(AHEAD).map { (key, media) ->
-            media.mediaMetadata.run { Upcoming(key, media.mediaId, title?.toString(), artist?.toString(), albumTitle?.toString(), durationMs) }
-        }
+        val now = upcoming(AHEAD)
         if (now == program) return
         program = now
         audience?.onProgram(now)

@@ -194,7 +194,7 @@ class PlaybackTest {
         override fun onPlayed(mediaId: String) = Unit
         override fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean) = Unit
         override fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit) = done(null)
-        override val playerSettings get() = error("not used")
+        override val playerSettings: PlayerSettings get() = error("not used")
         override fun onLeftAt(mediaId: String, positionMs: Long) = Unit
         override suspend fun findItems(mediaIds: List<String>) = List<MediaItem?>(mediaIds.size) { null }
         override fun onPlayer(player: Player?) = Unit
@@ -289,6 +289,7 @@ class PlaybackTest {
     @Test fun findsSongsThatMoved() {
         val context = instrumentation.targetContext
         val host = object : Host() {
+            override val playerSettings by lazy { PlayerSettings(context) }
             override suspend fun findItems(mediaIds: List<String>) = mediaIds.map { if (it == "7") MediaItem.fromUri(Uri.fromFile(Fixtures.file("flac.flac"))) else null }
         }
         fun gone(id: String) = MediaItem.Builder().setMediaId(id).setUri("content://media/external/audio/media/99999$id").build()

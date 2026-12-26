@@ -136,7 +136,7 @@ class StartClockTest {
 }
 
 /** A device that plays what is written to it, [delayMs] after it left the buffer. Its clock is [ppm] too fast. */
-private class Fake(override val key: String, private val delayMs: Int, private val ppm: Int = 0, private val jitterMs: Int = 0, private val wrong: Boolean = false) : Sink {
+internal class Fake(override val key: String, private val delayMs: Int, private val ppm: Int = 0, private val jitterMs: Int = 0, private val wrong: Boolean = false) : Sink {
     private val lock = ReentrantLock()
     private val buffer = RATE * 100 / 1000
     private var written = 0L
@@ -193,29 +193,30 @@ private class Fake(override val key: String, private val delayMs: Int, private v
     fun heardAfter(nanos: Long) = synchronized(heard) { heard.filter { it.first > nanos && it.first < System.nanoTime() - 50_000_000 } }
 }
 
-/** Several outputs with threads and real time. */
-class SplitTest {
-    private val volumes = HashMap<String, Float>()
-    private val trims = HashMap<String, Int>()
-    private val startups = HashMap<String, Int>()
-    private val lost = ArrayList<Pair<String, Boolean>>()
+/** Several outputs with threads and real time. The tests are in two classes, so that they can wait at the same time. */
+internal abstract class Splitting {
+    protected val volumes = HashMap<String, Float>()
+    protected val trims = HashMap<String, Int>()
+    protected val startups = HashMap<String, Int>()
+    protected val lost = ArrayList<Pair<String, Boolean>>()
     private val tuning = object : Tuning {
         override fun volume(key: String) = volumes[key] ?: 1f
         override fun trimMs(key: String) = trims[key] ?: 0
         override fun startupMs(key: String) = startups[key] ?: 90
+        override fun isKnown(key: String) = key in startups
         override fun onMeasured(key: String, startupMs: Int) { startups[key] = startupMs }
         override fun onPlaying(key: String, lateMs: Int?) = Unit
         override fun onLost(key: String, refused: Boolean) { synchronized(lost) { lost += key to refused } }
     }
-    private lateinit var split: Split
+    protected lateinit var split: Split
     @Volatile private var feeding = true
-    private var next = 0L
+    protected var next = 0L
     private var feeder: Thread? = null
 
-    private fun start(first: Sink) { split = Split(first, RATE, 1, RATE / 10, tuning) }
+    protected fun start(first: Sink) { split = Split(first, RATE, 1, RATE / 10, tuning) }
 
     /** Writes like mpv: whole pieces, and again from 0 after a jump. */
-    private fun feed() {
+    protected fun feed() {
         feeder = thread {
             while (feeding) {
                 val piece = numbered(next, 800)
@@ -231,25 +232,28 @@ class SplitTest {
     }
 
     /** How much later [b] lets the same frames be heard than [a], in milliseconds. */
-    private fun apart(a: Fake, b: Fake, since: Long): List<Double> {
+    protected fun apart(a: Fake, b: Fake, since: Long): List<Double> {
         val first = a.heardAfter(since).filter { it.second > 0 && it.third > 0 }.associate { it.second to it.first }
         return b.heardAfter(since).filter { it.second > 0 && it.third > 0 }.mapNotNull { (at, frame) -> first[frame]?.let { (at - it) / 1e6 } }
     }
 
-    private fun assertTogether(a: Fake, b: Fake, since: Long, within: Double, wanted: Double = 0.0) {
+    protected fun assertTogether(a: Fake, b: Fake, since: Long, within: Double, wanted: Double = 0.0) {
         val all = apart(a, b, since)
         assertTrue("both are heard: ${all.size}", all.size > 200)
         assertTrue("apart by ${all.min()} to ${all.max()} ms", all.all { abs(it - wanted) < within })
     }
 
-    private fun assertEveryFrameOnce(output: Fake) {
+    protected fun assertEveryFrameOnce(output: Fake) {
         val frames = output.heardAfter(0).map { it.second }.filter { it > 0 }
         val wrong = frames.indices.firstOrNull { frames[it] != it + 1f } ?: return
         throw AssertionError("${output.key}, frame ${wrong + 1} of ${frames.size}: ${frames.subList(maxOf(0, wrong - 2), minOf(frames.size, wrong + 4))}")
     }
 
-    private fun sleep(ms: Long) = Thread.sleep(ms)
+    protected fun sleep(ms: Long) = Thread.sleep(ms)
+}
 
+/** How outputs come together. */
+internal class SplitTest : Splitting() {
     /** Earbuds that take a quarter of a second longer than the loudspeaker. Nobody told the player before. */
     @Test fun outputsWithDifferentDelaysAreHeardTogether() {
         val phone = Fake("phone", 40)
@@ -273,6 +277,32 @@ class SplitTest {
         sleep(1100)
         // What was on its way to the earbuds before the pause is heard until then.
         assertTogether(phone, buds, again + 200_000_000, within = 25.0)
+    }
+
+    /** The next song has another format, so everything is made anew. What was learned about the outputs still counts. */
+    @Test fun aKnownOutputIsHeardFromTheFirstNote() {
+        startups["phone"] = 40
+        startups["buds"] = 290
+        val phone = Fake("phone", 40)
+        val buds = Fake("buds", 290)
+        start(phone)
+        split.add(buds)
+        split.play()
+        feed()
+        sleep(1100)
+        assertEquals("nothing is missing", 1f, buds.heardAfter(0).first { it.second > 0 && it.third > 0 }.second)
+        assertTogether(phone, buds, 0, within = 25.0)
+    }
+
+    /** mpv waits for its thread, and that thread must not wait for sound that nobody will hear. */
+    @Test fun nobodyWaitsForSoundThatHasEnded() {
+        start(Fake("phone", 40))
+        val writer = thread { repeat(30) { split.write(numbered(0, 800), 800) } }
+        sleep(100)
+        assertTrue("waits for the start", writer.isAlive)
+        split.release()
+        writer.join(1000)
+        assertTrue(!writer.isAlive && !split.write(numbered(0, 800), 800))
     }
 
     /** The one that keeps the time can also be the slower one. */
@@ -309,7 +339,10 @@ class SplitTest {
         assertTogether(phone, buds, System.nanoTime() - 500_000_000, within = 3.0, wanted = -90.0)
         assertEquals(0.5f, phone.level, 0f)
     }
+}
 
+/** What happens to them while music plays. */
+internal class SplitChangesTest : Splitting() {
     /** Two clocks are never the same. This one is worse than any real one. */
     @Test fun aClockThatRunsAwayIsHeld() {
         val phone = Fake("phone", 40)
