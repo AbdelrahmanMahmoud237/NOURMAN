@@ -27,8 +27,6 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Presents [PlaybackEngine] as a Media3 player. Main thread only.
@@ -232,9 +230,7 @@ class MpvPlayer internal constructor(
     /** Asks mpv for the exact position again. */
     internal fun resync() = active.engine.requestAnchor()
 
-    /** On the control thread of an engine. A busy database must not hold up the music. */
-    private fun relocate(mediaId: String): Uri? = runBlocking { withTimeoutOrNull(1000) { host?.findItems(listOf(mediaId)) } }?.firstOrNull()
-        ?.let { it.requestMetadata.mediaUri ?: it.localConfiguration?.uri }
+    private fun relocate(mediaId: String): Uri? = host?.relocate(mediaId)
 
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
     private fun Item.source() = PlaybackEngine.Source(
@@ -262,11 +258,37 @@ class MpvPlayer internal constructor(
 
     private fun rememberCurrent() { if (active.loaded) current()?.let { remember(it, position()) } }
 
+    // Playing together with other phones. See [Ensemble].
+
+    /** True while other phones follow this one. They change songs by themselves and could not mix them at the same moment. */
+    internal var leads = false
+        set(value) {
+            if (field == value) return
+            field = value
+            val coming = mix is Mix.Coming
+            if (value) cancelMix()
+            if (coming) pushNext()
+            planMix()
+        }
+
+    /** The entry that plays and those that follow by themselves, at most [count], each with a number that stays the same. */
+    internal fun upcoming(count: Int): List<Pair<Long, MediaItem>> =
+        (if (sleep == Sleep.AfterThisSong) queue.ahead(1) else queue.ahead(count)).map { it.id to it.media }
+
+    internal val currentKey: Long? get() = current()?.id
+    internal fun indexOf(key: Long): Int = queue.items.indexOfFirst { it.id == key }
+
+    /** What is heard of the current entry right now. Null if that is not certain. */
+    internal fun measure(done: (PlaybackEngine.Heard?) -> Unit) {
+        if (!active.loaded) return done(null)
+        active.engine.measure { heard -> done(heard?.takeIf { it.id == current()?.id }) }
+    }
+
     // Mixing.
 
     /** How long [from] and [to] play together. */
     private fun mixMs(from: Item, to: Item): Long {
-        if (sound.crossfade == 0 || from === to) return 0
+        if (sound.crossfade == 0 || from === to || leads) return 0
         val albums = from.media.mediaMetadata.albumTitle to to.media.mediaMetadata.albumTitle
         val sameFile = from.media.localConfiguration?.uri == to.media.localConfiguration?.uri
         if (sound.keepAlbums && !queue.shuffled && (sameFile || albums.first != null && albums.first.toString() == albums.second.toString())) return 0
@@ -335,8 +357,7 @@ class MpvPlayer internal constructor(
         setVolume(volume)
         setSpeed(parameters.speed)
         setPitch(parameters.pitch)
-        setLeveling(sound.leveling, sound.levelingGain, sound.untaggedGain)
-        setEqualizer(sound.equalizer)
+        adjust(sound)
     }
 
     fun apply(sound: Sound) {
@@ -727,7 +748,7 @@ class MpvPlayer internal constructor(
         /** The time an engine gets to open a file and make its first sound. */
         private const val GET_READY_MS = 300L
         private const val SLEEP_FADE_MS = 10_000L
-        private val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+        internal val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         private val COMMANDS: Player.Commands = Player.Commands.Builder().addAll(
             Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE, Player.COMMAND_STOP, Player.COMMAND_RELEASE,

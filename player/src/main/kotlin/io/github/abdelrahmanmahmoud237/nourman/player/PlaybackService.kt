@@ -24,6 +24,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Implemented by the application to learn what was listened to. */
 interface PlaybackHost {
@@ -50,9 +52,19 @@ interface PlaybackHost {
     /** Songs to go on with after those of the queue, of which these are the last. */
     suspend fun findMore(mediaIds: List<String>): List<MediaItem>
 
-    /** Called on the main thread with the player when one starts, and with null before it ends. Its queue is still empty then. */
+    /**
+     * Called on the main thread with the player when one starts, and with null before it ends. Its queue is still empty then. While this phone
+     * follows another one, that is a different player.
+     */
     fun onPlayer(player: Player?)
+
+    /** Called on the main thread when other phones can play together with this one, and with null when that ends. */
+    fun onEnsemble(ensemble: Ensemble?) = Unit
 }
+
+/** Where a song lies now. On the control thread of an engine: a busy database must not hold up the music. */
+internal fun PlaybackHost.relocate(mediaId: String): Uri? = runBlocking { withTimeoutOrNull(1000) { findItems(listOf(mediaId)) } }?.firstOrNull()
+    ?.let { it.requestMetadata.mediaUri ?: it.localConfiguration?.uri }
 
 /** Items from outside of the player name their file only in the request. The player needs it as the address. */
 internal fun MediaItem.addressed(): MediaItem? = requestMetadata.mediaUri?.let { buildUpon().setUri(it).build() }
@@ -77,6 +89,7 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private var store: QueueStore? = null
     private var counter: PlayCounter? = null
+    private var ensemble: PlayerEnsemble? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -107,17 +120,19 @@ class PlaybackService : MediaSessionService() {
     private fun connect(player: MpvPlayer, host: PlaybackHost) {
         val settings = host.playerSettings
         player.onRemember = host::onLeftAt
-        player.onSlept = { settings.setSleep(null) }
+        val ensemble = PlayerEnsemble(this, player, host, scope) { shown -> session?.player = shown; host.onPlayer(shown) }.also { ensemble = it }
+        player.onSlept = { settings.setSleep(null); ensemble.sleep() }
         player.onParameters = { speed, pitch ->
             settings.update { it.copy(speed = speed.coerceIn(Sound.SPEEDS), pitch = pitch.coerceIn(Sound.PITCHES)) }
         }
-        scope.launch { settings.sound.filterNotNull().collect(player::apply) }
+        scope.launch { settings.sound.filterNotNull().collect { player.apply(it); ensemble.apply(it) } }
         scope.launch { settings.sleep.collect { player.sleep = it } }
         val going = KeepGoing(player, scope, host::findMore).also(player::addListener)
         // Who wants silence after this song does not need more of them.
         scope.launch { combine(settings.sound.filterNotNull(), settings.sleep) { sound, sleep -> sound.keepGoing && sleep != Sleep.AfterThisSong }.collect { going.on = it } }
         store = QueueStore(QueueStore.file(this), player, scope, host::findItems)
         host.onPlayer(player)
+        host.onEnsemble(ensemble)
     }
 
     companion object {
@@ -139,6 +154,8 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        (application as? PlaybackHost)?.onEnsemble(null)
+        ensemble?.close()
         (application as? PlaybackHost)?.onPlayer(null)
         store?.close()
         counter?.close()

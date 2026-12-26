@@ -206,7 +206,7 @@ class Outputs internal constructor(context: Context, private val scope: Coroutin
     /** True if music goes on when one output is taken away. */
     internal val survivesLoss get() = plan.size > 1
 
-    /** How much later than Android thinks the first output is heard. */
+    /** How much later than Android thinks the first output shall be heard. The others are moved instead of it, also those of other phones. */
     internal val trimMs: Int get() = mutableAll.value.firstOrNull { it.on }?.let { settings[it.key]?.trimMs } ?: 0
 
     /** Called on any thread. [device] is null when the track has ended. */
@@ -218,6 +218,9 @@ class Outputs internal constructor(context: Context, private val scope: Coroutin
     }
 
     internal fun later(block: () -> Unit) { worker.post(block) }
+
+    /** What music comes out of. With several outputs it is the one that keeps the time. */
+    internal val first: Output? get() { listen(); return mutableAll.value.firstOrNull { it.on } }
 
     /** For tests on devices that have only one output: it counts as [times] different ones. */
     internal fun pretend(times: Int) {

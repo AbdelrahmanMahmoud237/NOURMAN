@@ -7,4 +7,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "NOURMAN"
-include(":app", ":benchmark", ":library", ":lyrics", ":player", ":theme", ":ui")
+include(":app", ":benchmark", ":library", ":lyrics", ":near", ":player", ":theme", ":ui")

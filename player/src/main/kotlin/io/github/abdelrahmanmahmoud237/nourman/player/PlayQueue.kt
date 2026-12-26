@@ -72,6 +72,14 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
         else -> 0.takeIf { repeat == RepeatMode.ALL }
     }
 
+    /** The current item and those that follow by themselves, at most [count]. */
+    fun ahead(count: Int): List<T> = when {
+        currentIndex < 0 -> emptyList()
+        repeat == RepeatMode.ONE -> List(count) { list[currentIndex] }
+        repeat == RepeatMode.ALL -> List(count) { list[(currentIndex + it) % list.size] }
+        else -> list.subList(currentIndex, minOf(currentIndex + count, list.size)).toList()
+    }
+
     fun previousIndex(): Int? = when {
         currentIndex < 0 -> null
         currentIndex > 0 -> currentIndex - 1
