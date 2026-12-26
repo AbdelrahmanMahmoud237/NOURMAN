@@ -110,7 +110,11 @@ internal object Quiet {
 /** Where a page is while pages change. [covered] is how much of the lower page the upper one covers. */
 internal class Passing(val upper: Boolean, val covered: Float) {
     val rests get() = upper && covered == 1f
-    companion object { val Rest = Passing(true, 1f) }
+    companion object {
+        val Rest = Passing(true, 1f)
+        /** Below a page that has arrived. It must be out of sight at once, because the background above it is not drawn any more. */
+        fun below(covered: Float) = if (covered < 1f) Passing(false, covered) else null
+    }
 }
 
 /** A circle that grows from [middle] until it holds a whole page, which is the middle third of the layer. */
@@ -415,10 +419,10 @@ internal fun <K : Any> Deck(state: DeckState, keys: List<K>, swipes: Boolean, on
                 Box(Modifier.passes(sky, { ground.size }, { origin }, visible) {
                     val offset = state.offset
                     when {
-                        page == state.page -> if (offset == 0f || state.other == DeckState.NONE) Passing.Rest else if (offset > 0) Passing(false, offset) else Passing(true, 1 + offset)
+                        page == state.page -> if (offset == 0f || state.other == DeckState.NONE) Passing.Rest else if (offset > 0) Passing.below(offset) else Passing(true, 1 + offset)
                         page != state.other -> null
                         offset >= 0 -> Passing(true, offset)
-                        else -> Passing(false, 1 + offset)
+                        else -> Passing.below(1 + offset)
                     }
                 }) { content(keys[page], visible) }
             }
@@ -541,7 +545,7 @@ internal fun <T : Any> Stage(
                             ) {
                                 when (name) {
                                     state.over -> if (state.under == null) Passing.Rest else Passing(true, state.covered)
-                                    state.under -> Passing(false, state.covered)
+                                    state.under -> Passing.below(state.covered)
                                     else -> null
                                 }
                             }.blocks { state.over != name }.onPlaced { spot.coordinates = it }) { content(page) }

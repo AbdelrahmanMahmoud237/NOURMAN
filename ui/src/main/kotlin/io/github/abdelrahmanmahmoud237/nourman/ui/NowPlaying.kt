@@ -145,20 +145,23 @@ internal fun Modifier.eclipsed(current: Boolean): Modifier {
     return if (!current || progress == null) this else eclipse { progress.fraction }
 }
 
+/** [positionMs] tells where the current song is at this moment. */
 @Composable
-fun rememberProgress(connection: PlayerConnection, state: PlayerState): Progress {
-    val position = remember { mutableLongStateOf(0L) }
+fun rememberProgress(state: PlayerState, positionMs: () -> Long): Progress {
+    // Each song has a position of its own from its first frame on. The effect comes one frame later, which would show the old one until then.
+    val position = remember(state.current?.key, state.positionVersion) { mutableLongStateOf(positionMs()) }
+    val latest by rememberUpdatedState(position)
     val duration = rememberUpdatedState(state.durationMs)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state.isPlaying, state.current?.key, state.positionVersion, state.durationMs) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                position.longValue = connection.positionMs()
+                position.longValue = positionMs()
                 if (state.isPlaying) delay(if (Nour.calm) 1000 else 250) else awaitCancellation()
             }
         }
     }
-    return remember { Progress(position, duration) }
+    return remember { Progress(derivedStateOf { latest.longValue }, duration) }
 }
 
 /** A pager over the queue. Swiping it changes the song, and it follows when the song changes by itself. */

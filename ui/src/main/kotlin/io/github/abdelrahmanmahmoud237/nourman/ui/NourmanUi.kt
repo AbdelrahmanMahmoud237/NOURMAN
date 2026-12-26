@@ -72,7 +72,7 @@ fun NourmanUi(
 ) {
     val custom by appearance.custom.collectAsStateWithLifecycle()
     val state by connection.state.collectAsStateWithLifecycle()
-    val progress = rememberProgress(connection, state)
+    val progress = rememberProgress(state, connection::positionMs)
     val player = rememberSheetState()
     val queue = rememberSheetState()
     val lyrics = rememberSheetState()
