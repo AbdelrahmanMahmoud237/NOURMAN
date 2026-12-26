@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -465,7 +464,7 @@ internal fun <K : Any> Deck(state: DeckState, keys: List<K>, swipes: Boolean, on
     val connection = remember(state, side) { state.connection(side) }
     Box(
         modifier.onGloballyPositioned { state.width = it.size.width.coerceAtLeast(1).toFloat(); if (state.offset == 0f) origin = ground.of(it) }.clipToBounds()
-            .then(if (!swipes) Modifier else Modifier.nestedScroll(connection).draggable(
+            .then(if (!swipes) Modifier else Modifier.followsLists(connection).draggable(
                 rememberDraggableState { state.drag(it * side) }, Orientation.Horizontal, startDragImmediately = state.isMoving, onDragStopped = { state.release(it * side) },
             )),
     ) {

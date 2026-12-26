@@ -138,7 +138,7 @@ internal val GroupKind.icon get() = when (this) {
 
 @Composable
 private fun GroupsHead(desk: Desk, ui: LibraryUi, count: Int?, entrance: Entrance) = ListHead(desk, ui, stringResource(ui.shown!!.label), count, entrance) {
-    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (count == null || count > 0 || ui.filtering) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterButton(ui, desk::send)
         SortButton(desk::send)
         if (ui.filtering && count != null) Text("$count", Modifier.padding(horizontal = 8.dp), Nour.type.mono, Nour.colors.muted)

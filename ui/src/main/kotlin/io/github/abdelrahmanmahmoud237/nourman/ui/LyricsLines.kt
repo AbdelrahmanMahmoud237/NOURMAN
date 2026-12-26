@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -150,7 +149,7 @@ internal fun LyricsLines(
         }
         val padding = if (synced) PaddingValues(top = height * ANCHOR, bottom = height * (1 - ANCHOR)) else PaddingValues(vertical = 24.dp)
         LazyColumn(
-            (if (pull == null) Modifier else Modifier.nestedScroll(pull)).fillMaxSize().dissolves(FADE, 52.dp), list, contentPadding = padding,
+            (if (pull == null) Modifier else Modifier.followsLists(pull)).fillMaxSize().dissolves(FADE, 52.dp), list, contentPadding = padding,
         ) {
             itemsIndexed(lyrics.lines) { index, line ->
                 val active = synced && line.startMs != null && line.startMs == start

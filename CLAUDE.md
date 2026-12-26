@@ -55,6 +55,7 @@
 
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
+- Only a finger lets go. Screen readers, the wheel of a mouse and the keys scroll lists as well, and Compose calls all of it `UserInput`. What moves along with a list inside must therefore use `followsLists`, never `nestedScroll`, or it stays halfway.
 - `SheetState` drives the player, queue, lyrics and sound sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
 - Behind an open panel the page can be seen, but neither the keys of a keyboard nor screen readers get there (`shownWhile(reach)`, `NourmanUi`). Whatever opens over the page needs `holdsKeys`, or a keyboard finds nothing in it.
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
@@ -113,6 +114,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 
 ## Library
 - `Scanner` compares a `FileSource` with the database: unchanged size and date means the file is not opened. Lost files stay as rows with `missing`, so a returning or moved file (same size and content hash) gets its old ID back. Never merge when more than one file fits.
+- Android reports hundreds of changes when an album is copied, so there are 3 seconds between two scans (`Requests`). Only the user does not wait for them (`Library.requestScan`).
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
 - TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
 - `Song.art` names a cover (`<song id>-<dates>`), so a changed picture gets a new name and old copies are never shown. `Covers` in `:ui` loads and shrinks them, and keeps small ones in the cache folder.
@@ -152,6 +154,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 
 ## Home and mixes
 - `Moon` calculates the real phase for 22:00. `Mixes` takes the songs whose energy lies as high among the others as the moon is lit; with too few analyzed songs they are drawn by lot, and the page says so.
+- The moon needs no music. It is the first thing that anybody sees after installing, with the request for access below it. The mix and the shelves come in once the first songs are found.
 - Chance is made from the number of the day, so a mix stays the same until tomorrow. A mix needs at least `Mixes.FEW` songs. Songs last between 45 seconds and 15 minutes; only where there are hardly any does the mix of the night take everything else, too.
 - A mix is a list like others (`Scope.Mix`). Similar songs come from tempo, energy, brightness, genre, artist and year, two by the same people apart if possible.
 - `KeepGoing` (`:player`) adds similar songs when the last one of the queue begins, if the user switched it on. It never starts music, and leaves repeat, a paused queue and "sleep after this song" alone.

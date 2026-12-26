@@ -38,6 +38,7 @@ dependencies {
     implementation(libs.work.runtime)
     ksp(libs.room3.compiler)
     testImplementation(libs.junit4)
+    testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.coroutines.test)

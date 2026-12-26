@@ -78,6 +78,7 @@
     <string name="permission_needed">Allow access to music so NOURMAN can list the songs on this device. You can also add single folders instead.</string>
     <string name="allow_access">Allow access</string>
     <string name="open_settings">Open settings</string>
+    <string name="looking">Looking for music…</string>
     <string name="nothing_found">No songs found.</string>
     <string name="nothing_matches">Nothing here matches the filter.</string>
     <string name="nothing_played">Songs appear here after you listen to them.</string>

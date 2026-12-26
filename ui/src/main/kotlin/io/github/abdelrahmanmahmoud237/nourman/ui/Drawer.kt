@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -101,7 +100,7 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) 
             }
             key(panel, shown.draft?.kind, shown.options?.id) {
                 val entrance = rememberEntrance()
-                Box(Modifier.nestedScroll(sheet.listConnection).arrives(entrance, 0, Arrivals.Rise)) { Content(model, shown, panel) }
+                Box(Modifier.followsLists(sheet.listConnection).arrives(entrance, 0, Arrivals.Rise)) { Content(model, shown, panel) }
             }
         }
     }

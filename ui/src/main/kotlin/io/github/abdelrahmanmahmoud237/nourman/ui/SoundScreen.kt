@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +75,7 @@ internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState) {
         val now = sound ?: return@Column
         key(equalizer) {
             val entrance = rememberEntrance(sheet.hasCome())
-            LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), rememberLazyListState(), WindowInsets.ime.asPaddingValues()) {
+            LazyColumn(Modifier.weight(1f).followsLists(sheet.listConnection), rememberLazyListState(), WindowInsets.ime.asPaddingValues()) {
                 arriving(entrance) { if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now) }
             }
         }

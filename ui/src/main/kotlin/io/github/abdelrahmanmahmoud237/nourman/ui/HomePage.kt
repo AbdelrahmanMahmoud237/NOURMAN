@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -148,32 +149,27 @@ internal fun HomePage(desk: Desk, ui: LibraryUi, visible: Boolean, list: LazyLis
     val vibes = rememberLive(visible, Unit, home.knownVibes) { home.vibes }
     val albums = rememberLive(visible, Unit, home.knownAlbums) { home.albums }
     if (visible) ReportDrawnWhen { tonight != null }
+    val hasMusic = tonight?.songs?.isNotEmpty() == true
     val entrance = rememberEntrance(visible && tonight != null && hasCome())
     // The rest comes at once, so that nothing on the page is pushed down by what is found later.
     val isWhole = heard != null && recents != null && mixes != null && vibes != null && albums != null
-    val below = rememberEntrance(visible && tonight != null && isWhole && hasCome())
+    val below = rememberEntrance(visible && hasMusic && isWhole && hasCome())
     val grown = rememberGrowth(visible && tonight != null && hasCome(), 1500)
     val moonrise = LocalMoonrise.current
-    val text = rememberEntrance(visible && tonight != null && hasCome()) { moonrise?.isOnText == true }
-    val arc = rememberEntrance(visible && tonight != null && hasCome()) { moonrise?.isOnCovers == true }
+    // When the first songs are found, the mix comes in by itself.
+    val text = key(hasMusic) { rememberEntrance(visible && tonight != null && hasCome()) { moonrise?.isOnText == true } }
+    val arc = rememberEntrance(visible && hasMusic && hasCome()) { moonrise?.isOnCovers == true }
     val title = stringResource(if (isEvening) R.string.home_tonight else R.string.home_today)
     val diameter = moonSize()
     if (moonrise != null) {
-        val waits = visible && !list.canScrollBackward && tonight?.songs?.isEmpty() != true
+        val waits = visible && !list.canScrollBackward
         SideEffect { moonrise.expect(waits) }
     }
     if (tonight == null) return Spacer(Modifier.fillMaxSize())
-    val hasMusic = tonight.songs.isNotEmpty()
 
-    LazyColumn((if (hasMusic) Modifier.moonshine(dial, grown, list, diameter) else Modifier).fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (!hasMusic) return@LazyColumn item("empty") {
-            Column {
-                ListHead(desk, ui, title, null, entrance) { }
-                Empty(desk.model, ui)
-            }
-        }
+    LazyColumn(Modifier.moonshine(dial, grown, list, diameter).fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item("tonight") { Hero(desk, ui, title, dial, tonight, diameter, grown, list, entrance, text, arc, words) }
-        if (!isWhole) return@LazyColumn
+        if (!isWhole || !hasMusic) return@LazyColumn
         if (season != null) heard.year?.let { item("review") { Review(season, it, today, words, Modifier.arrives(below, 0, Arrivals.Rise)) { desk.openOrbit(season) } } }
         if (!recents.isNullOrEmpty()) item("recents") {
             Heading(R.string.jump_back_in, modifier = Modifier.arrives(below, 0, Arrivals.Rise))
@@ -217,7 +213,7 @@ private fun moonSize(): Dp {
     return with(LocalDensity.current) { (if (wide) window.height * 0.5f else minOf(window.width * 0.62f, window.height * 0.33f)).toDp() }
 }
 
-/** The moon of tonight with its mix. */
+/** The moon of tonight with its mix, or with what is missing for one. */
 @Composable
 private fun Hero(
     desk: Desk, ui: LibraryUi, title: String, dial: Dial, tonight: Tonight, diameter: Dp, grown: () -> Float, list: LazyListState,
@@ -227,6 +223,7 @@ private fun Hero(
     // On its way the moon passes over the text. The covers come after it, because they will lie on its edge.
     val height = if (LocalMoonrise.current?.isUp == true) 1f else 0f
     val large = LocalDensity.current.fontScale > 1.3f
+    val hasMusic = tonight.songs.isNotEmpty()
     // The moon stays where it is while the page goes up, and falls back into the dark before the text reaches it.
     val moon = @Composable { modifier: Modifier ->
         TurningMoon(dial, tonight.byMoon, grown, words, modifier.graphicsLayer {
@@ -246,14 +243,16 @@ private fun Hero(
         }
     }
     val rest = @Composable {
-        Arc(tonight.songs, arc, Modifier.zIndex(2 * height).padding(horizontal = 20.dp)) { desk.send(LibraryAction.OpenMix(tonight.mix)) }
+        if (hasMusic) Arc(tonight.songs, arc, Modifier.zIndex(2 * height).padding(horizontal = 20.dp)) { desk.send(LibraryAction.OpenMix(tonight.mix)) }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), Arrangement.spacedBy(12.dp)) {
-            if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model)
+            if (!ui.hasPermission && ui.shown == ui.bar.first()) PermissionRequest(desk.model, Modifier.arrives(text, 3, Arrivals.Rise))
             ScanStatus(desk.model)
-            Why(desk, dial, tonight, words, Modifier.arrives(text, 4, Arrivals.Rise))
-            Row(Modifier.arrives(text, 5, Arrivals.Rise), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                if (tonight.byMoon) Turns(dial, Modifier.weight(1f)) else Facts(songsAndTime(tonight.songs.size, tonight.songs.sumOf { it.durationMs }), Modifier.weight(1f))
-                SignButton(stringResource(R.string.play_tonight), size = 56.dp, frame = Nour.colors.accent, onClick = { desk.playMix(tonight.songs) }) { PlayPause(false, Nour.colors.accent, 26.dp) }
+            if (!hasMusic) Empty(desk.model, ui, Modifier.arrives(text, 4, Arrivals.Rise)) else {
+                Why(desk, dial, tonight, words, Modifier.arrives(text, 4, Arrivals.Rise))
+                Row(Modifier.arrives(text, 5, Arrivals.Rise), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    if (tonight.byMoon) Turns(dial, Modifier.weight(1f)) else Facts(songsAndTime(tonight.songs.size, tonight.songs.sumOf { it.durationMs }), Modifier.weight(1f))
+                    SignButton(stringResource(R.string.play_tonight), size = 56.dp, frame = Nour.colors.accent, onClick = { desk.playMix(tonight.songs) }) { PlayPause(false, Nour.colors.accent, 26.dp) }
+                }
             }
         }
     }
@@ -265,7 +264,7 @@ private fun Hero(
             rest()
         }
     } else Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Box(Modifier.zIndex(height).fillMaxWidth().height(MoonTop + diameter - if (large) 0.dp else Overlap)) {
+        Box(Modifier.zIndex(height).fillMaxWidth().height(MoonTop + diameter - if (large || !hasMusic) 0.dp else Overlap)) {
             if (!large) name()
             Box(Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, true)) { moon(Modifier.padding(top = MoonTop, end = MoonSide)) }
         }

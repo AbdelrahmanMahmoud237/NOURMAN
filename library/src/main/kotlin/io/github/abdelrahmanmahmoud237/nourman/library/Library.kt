@@ -33,8 +33,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,7 +91,7 @@ class Library(context: Context) {
     /** Pictures the user chose for songs, albums, artists, folders and backgrounds. */
     val pictures = Pictures(File(app.filesDir, "pictures"))
     private val scanning = Mutex()
-    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val scans = Requests(3.seconds)
     private var last: ScanResult? = null
     private val mutableScanState = MutableStateFlow<ScanState>(ScanState.Idle())
     val scanState: StateFlow<ScanState> = mutableScanState
@@ -102,25 +100,23 @@ class Library(context: Context) {
     fun start() {
         scope.launch {
             makeVibes()
-            for (request in requests) {
-                scan()
-                planAnalysis()
-                // Copying an album sends hundreds of change messages. One more scan at the end covers them.
-                delay(3.seconds)
-            }
+            scans.answer { scan(); planAnalysis() }
         }
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { requestScan() }
+            override fun onChange(selfChange: Boolean) = ask(false)
         }
         app.contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, observer)
-        requestScan()
+        ask(false)
         scope.launch(Dispatchers.IO) { ScanWorker.schedule(app) }
     }
 
-    fun requestScan() {
+    /** For the user, who waits for it. */
+    fun requestScan() = ask(true)
+
+    private fun ask(byUser: Boolean) {
         // Shown at once: the scan itself can start a few seconds later.
         mutableScanState.update { if (it is ScanState.Idle) ScanState.Running(0, 0) else it }
-        requests.trySend(Unit)
+        scans.ask(byUser)
     }
 
     /** Runs one scan, after any scan already running. Returns false if it failed. */

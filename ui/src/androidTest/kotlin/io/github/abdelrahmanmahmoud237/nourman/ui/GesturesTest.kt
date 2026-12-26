@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -14,8 +19,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -126,6 +134,36 @@ class GesturesTest {
         rule.waitForIdle()
         assertFalse(sheet.isOpen)
         assertEquals(0f, sheet.fraction, 0f)
+    }
+
+    /** A screen reader or the wheel of a mouse moves a list as well, but nobody lets go of the sheet afterwards. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun onlyAFingerPullsTheSheetByItsList() {
+        lateinit var sheet: SheetState
+        lateinit var table: OverscrollEffect
+        rule.setContent {
+            NourTheme {
+                sheet = rememberSheetState()
+                table = rememberOverscrollEffect()!!
+                LazyColumn(Modifier.fillMaxSize().onSizeChanged { sheet.travel = 1000f }.followsLists(sheet.listConnection).testTag("list"), overscrollEffect = table) {
+                    items(60) { Box(Modifier.fillMaxWidth().height(60.dp)) }
+                }
+            }
+        }
+        rule.runOnIdle { sheet.open() }
+        rule.waitForIdle()
+        val list = rule.onNodeWithTag("list")
+        for (by in listOf(100f, -600f)) { list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }; rule.waitForIdle() }
+        assertEquals("a screen reader pulled the sheet down", 1f, sheet.fraction, 0f)
+        for (by in listOf(1f, -8f)) { list.performMouseInput { moveTo(center); scroll(by) }; rule.waitForIdle() }
+        assertEquals("a mouse pulled the sheet down", 1f, sheet.fraction, 0f)
+        assertFalse("the list is still tilted", table.isInProgress)
+        list.performTouchInput { down(center); moveBy(Offset(0f, viewConfiguration.touchSlop + 1)); moveBy(Offset(0f, 300f), 300) }
+        rule.waitForIdle()
+        assertEquals("a finger did not pull the sheet down", 0.7f, sheet.fraction, 0.02f)
+        list.performTouchInput { advanceEventTime(300); up() }
+        rule.waitForIdle()
+        assertFalse(sheet.isOpen)
     }
 
     /** A movement begins two frames late, when everything new was drawn. Until then somebody may have changed their mind. */

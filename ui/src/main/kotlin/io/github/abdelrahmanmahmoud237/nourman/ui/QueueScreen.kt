@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -184,7 +183,7 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, settings: Play
         }
         if (state.count == 0) BasicText(
             stringResource(R.string.queue_empty), Modifier.weight(1f).padding(20.dp), Nour.type.body.copy(color = Nour.colors.muted),
-        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
+        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).followsLists(sheet.listConnection))
         UndoBar(connection)
     }
 }

@@ -67,11 +67,11 @@ class PlaylistScreenTest {
         }
         rule.setContent {
             CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {
-                NourTheme {
+                Keyless { NourTheme {
                     val state by connection.state.collectAsState()
                     LibraryScreen(model, connection, state, {}, {}, {})
                     Drawer(model, rememberSheetState(), onTop = true)
-                }
+                } }
             }
         }
         until("the songs are there") { rule.onAllNodesWithText("Song A").fetchSemanticsNodes().isNotEmpty() }

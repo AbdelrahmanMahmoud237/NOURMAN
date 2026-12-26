@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -195,7 +194,7 @@ internal fun OrbitScreen(model: LibraryViewModel, connection: PlayerConnection, 
             val direction = LocalLayoutDirection.current
             // Time runs from left to right in every language.
             Directed(LayoutDirection.Ltr) {
-                Deck(deck, chapters, true, {}, Modifier.weight(1f).fillMaxWidth().nestedScroll(sheet.listConnection).touches(story) { back -> deck.go(deck.goal + if (back) -1 else 1) }) { chapter, visible ->
+                Deck(deck, chapters, true, {}, Modifier.weight(1f).fillMaxWidth().followsLists(sheet.listConnection).touches(story) { back -> deck.go(deck.goal + if (back) -1 else 1) }) { chapter, visible ->
                     val index = chapters.indexOf(chapter)
                     val here by remember(index) { derivedStateOf { abs(deck.place - index) < 0.4f } }
                     var seen by remember { mutableStateOf(false) }

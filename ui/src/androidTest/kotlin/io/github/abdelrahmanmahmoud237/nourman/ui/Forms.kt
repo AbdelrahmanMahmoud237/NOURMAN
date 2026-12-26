@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.captureToImage
@@ -40,6 +43,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.math.roundToInt
+import kotlinx.coroutines.awaitCancellation
 
 /** The screens every page has to fit, in dp. */
 internal enum class Form(val wide: Int, val high: Int, val text: Float = 1f, val direction: LayoutDirection = LayoutDirection.Ltr) {
@@ -90,6 +94,11 @@ internal fun Formed(form: Form, keyboard: Boolean = false, content: @Composable 
     }
 }
 
+/** The keyboard of the device comes and goes in its own time, and moves what a test is about to tap. So it stays away. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun Keyless(content: @Composable () -> Unit) = InterceptPlatformTextInput({ _, _ -> awaitCancellation() }, content)
+
 /** The density a [form] has on this screen, once the page has changed to it. */
 internal fun ComposeTestRule.densityOf(form: Form): Density {
     waitUntil("the page knows what covers it", 5_000) {
@@ -101,7 +110,12 @@ internal fun ComposeTestRule.densityOf(form: Form): Density {
 }
 
 /** Keeps a picture of the screen, for people to look at. */
-internal fun ComposeTestRule.picture(name: String) = keep(name, onNodeWithTag("form", true).captureToImage().asAndroidBitmap())
+internal fun ComposeTestRule.picture(name: String) {
+    val form = onNodeWithTag("form", true)
+    // Compose waits two seconds for the next frame, which is too short for a device that has a lot to do.
+    val picture = try { form.captureToImage() } catch (_: ComposeTimeoutException) { form.captureToImage() }
+    keep(name, picture.asAndroidBitmap())
+}
 
 /** Keeps a picture. Gradle copies it to build/outputs/connected_android_test_additional_output. */
 internal fun keep(name: String, picture: Bitmap) {
