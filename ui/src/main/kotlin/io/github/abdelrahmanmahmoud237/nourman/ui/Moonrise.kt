@@ -19,9 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -140,6 +141,7 @@ class Moonrise {
     internal fun Modifier.rises(): Modifier = if (!isUp) this else onGloballyPositioned { place = Rect(it.positionInWindow(), it.size.toSize()) }.graphicsLayer {
         alpha = if (waits) 0f else 1f
         if (waits) return@graphicsLayer
+        compositingStrategy = CompositingStrategy.Offscreen
         scaleX = scale
         scaleY = scaleX
         translationX = missing.x
@@ -155,50 +157,33 @@ class Moonrise {
         withTransform({ translate(missing.x, missing.y); scale(scale, scale, middle) }) { block((clock.value / 0.3f).coerceAtMost(1f)) }
     }
 
-    /** Lays the look of the icon over the real moon, less and less of it. */
+    /**
+     * Lays the look of the icon over the real moon, less and less of it. All of it ends at the edge of the moon, because it is only drawn
+     * where something is already: [rises] gives the moon a layer of its own.
+     */
     internal fun DrawScope.eclipse(middle: Offset, radius: Float, rim: Color) {
         if (!isUp) return
         val clock = clock.value
         val white = 1 - clock / 0.4f
-        if (white > 0) drawCircle(Color.White, radius, middle, white)
+        if (white > 0) drawCircle(Color.White, radius, middle, white, blendMode = BlendMode.SrcAtop)
         val away = lerp(Drawn.AWAY, 2.2f, Leaving.transform((clock / 0.9f).coerceAtMost(1f)))
-        // Everything is measured from the middle of the shadow. It and its rim end at the edge of the moon: a clip would do that, too,
-        // but is slow to draw.
         translate(middle.x - away * radius, middle.y) {
-            val moon = Offset(away * radius, 0f)
-            val disc = Rect(moon, radius)
             val size = Drawn.SHADOW * radius
-            val dark = onMoon(away, Drawn.SHADOW)
-            shade.rewind()
-            shade.arcTo(Rect(Offset.Zero, size), -onShadow(away, Drawn.SHADOW), 2 * onShadow(away, Drawn.SHADOW), true)
-            shade.arcTo(disc, 180 - dark, 2 * dark, false)
-            shade.close()
-            drawPath(shade, Drawn.Dark, 1 - 0.055f * clock)
-            drawPath(shade, glow?.takeIf { it.first == size && it.second == rim }?.third ?: Brush.radialGradient(
-                0.536f to rim.copy(alpha = 0f), 0.8f to rim.copy(alpha = 0.17f), 1f to rim.copy(alpha = 0.55f), center = Offset.Zero, radius = size,
-            ).also { glow = Triple(size, rim, it) })
-            val (inner, outer) = Drawn.SHADOW - Drawn.RIM / 2 to Drawn.SHADOW + Drawn.RIM / 2
-            val (near, far) = onMoon(away, inner) to onMoon(away, outer)
-            shade.rewind()
-            shade.arcTo(Rect(Offset.Zero, outer * radius), -onShadow(away, outer), 2 * onShadow(away, outer), true)
-            shade.arcTo(disc, 180 - far, far - near, false)
-            shade.arcTo(Rect(Offset.Zero, inner * radius), onShadow(away, inner), -2 * onShadow(away, inner), false)
-            shade.arcTo(disc, 180 + near, far - near, false)
-            shade.close()
-            drawPath(shade, rim)
+            drawCircle(Drawn.Dark, size, Offset.Zero, 1 - 0.055f * clock, blendMode = BlendMode.SrcAtop)
             // The edge of the moon in the dark.
-            val edge = radius * (1 - Drawn.EDGE / 2)
-            if (white > 0) drawArc(Drawn.Edge, 180 - dark, 2 * dark, false, moon - Offset(edge, edge), Size(2 * edge, 2 * edge), white, Stroke(Drawn.EDGE * radius))
+            if (white > 0) {
+                val edge = radius * (1 - Drawn.EDGE / 2)
+                val dark = Math.toDegrees(acos(((away * away + 1 - Drawn.SHADOW * Drawn.SHADOW) / (2 * away)).coerceIn(-1f, 1f)).toDouble()).toFloat()
+                drawArc(Drawn.Edge, 180 - dark, 2 * dark, false, Offset(away * radius - edge, -edge), Size(2 * edge, 2 * edge), white, Stroke(Drawn.EDGE * radius), blendMode = BlendMode.SrcAtop)
+            }
+            drawCircle(glow?.takeIf { it.first == size && it.second == rim }?.third ?: Brush.radialGradient(
+                0.536f to rim.copy(alpha = 0f), 0.8f to rim.copy(alpha = 0.17f), 1f to rim.copy(alpha = 0.55f), center = Offset.Zero, radius = size,
+            ).also { glow = Triple(size, rim, it) }, size, Offset.Zero, blendMode = BlendMode.SrcAtop)
+            drawCircle(rim, size, Offset.Zero, style = Stroke(Drawn.RIM * radius), blendMode = BlendMode.SrcAtop)
         }
     }
 
     private var glow: Triple<Float, Color, Brush>? = null
-    private val shade = Path()
-    /** Where a circle of this [size] around the shadow, which is [away], meets the edge of the moon: seen from the shadow, in degrees from the middle line. */
-    private fun onShadow(away: Float, size: Float) = degrees((away * away + size * size - 1) / (2 * away * size))
-    /** The same point seen from the moon. */
-    private fun onMoon(away: Float, size: Float) = degrees((away * away + 1 - size * size) / (2 * away))
-    private fun degrees(cosine: Float) = Math.toDegrees(acos(cosine.coerceIn(-1f, 1f)).toDouble()).toFloat()
 
     /** The moon of the launcher icon, measured by its radius: see ic_launcher_foreground.xml. */
     private object Drawn {
