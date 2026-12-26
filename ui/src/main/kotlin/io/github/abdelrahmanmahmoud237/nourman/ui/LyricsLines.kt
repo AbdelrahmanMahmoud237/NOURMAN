@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 /** Where the line that is sung stands, from the top. */
 private const val ANCHOR = 0.42f
+private val FADE = 28.dp
 /** How long the lines stay where the finger left them. */
 private const val PAUSE_MS = 4000L
 
@@ -139,16 +140,17 @@ internal fun LyricsLines(
     BoxWithConstraints(modifier) {
         val height = maxHeight
         var first by remember(lyrics) { mutableStateOf(true) }
+        val top = with(LocalDensity.current) { (FADE - look.style.gap.dp / 2).toPx().coerceAtLeast(0f) }
         if (synced) LaunchedEffect(list, lyrics, height, look) {
             snapshotFlow { if (following) target else -1 }.collectLatest { index ->
                 if (index < 0) return@collectLatest
-                list.center(index, smooth = !first && motion == Motion.GLIDE && !Nour.calm)
+                list.center(index, top, smooth = !first && motion == Motion.GLIDE && !Nour.calm)
                 first = false
             }
         }
         val padding = if (synced) PaddingValues(top = height * ANCHOR, bottom = height * (1 - ANCHOR)) else PaddingValues(vertical = 24.dp)
         LazyColumn(
-            (if (pull == null) Modifier else Modifier.nestedScroll(pull)).fillMaxSize().dissolves(28.dp, 52.dp), list, contentPadding = padding,
+            (if (pull == null) Modifier else Modifier.nestedScroll(pull)).fillMaxSize().dissolves(FADE, 52.dp), list, contentPadding = padding,
         ) {
             itemsIndexed(lyrics.lines) { index, line ->
                 val active = synced && line.startMs != null && line.startMs == start
@@ -174,10 +176,13 @@ private fun dim(away: Int): Float = when {
     else -> 0.64f
 }
 
-/** Brings a line to its place. The lines change their size on the way, so the distance is measured again at every frame. */
-private suspend fun LazyListState.center(index: Int, smooth: Boolean) {
+/**
+ * Brings a line to its place. The lines change their size on the way, so the distance is measured again at every frame.
+ * A line that is too long for its place begins at [top], because its first words are sung first.
+ */
+private suspend fun LazyListState.center(index: Int, top: Float, smooth: Boolean) {
     fun row() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    fun distance() = row()?.let { it.offset + it.size / 2f - layoutInfo.viewportStartOffset - layoutInfo.viewportSize.height * ANCHOR } ?: 0f
+    fun distance() = row()?.let { minOf(it.size / 2f - layoutInfo.viewportSize.height * ANCHOR, -top) + it.offset - layoutInfo.viewportStartOffset } ?: 0f
     if (row() == null) {
         scrollToItem(index)
         withFrameNanos { }

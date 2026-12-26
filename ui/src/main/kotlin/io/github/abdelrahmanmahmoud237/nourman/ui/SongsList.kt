@@ -296,9 +296,10 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.place?.kind == PlaylistKind.SMART -> R.string.nothing_fits
         ui.place != null -> R.string.playlist_empty
         ui.shown == Tab.PLAYLISTS -> R.string.no_playlists
-        scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
         ui.shown == Tab.MOST_PLAYED || ui.shown == Tab.RECENTLY_PLAYED -> R.string.nothing_played
         ui.kind == GroupKind.VIBE || ui.shown == Tab.VIBES -> R.string.vibe_empty
+        // Whether there are songs on the device is only known after looking.
+        scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
         else -> R.string.nothing_found
     }
     BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
