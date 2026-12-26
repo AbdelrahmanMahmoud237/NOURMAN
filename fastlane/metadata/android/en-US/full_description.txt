@@ -1,7 +1,13 @@
-NOURMAN plays the music files on your phone. It has no network permission, no analytics and no ads.
+NOURMAN plays the music files on your phone. It has no network permission, no tracking and no ads.
 
 <b>Plays nearly everything</b>
 MP3, AAC, FLAC, ALAC, Opus, Vorbis, WavPack, Monkey's Audio, WMA, DSD, tracker modules and more, through mpv and FFmpeg. CUE sheets split an album into its songs.
+
+<b>Home and mixes</b>
+The app opens with the moon as it stands in the sky tonight, and a mix as lively as the moon is bright. Turn the moon for another one. More mixes bring back what you play on repeat, what you forgot, and what you never heard.
+
+<b>Your listening</b>
+How long, when and what you listen to, by week, month and year, with a history and a review of your year. All of it stays on your phone. You can switch it off or delete it.
 
 <b>Library</b>
 Browse by song, album, artist, genre, folder, year and more. Files that move keep their place in playlists, their favorites and their lyrics.
@@ -19,7 +25,7 @@ Gapless playback, crossfade, equalizer with ten bands plus free bands, ReplayGai
 Playlists by hand or by rules, in folders, with M3U import and export. The app can estimate tempo and energy on the phone and sort songs into vibes. These are estimates and can be wrong.
 
 <b>Your look</b>
-Colors, gradients, pictures, fonts, corners, layout and gestures. A warning appears when text gets hard to read.
+Colors, gradients, pictures, fonts, corners, layout and gestures. A warning appears when text gets hard to read. Five home screen widgets use the same colors.
 
 Works from right to left, too. A low-power mode leaves out textures and movement.
 

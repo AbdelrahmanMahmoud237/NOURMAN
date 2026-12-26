@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.abdelrahmanmahmoud237.nourman"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.9.0"
+        versionCode = 2
+        versionName = "0.10.0"
         // Other libraries ship more ABIs than libmpv is built for.
         ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
     }

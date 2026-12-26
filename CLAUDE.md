@@ -4,6 +4,8 @@
 - Project and app name: **NOURMAN**. Full branding: **NOURMAN-MOON**.
 - Wordmark: `NOUR` in gray (`#8A8D91`), everything after it in white, on near-black. Source: `docs/branding/wordmark.svg`.
 - Application ID: `io.github.abdelrahmanmahmoud237.nourman` (cannot change after release).
+- The launcher icon is a moon in eclipse (`ic_launcher_foreground.xml`, one color in `ic_launcher_monochrome.xml`). `tools/branding/icon.py` draws the icon for stores with the same numbers: change both together.
+- Pictures for README and stores show an invented collection: `tools/branding/demo.py music <folder>` makes songs and covers, `demo.py history <library.db>` a year of listening in a copy of the database. Never show anybody's real music.
 
 ## Decisions
 - Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37, compileSdk 37.2 (required by Compose). No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
@@ -14,31 +16,50 @@
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) `:benchmark` (journeys, profile, measurements; not part of the app). The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. Plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) `:benchmark` (journeys, profile, measurements; not part of the app). The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. The home screen widgets have none either: they use the words, covers, looks, mixes and drawing code of `:ui`. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
 - Grain and fog are pre-rendered and tiled, never computed per frame.
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
 - The user chose mockup B, **Eclipse** (Phase 3). Values live in `Palette` and `Typography` in `:theme`; screens never hard-code colors or fonts. Accent is coral `#FF6B57`, only for what plays or changes.
-- `Palette` is made from a `Look`; use `Nour.colors`, `Nour.shape` (corners) and `Nour.row` (row height), never fixed values.
+- `Palette` is made from a `Look`; use `Nour.colors`, `Nour.shape` (corners) and `Nour.row` (row height), never fixed values. The dark side of moons and rings is `Palette.disc`, which also works in light looks.
 - The eclipse: a shadow with a curved coral rim crosses the current cover with playback progress. It moves with its cover when swiped, and follows the finger on the time line. Time runs left to right in every language; everything else mirrors.
-- `Nour.type.mono` takes its text direction from its content, so "1 kHz" keeps its order. Do not give such a text a fixed width of its own in a row; put it in a `Box`.
 - Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
-- Compose Foundation only, no Material. Motion settles with `Nour.settle()`, never a spring.
+- Compose Foundation only, no Material. Nothing bounces: motion settles with `Nour.settle()`, or with `Nour.glide()` (a critically damped spring) where a finger lets go with speed.
 - Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (the queue strip is there instead).
+- A row does not repeat what its page says: in an album the rows have track numbers instead of the cover, and an artist only where it is another one.
+
+## Motion
+- One idea for all pages (Phase 9): the new page passes over the old one like the moon over the sun, with a curved coral rim, while the old one lags behind (30 %) and goes dark. `Deck` does it for the tabs, `Stage` for opened pages, whose cover flies along (`Flights`), `Drawer` and the sheets from below. All follow the finger and can be caught.
+- A page has one entrance: `rememberEntrance`, then `Modifier.arrives(entrance, place, how)` for its parts or `arriving(entrance) { }` for list items. `Arrivals` has the ways in. It plays once, also after turning the phone. An item inside `arriving` may emit several parts, so it is wrapped in a `Column`.
+- Touch is an indication (`Touch.kt`): rows, tiles and text buttons tilt, icons send out a ring of light. Lists tilt as a whole when pulled past their end (`Table.kt`). Only drawing changes, never the layout.
+- Signs that change are `PlayPause`, `LiveIcon`, `SignButton`: the new one is drawn stroke by stroke.
+- What belongs together must change in the same frame. An effect comes one frame later, and the eye sees that: `rememberProgress` therefore gives each song a position of its own while composing, and `Passing.below` lets a covered page go before the deck knows that it arrived. The clock of Compose tests leaves such frames out, a film shows them: `adb shell screenrecord`, then `tools/motion/flashes.py`. With `animator_duration_scale 5` the emulator is quick enough for every frame (the review of the year has a clock of its own, which this does not slow).
+- Heavy work waits until the finger rests (`Quiet`). Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
+- The light behind a page has the color of its cover (`Look.under(tone)`), unless the user chose a color for the fog.
+
+## Text and screens
+- Text runs in the direction of its content and is aligned by the layout: `Typography.on(direction)` sets both, so an English name in an Arabic layout keeps its full stops and brackets. What runs left to right in every language (time, charts) goes into `Directed(LayoutDirection.Ltr) { }`; never provide `LocalLayoutDirection` directly, because the alignment has to change, too. Lyrics stay aligned by their own language.
+- A translation into a right-to-left language that begins with a Latin word needs U+200F in front.
+- Android before 9 counts negative letter spacing also for letters hidden behind "…", so `display` has none from right to left.
+- `isWide()` is a turned phone. There the closed player stands beside the bar, pictures beside the text, and the name of a list beside its tools.
+- `Modifier.dissolves(top, bottom)` lets content fade at an edge without a layer for all of it.
 
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
 - `SheetState` drives the player, queue, lyrics and sound sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
 - A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue. Playlists use the same `Reorder`: the drop waits until the list from the database shows the new order.
+- Pages can be swiped on their head, on the bar, and wherever nothing else is swiped. On song rows the row wins, as long as it has a gesture.
+- Back leads from another tab to the first one, and from there out of the app. From Android 13 on the first tab looks in while the finger pulls (`DeckState.pull`).
 - `adb shell input swipe` waits for each event, so a slow first frame swallows a quick swipe. That is the tool, not the app.
 
 ## Customization
 - `Look` (`:theme`) is everything about the appearance. It is saved as a map of only the values that differ from what lies below it, so later changes below still come through. Pages (songs, albums, ...) may only change `Look.OF_PAGES`.
 - `Custom` (`:ui`) is the general look, presets, layout and gestures of the app. `Appearance`, one per process, keeps it in DataStore and combines it with the pages. `rememberTheme(appearance, pages)` gives the theme for a list of pages, the most general first.
 - `LocalCustom` has the layout and gestures. For a new list column, player part, button or gesture: add it to the enum in `Custom.kt` and a label in `Labels.kt`. Saved orders get new entries by themselves; renaming an enum entry loses the user's setting.
+- A layout is only saved where it differs from the default (`Ordered.encode`), so a new default reaches everybody who did not change it. `FIRST_COLUMNS` is what version 0.9.0 saved without being asked, and counts as the default.
 - Database version 5 added `pages`: look and picture by kind and key. The scanner moves the rows of albums and folders whose files moved. Rows from a backup wait (`waiting/`) until a scan finds their song.
 - Custom pictures lie in `files/pictures`, named by the hash of their content (32 hex digits). `Song.art` is the song's picture, else the album's, else the cover of the file. `PlayerConnection.setCovers` changes songs that are queued already.
 - The editor draws its controls with `Contrast.fix(look)`, so a bad look can always be undone. Only the preview shows the raw look.
@@ -54,6 +75,7 @@ native/build.sh arm64-v8a                       # Linux only
 tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
 ```
 - `:benchmark` needs a release build: `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest -Pnourman.abis=x86_64`. It uses the music on the device and only adds files if there is none.
+- On the owner's PC this task stops before it begins, because Gradle looks for desktop variants of Compose there; in CI it works. Instead build `:app:assembleBenchmarkRelease` and `:benchmark:assembleBenchmarkRelease`, install both APKs, and start class `<app id>.benchmark.Benchmarks` with `adb shell am instrument`.
 - On Windows, get `native-<abi>` and `fixtures` from a CI run: `gh run download <run> -n native-x86_64 -D native/prebuilt/x86_64`.
 - On this PC Java cannot open sockets under the shortened temp path (`ABDELR~1`). Run `. .cache/env.sh` first; it sets `-Djdk.net.unixdomain.tmpdir`.
 - Test device: AVD `nourman26` (Android 8, 2 GB RAM). Emulator numbers catch regressions; they do not prove real phone speed.
@@ -85,7 +107,8 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Song IDs are permanent and are the Media3 media IDs. Attach playlists, lyrics, art and overrides to the song ID.
 - TagLib reads tags first; `MediaProbe` (FFmpeg, in `:player`) helps when TagLib finds no length, codec or text. TagLib trusts file extensions, so its technical data is dropped when it fails.
 - `Song.art` names a cover (`<song id>-<dates>`), so a changed picture gets a new name and old copies are never shown. `Covers` in `:ui` loads and shrinks them, and keeps small ones in the cache folder.
-- Covers are the largest use of memory (4 MB each at full size); mpv with both decks takes about 10 MB. A closed player loads one full cover, and the small ones have a fixed limit, because `memoryClass` can be 512 MB on a 2 GB phone. Measure memory while many different songs play, not one.
+- Covers are the largest use of memory (4 MB each at full size); mpv with both decks takes about 10 MB. A closed player loads one full cover, an open album another one, and the cover of the playing song is never pushed out. Rows take `TINY` (180 px), grids `SMALL` (360 px); both share a fixed limit, because `memoryClass` can be 512 MB on a 2 GB phone.
+- Measure memory while many different songs of real length play. The songs of `library.py` hold a quarter of a second of sound: they race by, their covers pile up, and the numbers are 60 MB too high. Phase 9, release build, Android 8: 110 MB in the lists, 126 MB in the player, 143 MB with 10,041 songs in the queue.
 - `files.art` is 0 (none), 1 (perhaps: Android 13+ only tells when asked) or 2 (certain). Albums prefer a certain cover.
 - Device tests run on a 320x640 px screen in CI: use parts of the width, not pixels.
 - Database version 2 added covers and favorites. Each schema change needs a migration and a test that starts from the exported old schema (`ArtworkTest`).
@@ -107,6 +130,31 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - To simulate the charger, set both `dumpsys battery set ac 0|1` and `set status 3|2`. Changing only one leaves Android undecided.
 - `SmartMix` orders a shuffled queue: each time one of the closest songs, by tempo (half and double fit) and energy. It runs on the main thread, so it looks at a sample in large queues; a unit test prints the time.
 - The user's choices travel in the backup with the pages of the songs (`vibe.<name>`), so vibes are imported before pages.
+
+## Listening history, statistics, review
+- Database version 7 added `listens` (one row for every time a song was heard: start, minutes ahead of UTC, how long, whether it counts as a play), `listens_waiting` (rows of a backup whose song is not there yet) and `recents` (lists that were played from). Nothing of it leaves the phone, except in a backup the user writes.
+- `PlayCounter` (`:player`) measures what is really heard; jumping does not count. It is the only source, plays of songs are counted by it, too.
+- A day is the day on the clock where it was heard (`zone`), so travelling does not move evenings.
+- `Statistics` reads for the screen and keeps what was read last, so pages come back at once. Queries were measured with 100,000 listens (`ListeningTest`): run them again after a change.
+- Charts (`Charts.kt`): a day is a moon, lit by its share of the longest one; a year is a corona with one ray for each day. One color, the accent only for what the user points at, no second axis, time from left to right. Every mark has a text for screen readers.
+- The review of a year (`Orbit` counts it, `Story` moves it on, `Chapters` draws it, `Cards` makes pictures to share) shows only what the history says and never compares with other people. A year needs enough music for one (`Orbit.enough`). Reviews do not go on by themselves in low-power mode or with a screen reader.
+- Shared pictures go through a `FileProvider` that can only give the one file.
+- The picture of the moon is drawn by `tools/branding/moon.py`, not a photograph.
+
+## Home and mixes
+- `Moon` calculates the real phase for 22:00. `Mixes` takes the songs whose energy lies as high among the others as the moon is lit; with too few analyzed songs they are drawn by lot, and the page says so.
+- Chance is made from the number of the day, so a mix stays the same until tomorrow. A mix needs at least `Mixes.FEW` songs.
+- A mix is a list like others (`Scope.Mix`). Similar songs come from tempo, energy, brightness, genre, artist and year, two by the same people apart if possible.
+- `KeepGoing` (`:player`) adds similar songs when the last one of the queue begins, if the user switched it on. It never starts music, and leaves repeat, a paused queue and "sleep after this song" alone.
+- Whatever is added to `MpvPlayer` directly must go through `MediaItem.addressed()`; only the session does it by itself.
+
+## Home screen widgets
+- Plain `RemoteViews`: only classes with `@RemoteView`, only system fonts, no Glance. `Widgets` (one per process) looks at what a placed widget shows, `WidgetFaces` builds it, `WidgetArt` draws pictures with the code of the app.
+- The classes `PlayerWidget`, `EclipseWidget`, `TonightWidget`, `WeekWidget` and `RecentsWidget` must keep their names after the release: placed widgets are bound to them. The same goes for the extras in `Entry`, which the shortcuts of the launcher use.
+- A widget costs nothing while it is not placed. The eclipse moves every 10 seconds (60 in low-power mode), only while a song plays and the screen is on; the launcher counts the seconds itself.
+- Buttons are broadcasts with `FLAG_INCLUDE_STOPPED_PACKAGES`, so they work after the app was stopped. `Widgets.recall` finds the last queue.
+- Text grows with the font size as far as it fits (`fit`).
+- Previews for the picker: run `WidgetTest`, then `tools/branding/widgets.py <folder with its pictures>`.
 
 ## Lyrics and search
 - Every song can have lyrics from three sources (`LyricsSource`: USER, FILE, TAGS). The first one there wins. An empty USER row hides lyrics; deleting it brings the others back. The app never writes lyrics into music files or next to them.
@@ -133,7 +181,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `Nour.calm` is true in low-power mode. New motion must ask it (`Nour.settle()` does) and new textures belong into `Look.calm()`.
 - `Audit.kt` in the tests of `:ui` checks names and real sizes of all controls. Call it for every new screen. It must use `node.size`: `touchBoundsInRoot` is enlarged by Compose, also over neighbors.
 - Scans run on threads of their own with a lower priority, so that they never slow the screen. The first search of a process happens when the panel opens, before anybody types.
-- Look at new screens with `wm size 640x1136`, `wm density 320` and `font_scale 2.0`.
+- `EveryPageTest` opens all pages in five forms (`Forms.kt`: usual, small, 200 % text, turned, mirrored), checks their controls and keeps pictures. Add new pages to it, and look at the pictures: a test does not see what is ugly. They lie in `ui/build/outputs/connected_android_test_additional_output`.
 
 ## Release
 - See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.
