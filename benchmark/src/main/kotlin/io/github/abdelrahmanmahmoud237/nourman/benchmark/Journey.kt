@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.benchmark
 
+import android.graphics.Point
 import android.os.Build
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,11 +14,12 @@ import androidx.test.uiautomator.Until
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.regex.Pattern
 
 internal const val APP = "io.github.abdelrahmanmahmoud237.nourman"
 
 /** The length of a song. Only in the app, because the clock of the phone also says things like 18:02. */
-internal val SONG: BySelector = By.pkg(APP).textContains(":0")
+internal val SONG: BySelector = By.pkg(APP).text(Pattern.compile("[0-9:]*[0-9]:[0-9]{2}"))
 
 /** The first page, once it knows songs. */
 internal val HOME: BySelector = By.desc("Play tonight's mix")
@@ -62,10 +64,25 @@ private fun tag(song: Int): ByteArray {
 
 private const val WAIT_MS = 10_000L
 
+/** Taps [what] once it has come to rest, because pages and panels move when they open. */
 internal fun MacrobenchmarkScope.tap(what: BySelector) {
+    var place = place(what)
+    repeat(20) {
+        Thread.sleep(100)
+        val before = place
+        place = place(what)
+        if (place == before) {
+            device.click(place.x, place.y)
+            device.waitForIdle()
+            return
+        }
+    }
+    error("Does not come to rest: $what")
+}
+
+private fun MacrobenchmarkScope.place(what: BySelector, tries: Int = 3): Point {
     val found = device.wait(Until.findObject(what), WAIT_MS) ?: error("Not on screen: $what")
-    found.click()
-    device.waitForIdle()
+    return try { found.visibleCenter } catch (e: StaleObjectException) { if (tries > 1) place(what, tries - 1) else throw e }
 }
 
 /** Until the first page shows songs, which takes a scan after the first start. */
@@ -96,6 +113,16 @@ private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 3) 
     device.waitForIdle()
 }
 
+/** Scrolls down until [what] is there. It touches only the upper half, because the keyboard may cover the lower one. */
+private fun MacrobenchmarkScope.scrollTo(what: BySelector) {
+    repeat(8) {
+        if (device.hasObject(what)) return
+        device.swipe(device.displayWidth / 2, device.displayHeight / 2, device.displayWidth / 2, device.displayHeight / 5, 20)
+        device.waitForIdle()
+    }
+    check(device.hasObject(what)) { "Not on screen: $what" }
+}
+
 /** Once around the app, by everything people use every day. Begins with the first page. */
 internal fun MacrobenchmarkScope.lookAround() {
     fling()
@@ -103,7 +130,8 @@ internal fun MacrobenchmarkScope.lookAround() {
     fling()
     tap(By.desc("Search"))
     (device.wait(Until.findObject(By.clazz("android.widget.EditText")), WAIT_MS) ?: error("No field to search")).text = "paper"
-    check(device.wait(Until.hasObject(By.text("Lyrics")), WAIT_MS)) { "The search found no lyrics" }
+    check(device.wait(Until.hasObject(SONG), WAIT_MS)) { "The search found nothing" }
+    scrollTo(By.text("Lyrics"))
     tap(By.desc("Back"))
     tap(By.text("Albums"))
     fling(1)

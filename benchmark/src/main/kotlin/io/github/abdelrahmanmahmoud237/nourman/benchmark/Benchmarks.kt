@@ -26,6 +26,7 @@ class Benchmarks {
     @Before fun songs() {
         prepare()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("am force-stop $APP")
         device.executeShellCommand("am start -W -n $APP/.MainActivity")
         check(device.wait(Until.hasObject(HOME), 60_000)) { "No songs on the first page" }
         Thread.sleep(10_000)

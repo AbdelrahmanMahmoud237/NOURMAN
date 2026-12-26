@@ -123,6 +123,13 @@ jobs:
           path: |
             */build/reports/androidTests
             */build/outputs/androidTest-results
+      # How every page looks on this version of Android. Tests do not see what is ugly.
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pictures-${{ matrix.api }}
+          path: ui/build/outputs/connected_android_test_additional_output
+          retention-days: 7
 
   # The same source must give the same files in any folder. F-Droid checks the same before it accepts our signature.
   reproducible:
