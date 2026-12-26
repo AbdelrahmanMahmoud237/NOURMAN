@@ -6,8 +6,10 @@ import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -15,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,14 +24,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.pressKey
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -106,6 +103,8 @@ class EveryPageTest {
             words = LyricsViewModel(host)
             connection = PlayerConnection(context, scope)
         }
+        // The real keyboard of a small test device would push the page away. How a keyboard covers a page is made up, too: see Formed.
+        rule.runOnUiThread { rule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) }
         val covers = drawnCovers(context)
         val backup = Backup(context, library, settings, host.appearance)
         rule.setContent { Formed(form, keyboard) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival, moonrise) } }
@@ -199,8 +198,9 @@ class EveryPageTest {
         rule.mainClock.autoAdvance = false
         start { }
         val way = List(10) { rule.mainClock.advanceTimeByFrame(); rule.runOnIdle { }; rule.onNode(moon).fetchSemanticsNode().boundsInWindow }
-        val window = rule.activity.findViewById<View>(android.R.id.content)
-        val icon = Rect(Offset(window.width / 2f, window.height / 2f), ICON * 0.75f / 2)
+        val all = rule.activity.findViewById<View>(android.R.id.content)
+        val corner = IntArray(2).also(all::getLocationInWindow)
+        val icon = Rect(Offset(corner[0] + all.width / 2f, corner[1] + all.height / 2f), ICON * 0.75f / 2)
         assertTrue("$icon is not on the way: $way", way.any { (it.center - icon.center).getDistance() < 2 && abs(it.width - icon.width) < 2 })
         rule.mainClock.autoAdvance = true
         until("the moon has come") { rule.onNode(moon).fetchSemanticsNode().boundsInWindow == place }
@@ -212,7 +212,8 @@ class EveryPageTest {
         // Presses Tab and tells what was marked: the panes it lies in, and how many different things there were.
         fun tabbed(times: Int): Pair<Set<String?>, Int> {
             val marked = (1..times).mapNotNull {
-                rule.onAllNodes(isRoot()).onFirst().performKeyInput { pressKey(Key.Tab) }
+                // Android leaves the touch mode with it, as with a real keyboard.
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
                 rule.waitForIdle()
                 rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
             }
@@ -225,7 +226,6 @@ class EveryPageTest {
             assertEquals(setOf<String?>(text(title)), panes)
             assertTrue("Only $count things can be reached on ${text(title)}", count >= atLeast)
         }
-        instrumentation.setInTouchMode(false)
         try {
             play()
             send(LibraryAction.OpenTab(Tab.PLAYLISTS))
