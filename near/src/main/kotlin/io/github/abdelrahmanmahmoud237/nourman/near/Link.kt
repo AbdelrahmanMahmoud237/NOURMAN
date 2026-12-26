@@ -69,7 +69,7 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
 
     fun close() {
         lock.withLock { if (closed) return; closed = true; changed.signalAll() }
-        runCatching(pipe.close)
+        quietly(pipe.close)
     }
 
     private fun next(): Message? = lock.withLock {
@@ -152,3 +152,6 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
         private const val LAST_WORDS_MS = 150L
     }
 }
+
+/** For closing things that may be broken already. */
+internal inline fun quietly(block: () -> Unit) { try { block() } catch (_: Exception) { } }

@@ -90,7 +90,7 @@ class MusicShelf(context: Context) : Shelf {
                 output.close()
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) > 0
             } catch (e: Exception) { drop(); false }
-            override fun drop() { runCatching(output::close); runCatching { resolver.delete(uri, null, null) } }
+            override fun drop() { quietly { output.close() }; quietly { resolver.delete(uri, null, null) } }
         }
     }
 
@@ -109,7 +109,7 @@ class MusicShelf(context: Context) : Shelf {
                 MediaScannerConnection.scanFile(app, arrayOf(target.path), null, null)
                 return true
             }
-            override fun drop() { runCatching(output::close); part.delete() }
+            override fun drop() { quietly { output.close() }; part.delete() }
         }
     }
 

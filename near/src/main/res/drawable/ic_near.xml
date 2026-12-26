@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M9,6a6,6 0 1,0 0,12a6,6 0 1,0 0,-12z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.5" android:pathData="M12.5,6.6a6,6 0 1,1 0,10.8" />
+</vector>

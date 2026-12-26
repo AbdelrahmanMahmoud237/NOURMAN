@@ -19,8 +19,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Implemented by the application, so that the service reaches the one connection of the process. */
+interface NearHost { val near: Near }
+
 /** What the app knows about the music on this phone. All of it may take a while. */
-interface NearHost {
+interface Music {
     /** How another phone can recognize these songs. Null for those that are not in the library. */
     suspend fun cards(mediaIds: List<String>): List<Card?>
     /** The same songs on this phone, as media ids. Null for those that are not here. */
@@ -32,12 +35,6 @@ interface NearHost {
     fun isMusic(fileName: String): Boolean
     /** Says something whenever songs came or went. */
     val changes: Flow<Any?>
-}
-
-/** Remembers which phone was connected last. */
-interface Memory {
-    suspend fun last(): Phone?
-    fun remember(phone: Phone)
 }
 
 /** Two phones that play the same music. */
@@ -100,7 +97,7 @@ data class NearState(
  * One per process. Everything here runs on the thread of [scope], except what [work] and the connection do.
  */
 class Near(
-    private val radio: Radio, private val host: NearHost, private val shelf: Shelf, private val memory: Memory,
+    private val radio: Radio, private val music: Music, private val shelf: Shelf, private val memory: Memory,
     private val scope: CoroutineScope, private val work: CoroutineDispatcher, private val now: () -> Long,
     /** Called when a connection begins, so that somebody keeps the app alive as long as there is one. */
     private val onLinked: () -> Unit = {},
@@ -118,6 +115,7 @@ class Near(
         var isOver = false
         var heart: Job? = null
         var program: Job? = null
+        var watch: Job? = null
         var slots = emptyList<Slot>()
         /** A beat from before the clocks were compared. */
         var early: Beat? = null
@@ -165,8 +163,6 @@ class Near(
                 listen()
             }
         }
-        // A song that was missing may have come.
-        scope.launch { host.changes.collect { cards.clear(); session?.let { if (it.role == Role.FOLLOWS && state.value.together?.missing?.isNotEmpty() == true) resolve(it) } } }
     }
 
     private fun change(change: NearState.() -> NearState) = mutableState.update(change)
@@ -451,7 +447,7 @@ class Near(
         when (question) {
             is Question.Join -> follow(session, question.number)
             is Question.Songs -> take(session, question.id, question.offered, question.here)
-            is Question.Wants -> scope.launch { offer(host.files(host.find(question.songs).mapNotNull { it?.toLongOrNull() })) }
+            is Question.Wants -> scope.launch { offer(music.files(music.find(question.songs).mapNotNull { it?.toLongOrNull() })) }
         }
     }
 
@@ -486,6 +482,7 @@ class Near(
         val role = session.role
         session.role = Role.NONE
         session.program?.cancel()
+        session.watch?.cancel()
         session.early = null
         session.awaited = emptySet()
         session.link.window = Link.WINDOW
@@ -494,9 +491,15 @@ class Near(
         change { copy(inviting = false, together = null, question = question.takeIf { it !is Question.Wants }) }
     }
 
+    /** Songs may come and go while phones play together, also those that were missing. */
+    private fun watch(session: Session) {
+        session.watch = scope.launch { music.changes.collect { cards.clear(); if (session.role == Role.FOLLOWS && state.value.together?.missing?.isNotEmpty() == true) resolve(session) } }
+    }
+
     private fun lead(session: Session) {
         session.role = Role.LEADS
         val ensemble = ensemble ?: return leave()
+        watch(session)
         session.link.window = Link.SMALL_WINDOW
         change { copy(together = Together(leads = true)) }
         ensemble.lead(object : Ensemble.Audience {
@@ -514,13 +517,14 @@ class Near(
     /** A song that is not in the library can at least be named. */
     private suspend fun cards(songs: List<Upcoming>): List<Card> {
         val unknown = songs.mapNotNull { it.mediaId }.distinct().filter { it !in cards }
-        if (unknown.isNotEmpty()) unknown.zip(host.cards(unknown)).toMap(cards)
+        if (unknown.isNotEmpty()) unknown.zip(music.cards(unknown)).toMap(cards)
         return songs.map { cards[it.mediaId] ?: Card("", 0, 0, it.title.orEmpty(), it.artist, it.album, it.durationMs ?: 0) }
     }
 
     private fun follow(session: Session, invitation: Int) {
         val ensemble = ensemble ?: return refuse(Question.Join(null, invitation))
         session.role = Role.FOLLOWS
+        watch(session)
         session.reported = null
         session.slots = emptyList()
         session.link.window = Link.SMALL_WINDOW
@@ -546,7 +550,7 @@ class Near(
         session.program?.cancel()
         session.program = scope.launch {
             val slots = session.slots
-            val here = host.find(slots.map { it.song })
+            val here = music.find(slots.map { it.song })
             if (session.role == Role.FOLLOWS) ensemble?.program(slots.zip(here) { slot, id -> slot.song.run { Upcoming(slot.key, id, title, artist, album, durationMs) } })
         }
     }
@@ -572,7 +576,7 @@ class Near(
     /** Puts these songs on the tray, to be sent when there is a phone and the user says so. */
     fun choose(songs: List<Long>) {
         scope.launch {
-            val all = host.files(songs)
+            val all = music.files(songs)
             chosen = all.take(Wire.MAX_PARCELS)
             if (chosen.isEmpty()) { change { copy(tray = null) }; return@launch tell(Notice.What.NOTHING_TO_SEND) }
             change { copy(tray = Tray(chosen.size, chosen.sumOf { it.parcel.size }, chosen.mapNotNull { it.art }.distinct().take(MOST_ARTS))) }
@@ -649,10 +653,10 @@ class Near(
             return change { copy(together = together?.copy(asked = false)) }
         }
         scope.launch {
-            val has = host.has(offer.parcels).zip(offer.parcels) { has, parcel -> has || kept[parcel.hash].let { it != null && now() - it < RECENT } }
+            val has = music.has(offer.parcels).zip(offer.parcels) { has, parcel -> has || kept[parcel.hash].let { it != null && now() - it < RECENT } }
             if (this@Near.session !== session) return@launch
             val here = has.count { it }
-            val new = offer.parcels.withIndex().filter { (i, parcel) -> !has[i] && parcel.size > 0 && host.isMusic(parcel.name) }.associate { it.index to it.value }
+            val new = offer.parcels.withIndex().filter { (i, parcel) -> !has[i] && parcel.size > 0 && music.isMusic(parcel.name) }.associate { it.index to it.value }
             when {
                 state.value.receiving?.isActive == true -> session.link.send(Message.Accept(offer.id, emptyList(), 0))
                 new.isEmpty() -> session.link.send(Message.Accept(offer.id, emptyList(), here))

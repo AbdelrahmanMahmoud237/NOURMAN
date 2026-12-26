@@ -21,6 +21,7 @@ android {
 
 dependencies {
     api(project(":library"))
+    api(project(":near"))
     api(project(":player"))
     api(project(":theme"))
     implementation(libs.androidx.activity.compose)

@@ -15,6 +15,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,7 @@ internal class Street {
     val airs = CopyOnWriteArrayList<Air>()
     var bytesPerSecond = 20_000_000
 
-    fun phone(name: String, clockAheadNs: Long = 0) = Handset(this, name, clockAheadNs).also { phones += it }
+    fun phone(name: String, clockAheadNs: Long = 0, main: CoroutineDispatcher? = null) = Handset(this, name, clockAheadNs, main).also { phones += it }
     fun waits(phone: Handset) = listening.containsKey(phone.name)
     fun close() = phones.forEach(Handset::close)
 
@@ -65,8 +66,9 @@ internal class Tune(val id: Long, val name: String, val bytes: ByteArray, val ti
 }
 
 /** One phone with everything that belongs to it, except the parts that need Android. */
-internal class Handset(street: Street, val name: String, private val clockAheadNs: Long) {
-    private val main = Executors.newSingleThreadExecutor { Thread(it, "main of $name").apply { isDaemon = true } }.asCoroutineDispatcher()
+internal class Handset(street: Street, val name: String, private val clockAheadNs: Long, given: CoroutineDispatcher?) {
+    private val own = if (given != null) null else Executors.newSingleThreadExecutor { Thread(it, "main of $name").apply { isDaemon = true } }.asCoroutineDispatcher()
+    private val main = given ?: own!!
     private val scope = CoroutineScope(main + SupervisorJob())
     val radio = street.FakeRadio(name)
     val music = CopyOnWriteArrayList<Tune>()
@@ -75,10 +77,11 @@ internal class Handset(street: Street, val name: String, private val clockAheadN
     val memory = FakeMemory()
     val player = FakeEnsemble()
     @Volatile var linked = 0
+    @Volatile var onLinked: () -> Unit = {}
     @Volatile var later = 0L
     fun now() = System.nanoTime() + clockAheadNs + later
 
-    private val host = object : NearHost {
+    private val host = object : Music {
         override suspend fun cards(mediaIds: List<String>) = mediaIds.map { id -> music.find { it.id.toString() == id }?.card }
         override suspend fun find(cards: List<Card>) = cards.map { card -> music.find { it.hash == card.hash }?.id?.toString() }
         override suspend fun files(songs: List<Long>) = songs.mapNotNull { id -> music.find { it.id == id } }.map { tune ->
@@ -89,11 +92,12 @@ internal class Handset(street: Street, val name: String, private val clockAheadN
         override val changes = this@Handset.changes
     }
 
-    val near = on { Near(radio, host, shelf, memory, scope, Dispatchers.IO, ::now, { linked++ }, haste = 10).also { it.ensemble = player } }
+    val near = on { Near(radio, host, shelf, memory, scope, Dispatchers.IO, ::now, { linked++; onLinked() }, haste = 10).also { it.ensemble = player } }
     val state get() = near.state.value
+    private val thread = on { Thread.currentThread() }
 
     fun <T> on(block: suspend () -> T): T = runBlocking(main) { block() }
-    fun close() { on { near.hangUp(); near.hangUp(); near.close() }; scope.cancel(); main.close() }
+    fun close() { on { near.hangUp(); near.hangUp(); near.close() }; scope.cancel(); own?.close() }
     fun await(what: String, ms: Long = 8000, ready: NearState.() -> Boolean) {
         val until = System.nanoTime() + ms * 1_000_000
         while (!state.ready()) { check(System.nanoTime() < until) { "$name waits for: $what. $state" }; Thread.sleep(2) }
@@ -137,6 +141,6 @@ internal class Handset(street: Street, val name: String, private val clockAheadN
         override fun program(songs: List<Upcoming>) { onMain(); programs += songs }
         override fun beat(beat: Beat) { onMain(); beats += beat }
         override fun leave() { onMain(); guide = null }
-        private fun onMain() = check(Thread.currentThread().name.startsWith("main of $name")) { "Not on the main thread" }
+        private fun onMain() = check(Thread.currentThread() === thread) { "Not on the main thread" }
     }
 }

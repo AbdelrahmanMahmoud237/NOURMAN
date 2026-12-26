@@ -293,6 +293,14 @@ class Library(context: Context) {
         ids.map(found::get)
     }
 
+    private val twins by lazy { Twins(db) }
+    /** These songs with their files, and what another phone recognizes them by. With gaps where one is gone. */
+    suspend fun songFiles(ids: List<Long>): List<FiledSong?> = withContext(Dispatchers.IO) { twins.files(ids) }
+    /** The songs of another phone in this library, even if their files came from elsewhere. Null for those that are not here. */
+    suspend fun findTwins(songs: List<Traits>): List<Long?> = withContext(Dispatchers.IO) { twins.find(songs) }
+    /** Whether files with this hash and size are here, under whatever name. */
+    suspend fun hasFiles(files: List<Pair<String, Long>>): List<Boolean> = withContext(Dispatchers.IO) { twins.has(files) }
+
     /** Notes where a long recording was left. 0 forgets it. */
     fun setLeftAt(songId: Long, positionMs: Long) {
         scope.launch { if (positionMs > 0) db.browse().setLeftAt(songId, positionMs) else db.browse().forgetLeftAt(songId) }

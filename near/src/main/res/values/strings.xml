@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="near_channel">Phones nearby</string>
+    <string name="near_channel_ask">Questions from phones nearby</string>
+    <string name="near_linked">Linked with %1$s</string>
+    <string name="near_together">Playing together with %1$s</string>
+    <string name="near_lost">Looking for %1$s</string>
+    <string name="near_sending">Sending song %1$d of %2$d</string>
+    <string name="near_receiving">Receiving song %1$d of %2$d</string>
+    <string name="near_end">End</string>
+    <string name="near_ask">A question from a phone nearby</string>
+    <string name="near_ask_join">%1$s would like to play together</string>
+    <plurals name="near_ask_songs">
+        <item quantity="one">%2$s would like to send you %1$d song</item>
+        <item quantity="other">%2$s would like to send you %1$d songs</item>
+    </plurals>
+    <plurals name="near_ask_wants">
+        <item quantity="one">%2$s would like to have %1$d song that plays here</item>
+        <item quantity="other">%2$s would like to have %1$d songs that play here</item>
+    </plurals>
+</resources>

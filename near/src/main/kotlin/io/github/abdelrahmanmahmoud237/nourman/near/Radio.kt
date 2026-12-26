@@ -80,7 +80,7 @@ interface Radio {
 @SuppressLint("MissingPermission") // [power] is asked before, and the user can take the permission away at any time, so calls are guarded, too.
 class BluetoothRadio(context: Context) : Radio {
     private val app = context.applicationContext
-    private val adapter: BluetoothAdapter? = app.getSystemService(BluetoothManager::class.java)?.adapter
+    private val adapter: BluetoothAdapter? by lazy { app.getSystemService(BluetoothManager::class.java)?.adapter }
     private val mutableState = MutableStateFlow(RadioState())
     override val state: StateFlow<RadioState> = mutableState
     private var isOpen = false
@@ -95,7 +95,7 @@ class BluetoothRadio(context: Context) : Radio {
     private fun power() = when {
         adapter == null -> RadioState.Power.NONE
         permissions.any { app.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } -> RadioState.Power.DENIED
-        !adapter.isEnabled -> RadioState.Power.OFF
+        adapter?.isEnabled != true -> RadioState.Power.OFF
         else -> RadioState.Power.ON
     }
 
@@ -176,11 +176,11 @@ class BluetoothRadio(context: Context) : Radio {
         }
     }
 
-    override fun stopListening() { server?.let { server = null; runCatching(it::close) } }
+    override fun stopListening() { server?.let { server = null; quietly { it.close() } } }
 
     override suspend fun call(address: String): Pipe? = suspendCancellableCoroutine { waiting ->
         var socket: BluetoothSocket? = null
-        waiting.invokeOnCancellation { runCatching { socket?.close() } }
+        waiting.invokeOnCancellation { quietly { socket?.close() } }
         thread(name = "nourman-near-call", isDaemon = true) {
             var pipe: Pipe? = null
             // The first attempt often fails at once for no reason that Android would tell.
@@ -190,7 +190,7 @@ class BluetoothRadio(context: Context) : Radio {
                     adapter?.cancelDiscovery() // it slows down everything else
                     val called = adapter?.getRemoteDevice(address)?.createInsecureRfcommSocketToServiceRecord(ID) ?: return@guarded null
                     socket = called
-                    try { called.connect(); called.pipe() } catch (e: IOException) { runCatching(called::close); null }
+                    try { called.connect(); called.pipe() } catch (e: IOException) { quietly { called.close() }; null }
                 }
                 if (pipe != null || !waiting.isActive || System.nanoTime() - begun > QUICK) break
                 Thread.sleep(400)

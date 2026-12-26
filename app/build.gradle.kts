@@ -50,6 +50,7 @@ android {
 
 dependencies {
     implementation(project(":library"))
+    implementation(project(":near"))
     implementation(project(":player"))
     implementation(project(":ui"))
     implementation(platform(libs.compose.bom))
