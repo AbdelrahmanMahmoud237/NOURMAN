@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -80,6 +81,9 @@ internal class Reorder(private val list: LazyListState) {
     private var top by mutableFloatStateOf(0f)
     var held by mutableStateOf(false)
         private set
+    /** The rows of the list that take part. A list may have a title above them. */
+    var rows = 0..Int.MAX_VALUE
+    val target get() = to
 
     /** Which entry of the queue is shown at [position]. */
     fun source(position: Int) = source(position, from, to)
@@ -103,7 +107,7 @@ internal class Reorder(private val list: LazyListState) {
         val row = row(to) ?: return
         val middle = top + row.size / 2f
         val target = list.layoutInfo.visibleItemsInfo.firstOrNull { middle >= it.offset && middle < it.offset + it.size }?.index ?: return
-        if (target == to) return
+        if (target == to || target !in rows) return
         // The list follows its first row by key. When that row takes part in the swap, it would scroll away with it.
         val first = list.firstVisibleItemIndex
         if (to == first || target == first) list.requestScrollToItem(first, list.firstVisibleItemScrollOffset)
@@ -125,9 +129,11 @@ internal class Reorder(private val list: LazyListState) {
         }
     }
 
-    suspend fun drop(move: (from: Int, to: Int) -> Unit) {
+    /** [move] returns when the list shows the new order, or knows that it never will. */
+    suspend fun drop(move: suspend (from: Int, to: Int) -> Unit) {
         held = false
         if (from != to) move(from, to)
+        if (held) return // the next drag began already
         from = to
         row(to)?.let { row -> animate(top, row.offset.toFloat(), animationSpec = Nour.settle()) { value, _ -> top = value } }
         if (!held) key = null
@@ -252,19 +258,25 @@ private fun Entry(
 private fun UndoBar(connection: PlayerConnection) {
     val removed by connection.removed.collectAsStateWithLifecycle()
     val shown = removed ?: return
+    NoticeBar(
+        shown.title?.let { stringResource(R.string.removed, it) } ?: stringResource(R.string.queue_cleared), shown, connection::forgetRemoved,
+        stringResource(R.string.undo),
+    ) { connection.send(PlayerAction.Undo) }
+}
+
+/** Tells what happened and goes away by itself. A new [event] starts the time again. */
+@Composable
+internal fun NoticeBar(text: String, event: Any, onGone: () -> Unit, action: String? = null, onAction: () -> Unit = {}) {
     val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(shown) {
-        delay(accessibility?.calculateRecommendedTimeoutMillis(8000, containsText = true, containsControls = true) ?: 8000)
-        connection.forgetRemoved()
+    LaunchedEffect(event) {
+        delay(accessibility?.calculateRecommendedTimeoutMillis(8000, containsText = true, containsControls = action != null) ?: 8000)
+        onGone()
     }
     Row(
         Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Text(
-            shown.title?.let { stringResource(R.string.removed, it) } ?: stringResource(R.string.queue_cleared),
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.small,
-        )
-        TextButton(stringResource(R.string.undo)) { connection.send(PlayerAction.Undo) }
+        Text(text, Modifier.weight(1f).heightIn(min = 48.dp).wrapContentHeight().semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.small, lines = 3)
+        if (action != null) TextButton(action, onClick = onAction)
     }
 }

@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         val app = application as NourmanApp
         connection = PlayerConnection(this, lifecycleScope)
         if (savedInstanceState == null) showPlayer(intent)
-        setContent { NourmanUi(library, lyrics, connection, app.covers, openPlayer) }
+        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, openPlayer) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Permissions can change in the system settings while the app is in the background.

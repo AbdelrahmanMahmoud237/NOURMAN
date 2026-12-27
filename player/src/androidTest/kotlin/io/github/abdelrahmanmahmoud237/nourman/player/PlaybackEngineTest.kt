@@ -50,4 +50,31 @@ class PlaybackEngineTest {
             instrumentation.runOnMainSync(engine::release)
         }
     }
+
+    /** The handle must not be freed while the command that ends it still returns. */
+    @Test fun closesSafelyAtAnyMoment() {
+        val listener = object : PlaybackEngine.Listener {
+            override fun onStarted(id: Long, entry: Long) = Unit
+            override fun onLoaded(id: Long, durationMs: Long?) = Unit
+            override fun onReady() = Unit
+            override fun onAnchor(anchor: PlaybackEngine.Anchor) = Unit
+            override fun onError(id: Long, message: String) = Unit
+            override fun onQueueFinished() = Unit
+            override fun onFatal(message: String) = Unit
+        }
+        val source = PlaybackEngine.Source(1, Uri.fromFile(Fixtures.file("flac.flac")))
+        fun loops() = Thread.getAllStackTraces().keys.count { it.name == "nourman-events" }
+        repeat(60) { round ->
+            lateinit var engine: PlaybackEngine
+            instrumentation.runOnMainSync {
+                engine = PlaybackEngine(instrumentation.targetContext, listener, mapOf("ao" to "null"))
+                engine.load(source, null, 0, paused = false)
+            }
+            Thread.sleep(round * 2L)
+            instrumentation.runOnMainSync(engine::release)
+        }
+        val end = System.nanoTime() + 10_000_000_000
+        while (loops() > 0 && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals("every player is gone", 0, loops())
+    }
 }

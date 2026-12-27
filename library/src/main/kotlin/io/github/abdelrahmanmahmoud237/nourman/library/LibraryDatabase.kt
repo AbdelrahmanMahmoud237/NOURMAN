@@ -28,20 +28,22 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         FileRow::class, TrackRow::class, ArtistRow::class, AlbumRow::class, GenreRow::class, TrackArtist::class, TrackGenre::class,
         LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
+        PlaylistRow::class, PlaylistEntry::class, LeftAt::class,
     ],
-    version = 3,
+    version = 4,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
     abstract fun scan(): ScanDao
     abstract fun lyrics(): LyricsDao
+    abstract fun playlists(): PlaylistDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists).build()
     }
 }
 
@@ -86,6 +88,29 @@ internal object LyricsAndSearch : Migration(2, 3) {
     }
 }
 
+/** Adds playlists and the places where long recordings were left. */
+internal object Playlists : Migration(3, 4) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `playlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `parentId` INTEGER, `kind` INTEGER " +
+                "NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `rules` TEXT, FOREIGN KEY(`parentId`) REFERENCES `playlists`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_playlists_parentId` ON `playlists` (`parentId`)")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `playlist_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `playlistId` INTEGER NOT NULL, " +
+                "`trackId` INTEGER NOT NULL, `position` INTEGER NOT NULL, FOREIGN KEY(`playlistId`) REFERENCES `playlists`(`id`) ON UPDATE NO " +
+                "ACTION ON DELETE CASCADE , FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_entries_playlistId_position` ON `playlist_entries` (`playlistId`, `position`)")
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_entries_trackId` ON `playlist_entries` (`trackId`)")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `left_at` (`trackId` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, PRIMARY KEY(`trackId`), " +
+                "FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 /** Where to look for a song's picture. */
 internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
 
@@ -98,7 +123,7 @@ internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
 @Dao
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 internal interface BrowseDao {
-    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class])
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PlaylistEntry::class])
     fun songs(query: RoomRawQuery): PagingSource<Int, Song>
 
     @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class])
@@ -123,6 +148,9 @@ internal interface BrowseDao {
 
     @Sql("UPDATE tracks SET favorite = :favorite WHERE id IN (:ids)")
     suspend fun setFavorite(ids: List<Long>, favorite: Boolean)
+
+    @Sql("INSERT OR REPLACE INTO left_at SELECT id, :positionMs FROM tracks WHERE id = :song") suspend fun setLeftAt(song: Long, positionMs: Long)
+    @Sql("DELETE FROM left_at WHERE trackId = :song") suspend fun forgetLeftAt(song: Long)
 
     @Sql("SELECT f.uri, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
     suspend fun artSource(song: Long): ArtSource?

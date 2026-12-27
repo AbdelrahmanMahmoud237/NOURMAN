@@ -15,8 +15,10 @@ import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.player.MpvPlayer
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
 import io.github.abdelrahmanmahmoud237.nourman.player.RepeatMode
+import io.github.abdelrahmanmahmoud237.nourman.player.ShuffleFacts
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +131,7 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
                 play(c, action.songs, action.songs.indices.random())
             }
             is PlayerAction.QueueSongs -> scope.launch {
-                val items = withContext(Dispatchers.Default) { action.songs.map(::mediaItem) }
+                val items = withContext(Dispatchers.Default) { action.songs.map(Song::toMediaItem) }
                 c.addMediaItems(if (action.next && c.mediaItemCount > 0) c.currentMediaItemIndex + 1 else c.mediaItemCount, items)
                 c.prepare()
             }
@@ -179,7 +181,7 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
     private fun skip(c: MediaController, index: Int) { c.seekToDefaultPosition(index); c.prepare() }
 
     private suspend fun play(c: MediaController, songs: List<Song>, index: Int, positionMs: Long = 0) {
-        val items = withContext(Dispatchers.Default) { songs.map(::mediaItem) }
+        val items = withContext(Dispatchers.Default) { songs.map(Song::toMediaItem) }
         c.setMediaItems(items, index, if (positionMs > 0) positionMs else C.TIME_UNSET)
         c.prepare()
         c.play()
@@ -194,17 +196,6 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         if (wasEmpty) c.play()
     }
 
-    private fun mediaItem(song: Song): MediaItem = MediaItem.Builder().setMediaId(song.id.toString())
-        .setRequestMetadata(request(Uri.parse(song.uri)))
-        .setClippingConfiguration(
-            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(song.startMs)
-                .setEndPositionMs(song.endMs ?: C.TIME_END_OF_SOURCE).build(),
-        )
-        .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album)
-                .setDurationMs(song.durationMs).setArtworkUri(song.art?.let(Covers::uri)).build(),
-        ).build()
-
     private fun mediaItem(uri: Uri): MediaItem {
         val name = runCatching {
             app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -214,9 +205,6 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
             .setMediaMetadata(MediaMetadata.Builder().setTitle(name).build())
             .build()
     }
-
-    private fun request(uri: Uri) = MediaItem.RequestMetadata.Builder().setMediaUri(uri)
-        .setExtras(Bundle(1).apply { putLong(KEY, nextKey.getAndIncrement()) }).build()
 
     private fun queueItem(item: MediaItem) = QueueItem(
         key = item.requestMetadata.extras?.getLong(KEY) ?: 0,
@@ -248,9 +236,28 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         )
     }
 
-    private companion object {
-        const val KEY = "key"
-        const val RESTART_MS = 3000L
-        val nextKey = AtomicLong(1)
-    }
+    private companion object { const val RESTART_MS = 3000L }
 }
+
+private const val KEY = "key"
+private val nextKey = AtomicLong(1)
+
+/** Every entry of the queue gets a key of its own. */
+private fun request(uri: Uri, more: Bundle.() -> Unit = {}) = MediaItem.RequestMetadata.Builder().setMediaUri(uri)
+    .setExtras(Bundle().apply { putLong(KEY, nextKey.getAndIncrement()); more() }).build()
+
+/** A new entry for the queue with everything the player needs to know. */
+fun Song.toMediaItem(): MediaItem = MediaItem.Builder().setMediaId(id.toString())
+    .setRequestMetadata(
+        request(Uri.parse(uri)) {
+            putLong(MpvPlayer.EXTRA_FACTS, ShuffleFacts(favorite, plays, lastPlayed).pack())
+            if (leftAtMs > 0) putLong(MpvPlayer.EXTRA_LEFT_AT, leftAtMs)
+        },
+    )
+    .setClippingConfiguration(
+        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs ?: C.TIME_END_OF_SOURCE).build(),
+    )
+    .setMediaMetadata(
+        MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).setDurationMs(durationMs)
+            .setArtworkUri(art?.let(Covers::uri)).build(),
+    ).build()

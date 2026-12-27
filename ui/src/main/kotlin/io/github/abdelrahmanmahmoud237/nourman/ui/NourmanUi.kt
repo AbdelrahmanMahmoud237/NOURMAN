@@ -28,9 +28,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import kotlinx.coroutines.delay
 
@@ -39,12 +41,14 @@ internal val MiniHeight = 64.dp
 
 /** The whole app: the library at the back, the player as a sheet over it, and the queue and the lyrics as sheets over the player. */
 @Composable
-fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, openPlayer: Int) {
+fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings, openPlayer: Int) {
     val state by connection.state.collectAsStateWithLifecycle()
     val progress = rememberProgress(connection, state)
     val player = rememberSheetState()
     val queue = rememberSheetState()
     val lyrics = rememberSheetState()
+    val sound = rememberSheetState()
+    val sleep by settings.sleep.collectAsStateWithLifecycle()
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
     // The keyboard of the search must not cover the player.
     // The focus moves away instead of being cleared, because old Android versions give a cleared focus back to the field.
@@ -56,14 +60,20 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
         NourTheme {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.focusRequester(away).focusTarget())
-                Box(Modifier.shownWhile { !player.restsOpen }) { LibraryScreen(model, connection, state) { player.open(); lyrics.open() } }
-                if (state.count > 0 || player.isOpen) Player(model, words, connection, state, progress, player, queue, lyrics)
+                Box(Modifier.shownWhile { !player.restsOpen && !sound.restsOpen }) { LibraryScreen(model, connection, state, sound::open) { player.open(); lyrics.open() } }
+                if (state.count > 0 || player.isOpen) Box(Modifier.shownWhile { !sound.restsOpen }) {
+                    Player(model, words, connection, state, progress, player, queue, lyrics, sound, sleep != null)
+                }
+                if (!sound.restsClosed) Box(
+                    Modifier.fillMaxSize().onSizeChanged { sound.travel = it.height.toFloat() }.graphicsLayer { translationY = (1 - sound.fraction) * sound.travel },
+                ) { SoundScreen(settings, sound) }
             }
             BackHandler(player.isOpen) { player.close() }
             BackHandler(queue.isOpen) { queue.close() }
             // The lyrics screen has steps of its own to go back.
             val editor by words.editor.collectAsStateWithLifecycle()
             BackHandler(lyrics.isOpen && editor == null) { lyrics.close() }
+            BackHandler(sound.isOpen) { sound.close() }
         }
     }
 }
@@ -71,7 +81,7 @@ fun NourmanUi(model: LibraryViewModel, words: LyricsViewModel, connection: Playe
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, progress: Progress, player: SheetState,
-    queue: SheetState, lyrics: SheetState,
+    queue: SheetState, lyrics: SheetState, sound: SheetState, sleeps: Boolean,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -91,7 +101,7 @@ private fun Player(
         },
     ) {
         if (ready || !player.restsClosed) Box(Modifier.shownWhile { !player.restsClosed && !queue.restsOpen && !lyrics.restsOpen }) {
-            NowPlaying(connection, model, state, progress, player, queue, ui, lyrics)
+            NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleeps)
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(

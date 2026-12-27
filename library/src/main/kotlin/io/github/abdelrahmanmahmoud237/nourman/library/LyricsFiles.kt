@@ -26,6 +26,18 @@ object LyricsFiles {
         }
     }
 
+    /** The text of a playlist file, or null if it cannot be read. */
+    suspend fun readPlaylist(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(MAX_PLAYLIST) }?.takeUnless { it.isBinary() }?.let(TextFile::decode)
+        } catch (e: Exception) {
+            Log.w("nourman", "Cannot read a playlist: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    private const val MAX_PLAYLIST = 8 shl 20
+
     /** Returns false if the file could not be written. */
     suspend fun write(context: Context, uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
         try {

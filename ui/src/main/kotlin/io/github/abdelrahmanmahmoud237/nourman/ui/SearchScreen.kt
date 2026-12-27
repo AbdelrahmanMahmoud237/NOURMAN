@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -168,7 +169,7 @@ private fun Hint(text: Int) = BasicText(stringResource(text), Modifier.padding(h
 
 /** Keeps its text itself as well: each letter must show at once, not after a trip through the model. */
 @Composable
-internal fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+internal fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) {
     var text by remember { mutableStateOf(value) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (value.isEmpty()) focus.requestFocus() }
@@ -177,6 +178,7 @@ internal fun SearchField(value: String, hint: String, modifier: Modifier = Modif
             text, { text = it; onChange(it) },
             Modifier.weight(1f).focusRequester(focus).heightIn(min = 48.dp).semantics { contentDescription = hint },
             textStyle = Nour.type.large.copy(color = Nour.colors.text), singleLine = true, cursorBrush = SolidColor(Nour.colors.accent),
+            keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions { onDone() },
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(hint, style = Nour.type.large, color = Nour.colors.muted)

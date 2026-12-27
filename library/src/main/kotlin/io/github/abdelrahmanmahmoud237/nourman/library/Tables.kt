@@ -128,6 +128,46 @@ internal data class LyricsRow(
 @Entity("lyrics_looks", foreignKeys = [ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE)])
 internal data class LookRow(@PrimaryKey val trackId: Long, val changes: String)
 
+/**
+ * A playlist, a folder that holds playlists, folders and songs, or a smart playlist. These folders exist only in the app.
+ * Everything in a folder goes away with it, except the songs themselves.
+ */
+@Entity(
+    "playlists", indices = [Index("parentId")],
+    foreignKeys = [ForeignKey(PlaylistRow::class, ["id"], ["parentId"], onDelete = ForeignKey.CASCADE)],
+)
+internal data class PlaylistRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The folder it is in. Null at the top. */
+    val parentId: Long?,
+    /** The order of [PlaylistKind]. */
+    val kind: Int,
+    val name: String,
+    val nameKey: String,
+    /** What a smart playlist looks for, as [Rules] write it. */
+    val rules: String? = null,
+)
+
+/** A song in a playlist or folder. It can be there more than once. Entries of missing files stay and come back with them. */
+@Entity(
+    "playlist_entries", indices = [Index("playlistId", "position"), Index("trackId")],
+    foreignKeys = [
+        ForeignKey(PlaylistRow::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+internal data class PlaylistEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val playlistId: Long,
+    val trackId: Long,
+    /** Entries are far apart, so that moving one rarely touches the others. */
+    val position: Long,
+)
+
+/** Where a long recording was left. Apart from the songs, because it changes while they play and lists must not reload then. */
+@Entity("left_at", foreignKeys = [ForeignKey(TrackRow::class, ["id"], ["trackId"], onDelete = ForeignKey.CASCADE)])
+internal data class LeftAt(@PrimaryKey val trackId: Long, val positionMs: Long)
+
 /** An imported file that waits for the user to say which song it belongs to. */
 @Entity("lyrics_imports", indices = [Index("folder", "name", unique = true)])
 internal data class ImportRow(

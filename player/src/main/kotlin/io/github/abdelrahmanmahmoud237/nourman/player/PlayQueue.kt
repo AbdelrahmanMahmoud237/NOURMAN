@@ -3,6 +3,7 @@ package io.github.abdelrahmanmahmoud237.nourman.player
 
 import java.util.Collections
 import java.util.IdentityHashMap
+import kotlin.math.ln
 import kotlin.random.Random
 
 enum class RepeatMode { OFF, ONE, ALL }
@@ -21,6 +22,9 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
     var currentIndex = -1
         private set
     var repeat = RepeatMode.OFF
+
+    /** How early an item tends to come when shuffled, compared to the others. */
+    var weight: (T) -> Double = { 1.0 }
     val shuffled get() = original != null
 
     fun set(items: List<T>, startIndex: Int) {
@@ -28,6 +32,19 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
         list += items
         currentIndex = if (list.isEmpty()) -1 else startIndex.coerceIn(list.indices)
         if (shuffled) shuffle()
+    }
+
+    /** For each item in the order from before the shuffle, where it is now. Null while not shuffled. */
+    fun originalOrder(): IntArray? = original?.let { all ->
+        val places = IdentityHashMap<T, Int>(list.size).apply { list.forEachIndexed { i, item -> put(item, i) } }
+        IntArray(all.size) { places.getValue(all[it]) }
+    }
+
+    /** Brings back a queue that was saved with its [originalOrder]. */
+    fun restore(items: List<T>, order: IntArray?, index: Int) {
+        original = null
+        set(items, index)
+        original = order?.map(items::get)?.toMutableList()
     }
 
     fun moveTo(index: Int) {
@@ -103,7 +120,10 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
         original = list.toMutableList()
         if (currentIndex < 0) return
         val current = list.removeAt(currentIndex)
-        list.shuffle(random)
+        // A weighted draw without putting back: each item gets a random time, and a heavy one tends to get an early time.
+        val times = IdentityHashMap<T, Double>(list.size)
+        list.forEach { times[it] = -ln(1 - random.nextDouble()) / weight(it).coerceAtLeast(1e-6) }
+        list.sortBy { times[it] }
         list.add(0, current)
         currentIndex = 0
     }

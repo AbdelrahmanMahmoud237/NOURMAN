@@ -10,6 +10,11 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cbrt
+import kotlin.math.sin
 
 /**
  * Drives one mpv instance. mpv holds only the current track and the next one, which is enough
@@ -22,8 +27,11 @@ internal class PlaybackEngine(
     private val listener: Listener,
     private val extraOptions: Map<String, String> = emptyMap(),
 ) {
-    /** [startMs] and [endMs] pick one song out of a longer file. All other positions here count from [startMs]. */
-    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null)
+    /**
+     * [startMs] and [endMs] pick one song out of a longer file. All other positions here count from [startMs].
+     * [beginMs] is where to begin when this source follows another one.
+     */
+    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null, val beginMs: Long = 0)
 
     /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
@@ -47,11 +55,21 @@ internal class PlaybackEngine(
     private val sources = ConcurrentHashMap<Long, Uri>()
 
     // Control thread only.
-    private var handle = 0L
+    @Volatile private var handle = 0L
     private val entries = HashMap<Long, Entry>()
     private var playing: Entry? = null
     private var successor: Successor? = null
     private var seeksSent = 0
+    private var target: Target? = null
+    // Opened when the control thread is done with the handle, so that it can be freed.
+    private val finished = CountDownLatch(1)
+    private var filters = emptyList<SoundFilter>()
+    private var volume = 1f
+    private var mix = 1f
+    private var fading: Runnable? = null
+
+    /** Where the last seek goes, in the file, and when it was sent. */
+    private class Target(val positionMs: Long, val at: Long)
 
     /** The source that was queued to follow a playlist entry. */
     private data class Successor(val after: Long, val sourceId: Long?)
@@ -86,7 +104,7 @@ internal class PlaybackEngine(
             Mpv.setProperty(handle, "pause", if (paused) "yes" else "no")
             forgetPending()
             successor = Successor(append(current, gen, "replace", startMs), next?.id)
-            next?.let { append(it, gen, "append+play", 0) }
+            next?.let { append(it, gen, "append+play", it.beginMs) }
         }
     }
 
@@ -103,7 +121,7 @@ internal class PlaybackEngine(
             Mpv.command(handle, arrayOf("playlist-clear"))
             // mpv may have moved on already, so ask which entry it kept.
             forgetPending(keep = Mpv.getProperty(handle, "playlist/0/id")?.toLongOrNull())
-            next?.let { append(it, gen, "append+play", 0) }
+            next?.let { append(it, gen, "append+play", it.beginMs) }
         }
     }
 
@@ -118,16 +136,67 @@ internal class PlaybackEngine(
     fun setPaused(paused: Boolean) = property("pause", if (paused) "yes" else "no")
     fun setSpeed(speed: Float) = property("speed", speed.toString())
     fun setPitch(pitch: Float) = property("pitch", pitch.toString())
-    fun setVolume(volume: Float) = property("volume", (volume * 100).toString())
+    fun setVolume(volume: Float) = onControl { this.volume = volume; applyVolume() }
+
+    /** How much of this engine is heard while two of them play together, 0 to 1. */
+    fun setMix(level: Float) = onControl { stopFading(); mix = level; applyVolume() }
+
+    /** Moves the mix to [to] within [ms]. Of two engines that fade against each other, the sum stays equally loud. */
+    fun fade(to: Float, ms: Long) = onControl {
+        stopFading()
+        val from = mix
+        val start = SystemClock.uptimeMillis()
+        fading = object : Runnable {
+            override fun run() {
+                val part = if (ms <= 0) 1f else ((SystemClock.uptimeMillis() - start).toFloat() / ms).coerceAtMost(1f)
+                mix = from + (to - from) * part
+                if (handle != 0L) applyVolume()
+                if (part < 1f) control.postDelayed(this, FADE_STEP_MS) else fading = null
+            }
+        }.also(Runnable::run)
+    }
+
+    private fun stopFading() { fading?.let(control::removeCallbacks); fading = null }
+
+    /** mpv's volume is not the factor for the samples but its cube root. */
+    private fun applyVolume() {
+        Mpv.setProperty(handle, "volume", (100 * cbrt(volume * sin(mix * PI / 2))).toString())
+    }
+
+    fun setLeveling(leveling: Leveling, gain: Int, untagged: Int) = onControl {
+        Mpv.setProperty(handle, "replaygain", when (leveling) { Leveling.OFF -> "no"; Leveling.SONG -> "track"; Leveling.ALBUM -> "album" })
+        Mpv.setProperty(handle, "replaygain-preamp", "$gain")
+        Mpv.setProperty(handle, "replaygain-fallback", if (leveling == Leveling.OFF) "0" else "$untagged")
+    }
+
+    /** Adjusts the filters that run already where possible, because new ones interrupt the sound for a moment. */
+    fun setEqualizer(equalizer: Equalizer) = onControl {
+        val new = equalizer.filters()
+        val old = filters
+        if (new == old) return@onControl
+        filters = new
+        val adjusted = old.isNotEmpty() && old.map { it.name } == new.map { it.name } && new.zip(old).all { (now, before) ->
+            now.values.all { (key, value) ->
+                value == before.values[key] || Mpv.command(handle, arrayOf("af-command", EQUALIZER, key, value, now.name)) >= 0
+            }
+        }
+        if (adjusted) return@onControl
+        val error = Mpv.setProperty(handle, "af", new.graph())
+        if (error < 0) Log.e(TAG, "Equalizer: ${Mpv.errorString(error)}")
+    }
 
     fun seek(positionMs: Long) {
         val seek = ++seeks
         onControl {
             seeksSent = seek
             val from = playing?.source?.startMs ?: 0
+            target = Target(from + positionMs, SystemClock.elapsedRealtime())
             Mpv.command(handle, arrayOf("seek", ((from + positionMs) / 1000.0).toString(), "absolute+exact"))
         }
     }
+
+    /** Asks mpv directly, on the calling thread. For tests. */
+    fun property(name: String): String? = if (handle == 0L) null else Mpv.getProperty(handle, name)
 
     fun requestAnchor() = onControl(::publishAnchor)
 
@@ -135,8 +204,10 @@ internal class PlaybackEngine(
         generation++
         // The event loop sees the shutdown and frees the handle.
         onControl {
+            stopFading()
             Mpv.command(handle, arrayOf("quit"))
             handle = 0
+            finished.countDown()
         }
         controlThread.quitSafely()
     }
@@ -175,6 +246,9 @@ internal class PlaybackEngine(
             }
         }
         while (running) Mpv.poll(h, -1.0, sink)
+        // The quit command may still be returning on the control thread. Freeing the handle under it crashes the app.
+        control.post { handle = 0; finished.countDown() }
+        finished.await()
         Mpv.destroy(h)
     }
 
@@ -183,6 +257,7 @@ internal class PlaybackEngine(
             Mpv.EVENT_START_FILE -> {
                 val entry = entries[entryId] ?: return
                 playing = entry
+                target = null
                 publish(entry.generation) { listener.onStarted(entry.source.id, entryId) }
             }
             Mpv.EVENT_FILE_LOADED -> {
@@ -206,6 +281,8 @@ internal class PlaybackEngine(
         }
     }
 
+    private val askAgain = Runnable { if (handle != 0L) publishAnchor() }
+
     private fun publishAnchor() {
         val entry = playing ?: return
         // Until a seek is done the position may be the old one. PLAYBACK_RESTART follows and brings the new one.
@@ -213,6 +290,16 @@ internal class PlaybackEngine(
         val seek = seeksSent
         val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
         val moving = Mpv.getProperty(handle, "core-idle") == "no"
+        // mpv only notes a seek at first and still says it is not seeking. Then this is the position of the seek before.
+        target?.let {
+            val passed = SystemClock.elapsedRealtime() - it.at
+            if (passed > SEEK_WAIT_MS) target = null
+            else if (abs(position * 1000 - it.positionMs) > SEEK_NEAR_MS + 2 * passed) {
+                control.removeCallbacks(askAgain)
+                control.postDelayed(askAgain, SEEK_RETRY_MS)
+                return
+            }
+        }
         val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
         val anchor = Anchor(((position * 1000).toLong() - entry.source.startMs).coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
         // Another seek may have been asked for since. The position before it must not win over it.
@@ -245,6 +332,11 @@ internal class PlaybackEngine(
 
     companion object {
         private const val TAG = "nourman"
+        private const val FADE_STEP_MS = 15L
+        /** A position this far from where a seek went is not believed, until the seek is this old. */
+        private const val SEEK_NEAR_MS = 300
+        private const val SEEK_WAIT_MS = 1000L
+        private const val SEEK_RETRY_MS = 50L
         val DEFAULT_OPTIONS = mapOf(
             "config" to "no",
             "terminal" to "no",
