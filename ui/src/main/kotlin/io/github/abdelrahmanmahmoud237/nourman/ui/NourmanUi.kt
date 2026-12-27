@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -34,9 +37,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
+import io.github.abdelrahmanmahmoud237.nourman.near.Near
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
 import io.github.abdelrahmanmahmoud237.nourman.theme.LocalVeil
@@ -69,14 +73,14 @@ internal val MiniHeight: Dp @Composable get() = max(if (isWide()) NavHeight else
 /** How much of the width the closed player has beside the bar. */
 internal const val MiniPart = 0.5f
 
-/** The user comes from outside of the app, from the notification or a widget, and wants to see the player or a list. Each time is another one. */
-class Arrival(val toPlayer: Boolean)
+/** The user comes from outside of the app, from a notification or a widget, and wants to see the player, a list or the phones nearby. Each time is another one. */
+class Arrival(val toPlayer: Boolean, val toNear: Boolean = false)
 
 /** The whole app: the library at the back, the player as a sheet over it, and the queue and the lyrics as sheets over the player. */
 @Composable
 fun NourmanUi(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, covers: Covers, settings: PlayerSettings,
-    appearance: Appearance, backup: Backup, arrival: Arrival?, moonrise: Moonrise? = null,
+    appearance: Appearance, backup: Backup, arrival: Arrival?, moonrise: Moonrise? = null, near: Near? = null,
 ) {
     val custom by appearance.custom.collectAsStateWithLifecycle()
     val state by connection.state.collectAsStateWithLifecycle()
@@ -88,6 +92,9 @@ fun NourmanUi(
     val design = rememberSheetState()
     val drawer = rememberSheetState()
     val orbit = rememberSheetState()
+    val outputs = rememberSheetState()
+    val nearby = rememberSheetState()
+    val asks = rememberSheetState()
     var year by rememberSaveable { mutableIntStateOf(0) }
     // What the design sheet changes: the app, or the last of these pages.
     var target by rememberSaveable(stateSaver = Target.Saver) { mutableStateOf(Target()) }
@@ -102,18 +109,24 @@ fun NourmanUi(
     val listTheme by rememberTheme(appearance, listPages)
     val songTheme by rememberTheme(appearance, songPages)
     LaunchedEffect(state.current?.songId) { words.send(LyricsAction.Show(state.current?.songId)) }
+    val company = rememberCompany(settings, near, outputs::open, nearby::open)
+    // With songs that shall be sent, or just to see who is there.
+    val toNear: ((List<Long>?) -> Unit)? = remember(near) { near?.let { { songs -> if (songs != null) it.choose(songs); nearby.open() } } }
     // As they lie on each other. The keys of a keyboard belong to the one on top.
-    val sheets = listOf(player, queue, lyrics, drawer, orbit, sound, design)
+    val sheets = listOf(player, queue, lyrics, drawer, orbit, outputs, nearby, sound, design, asks)
+    // What covers everything below it, once it has arrived.
+    val covering = listOf(orbit, outputs, nearby, sound, design)
     val onTop: (SheetState) -> Boolean = { sheet -> sheets.lastOrNull { it.isOpen } == sheet }
     LaunchedEffect(arrival) {
         if (arrival?.toPlayer == true) player.open()
-        else if (arrival != null) for (sheet in listOf(design, sound, orbit, lyrics, queue, player)) sheet.close()
+        else if (arrival?.toNear == true) { sound.close(); design.close(); nearby.open() }
+        else if (arrival != null) for (sheet in listOf(design, sound, nearby, outputs, orbit, lyrics, queue, player)) sheet.close()
     }
     // Reading the look takes a moment after the app starts. Showing another one first would be a flash.
     val behind = general ?: return
     val list = listTheme ?: return
     val front = songTheme ?: return
-    SystemBars(if (design.isOpen || sound.isOpen || orbit.isOpen) behind.look else if (player.isOpen) front.look else list.look)
+    SystemBars(if (covering.any { it.isOpen }) behind.look else if (player.isOpen) front.look else list.look)
     CompositionLocalProvider(
         LocalCovers provides covers, LocalCustom provides (custom ?: return), LocalAppearance provides appearance, LocalProgress provides progress, LocalMoonrise provides moonrise,
         LocalVeil provides (moonrise?.veil ?: LocalVeil.current),
@@ -129,21 +142,30 @@ fun NourmanUi(
             Box(Modifier.fillMaxSize().then(Quiet.Watch)) {
                 // Behind an open panel the page can be seen, but neither keys nor screen readers may get there.
                 val closed = if (drawer.isOpen) Modifier.clearAndSetSemantics { } else Modifier
-                Box(closed.shownWhile({ !drawer.isOpen }) { !player.restsOpen && !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }.holdsKeys(sheets.none { it.isOpen }, keeps = false)) { LibraryScreen(
-                    model, connection, state, sound::open, { target = it; design.open() }, { player.open(); lyrics.open() }, { year = it; orbit.open() },
+                Box(closed.shownWhile({ !drawer.isOpen }) { !player.restsOpen && covering.none { it.restsOpen } }.holdsKeys(sheets.none { it.isOpen }, keeps = false)) { LibraryScreen(
+                    model, connection, state, sound::open, { target = it; design.open() }, { player.open(); lyrics.open() }, { year = it; orbit.open() }, outputs::open, toNear,
                 ) }
-                if (state.count > 0 || player.isOpen) Box(closed.shownWhile({ !drawer.isOpen }) { !sound.restsOpen && !design.restsOpen && !orbit.restsOpen }) {
+                if (state.count > 0 || player.isOpen) Box(closed.shownWhile({ !drawer.isOpen }) { covering.none { it.restsOpen } }) {
                     Player(
-                        model, words, connection, state, settings, progress, player, queue, lyrics, sound, front, onTop,
+                        model, words, connection, state, settings, progress, player, queue, lyrics, sound, front, company, onTop,
                         onDesign = { target = Target(songPages, state.current?.title); design.open() },
                         // The songs, or that there are none, are shown by the library.
                         onSimilar = { state.current?.songId?.let { model.send(LibraryAction.OpenSimilar(it)); player.close() } },
                     ) { state.current?.songId?.let { model.send(LibraryAction.ShowVibes(listOf(it))) } }
                 }
-                Drawer(model, drawer, onTop(drawer))
+                Drawer(model, drawer, onTop(drawer), toNear)
                 if (year > 0) Sheet(orbit, R.string.years_in_review, onTop(orbit)) { OrbitScreen(model, connection, year, orbit) }
-                Sheet(sound, R.string.sound_and_sleep, onTop(sound)) { SoundScreen(settings, sound) }
+                Sheet(outputs, R.string.outputs, onTop(outputs)) { OutputsScreen(settings.outputs, state, outputs, if (near == null) null else nearby::open) }
+                if (near != null) Sheet(nearby, R.string.near, onTop(nearby)) { NearScreen(near, settings.outputs, state, nearby, rememberWays(model, connection) { for (sheet in sheets) sheet.close() }) }
+                Sheet(sound, R.string.sound_and_sleep, onTop(sound)) { SoundScreen(settings, sound, state.follows) }
                 Sheet(design, R.string.customize, onTop(design)) { CustomizeScreen(appearance, backup, connection, target, design) }
+                if (near != null) {
+                    Questions(company.near.value, near.shelfPermission, asks, onTop(asks), near::send)
+                    // It stands above the closed player and the names of the lists, if these can be seen.
+                    val free = sheets.none { it.isOpen }
+                    val above = if (!free) 0.dp else if (isWide()) MiniHeight else NavHeight + if (state.count > 0) MiniHeight else 0.dp
+                    Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = above).sidesPadding()) { News(connection, company.near, near::send) }
+                }
             }
             // The last one that is on takes the gesture, so they stand in the order in which things lie on each other.
             SheetBack(player)
@@ -153,8 +175,11 @@ fun NourmanUi(
             SheetBack(lyrics, lyrics.isOpen && editor == null)
             SheetBack(drawer) { model.send(LibraryAction.Back); if (model.state.value.panel != null) drawer.letGo() }
             SheetBack(orbit)
+            SheetBack(outputs)
+            SheetBack(nearby)
             SheetBack(sound)
             SheetBack(design)
+            SheetBack(asks)
         }
     }
 }
@@ -173,7 +198,7 @@ private fun Sheet(sheet: SheetState, title: Int, onTop: Boolean, content: @Compo
 @Composable
 private fun Player(
     model: LibraryViewModel, words: LyricsViewModel, connection: PlayerConnection, state: PlayerState, settings: PlayerSettings, progress: Progress,
-    player: SheetState, queue: SheetState, lyrics: SheetState, sound: SheetState, own: Theme, onTop: (SheetState) -> Boolean, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
+    player: SheetState, queue: SheetState, lyrics: SheetState, sound: SheetState, own: Theme, company: Company, onTop: (SheetState) -> Boolean, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
 ) {
     val ui by words.state.collectAsStateWithLifecycle()
     val sleep by settings.sleep.collectAsStateWithLifecycle()
@@ -209,7 +234,7 @@ private fun Player(
             alpha = (player.fraction / 0.1f).coerceIn(0f, 1f)
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }) {
-            Themed(theme) { Pane(R.string.now_playing, onTop(player)) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, onDesign, onSimilar, onVibes) } }
+            Themed(theme) { Pane(R.string.now_playing, onTop(player)) { NowPlaying(connection, model, state, progress, player, queue, ui, lyrics, sound, sleep != null, flight, company, onDesign, onSimilar, onVibes) } }
         }
         if (state.count > 0) Box(Modifier.shownWhile { !player.restsOpen }) {
             MiniPlayer(

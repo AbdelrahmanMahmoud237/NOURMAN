@@ -61,7 +61,7 @@ import kotlinx.coroutines.delay
 
 /** The equalizer, and how songs follow each other. A sheet over everything else. */
 @Composable
-internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState) {
+internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState, follows: Boolean = false) {
     val sound by settings.sound.collectAsStateWithLifecycle()
     var equalizer by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().navigationBarsPadding().sidesPadding()) {
@@ -76,7 +76,7 @@ internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState) {
         key(equalizer) {
             val entrance = rememberEntrance(sheet.hasCome())
             LazyColumn(Modifier.weight(1f).followsLists(sheet.listConnection), rememberLazyListState(), WindowInsets.ime.asPaddingValues()) {
-                arriving(entrance) { if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now) }
+                arriving(entrance) { if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now, follows) }
             }
         }
     }
@@ -178,7 +178,7 @@ private fun narrowness(steps: Int) = (0.2f * 10f.pow(steps / 20f)).coerceIn(Band
 
 private val Shape.label get() = when (this) { Shape.PEAK -> R.string.shape_peak; Shape.LOW_SHELF -> R.string.shape_low; Shape.HIGH_SHELF -> R.string.shape_high }
 
-private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound) {
+private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound, follows: Boolean) {
     item { SleepTimer(settings) }
     item {
         Slider(stringResource(R.string.crossfade), sound.crossfade, Sound.CROSSFADES, 1, { if (it == 0) stringResource(R.string.off) else "$it s" }) { value -> settings.update { it.copy(crossfade = value) } }
@@ -195,8 +195,11 @@ private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound) {
         item { Slider(stringResource(R.string.leveling_gain), sound.levelingGain, Sound.LEVELS, 1, { decibels(it.toFloat()) }) { value -> settings.update { it.copy(levelingGain = value) } } }
         item { Slider(stringResource(R.string.untagged_gain), sound.untaggedGain, Sound.LEVELS, 1, { decibels(it.toFloat()) }) { value -> settings.update { it.copy(untaggedGain = value) } } }
     }
-    item { Slider(stringResource(R.string.speed), sound.speed, Sound.SPEEDS, 5, { "$it %" }) { value -> settings.update { it.copy(speed = value) } } }
-    item { Slider(stringResource(R.string.pitch), sound.pitch, Sound.PITCHES, 1, { signed(it.toFloat(), 0) }) { value -> settings.update { it.copy(pitch = value) } } }
+    // Two phones only sound like one with the same speed and pitch.
+    if (follows) item { Help(stringResource(R.string.near_sets_speed), Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) } else {
+        item { Slider(stringResource(R.string.speed), sound.speed, Sound.SPEEDS, 5, { "$it %" }) { value -> settings.update { it.copy(speed = value) } } }
+        item { Slider(stringResource(R.string.pitch), sound.pitch, Sound.PITCHES, 1, { signed(it.toFloat(), 0) }) { value -> settings.update { it.copy(pitch = value) } } }
+    }
     item {
         Choices(R.string.shuffle_style) {
             for (style in ShuffleStyle.entries) Choice(stringResource(style.label), sound.shuffle == style) { settings.update { it.copy(shuffle = style) } }

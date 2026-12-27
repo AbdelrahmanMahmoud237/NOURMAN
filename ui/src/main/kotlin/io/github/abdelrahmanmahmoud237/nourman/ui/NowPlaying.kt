@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -204,9 +207,9 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 }
 
 @Composable
-fun NowPlaying(
+internal fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
-    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, flight: CoverFlight, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
+    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, flight: CoverFlight, company: Company, onDesign: () -> Unit, onSimilar: () -> Unit, onVibes: () -> Unit,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
@@ -215,7 +218,7 @@ fun NowPlaying(
     val favor = { if (details != null) model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
     // The buttons lie on the cover if it is at the top.
     val covered = modules.firstOrNull() == Module.COVER
-    val tools = @Composable { Tools(custom.tools.shown, sheet, sleeps, sound::open, onDesign, if (songId == null) null else onSimilar, if (songId == null) null else onVibes, lyrics::open, queue::open) }
+    val tools = @Composable { Tools(custom.tools.shown, sheet, sleeps, company, sound::open, onDesign, if (songId == null) null else onSimilar, if (songId == null) null else onVibes, lyrics::open, queue::open) }
     val screen = @Composable {
         if (!covered) tools()
         for (module in modules) when (module) {
@@ -250,6 +253,7 @@ fun NowPlaying(
             }
             Module.QUEUE -> Next(connection, state, queue)
         }
+        AnimatedVisibility(company.binds, enter = expandVertically(Nour.settle()), exit = shrinkVertically(Nour.settle())) { TogetherStrip(company.near, company.onNear, company.send) }
     }
     Layout(
         screen, Modifier.fillMaxSize().nightSky(fogTop = 500.dp, fog = 0.13f, smooth = true).dragsSheet(sheet).navigationBarsPadding(),
@@ -259,7 +263,9 @@ fun NowPlaying(
         val wide = size.maxWidth > size.maxHeight
         val split = wide && coverAt >= 0
         val width = if (split) size.maxWidth / 2 else size.maxWidth
-        val others = parts.mapIndexed { i, part -> if (i == coverAt) null else part.measure(Constraints(minWidth = width, maxWidth = width)) }
+        val all = parts.mapIndexed { i, part -> if (i == coverAt) null else part.measure(Constraints(minWidth = width, maxWidth = width)) }
+        // Where not everything fits, the strip about another phone is the first to go. A button leads to its page as well.
+        val others = if (all.sumOf { it?.height ?: 0 } > size.maxHeight) all.dropLast(1) else all
         val used = others.sumOf { it?.height ?: 0 }
         // The proportions of the design, or less on short screens: everything else always fits.
         val coverHeight = when {
@@ -269,7 +275,7 @@ fun NowPlaying(
         }
         val cover = if (coverAt < 0) null else parts[coverAt].measure(Constraints.fixed(width, coverHeight))
         // Strips that come last lie at the bottom. Space that is left goes above them.
-        val strips = modules.reversed().takeWhile { it == Module.LYRICS || it == Module.QUEUE }.size
+        val strips = modules.reversed().takeWhile { it == Module.LYRICS || it == Module.QUEUE }.size + others.size - (first + modules.size)
         val free = (size.maxHeight - used - if (split) 0 else coverHeight).coerceAtLeast(0)
         layout(size.maxWidth, size.maxHeight) {
             var y = 0
@@ -277,7 +283,7 @@ fun NowPlaying(
             others.forEachIndexed { i, part ->
                 // Without a cover above them, the rest would stick to the top.
                 if (i == first && (split || cover == null)) y += free / 2
-                if (i == parts.size - strips) y = size.maxHeight - others.takeLast(strips).sumOf { it?.height ?: 0 }
+                if (i == others.size - strips) y = size.maxHeight - others.takeLast(strips).sumOf { it?.height ?: 0 }
                 // The parts below the cover follow it with a delay, the lower the later, while the player comes up.
                 if (part != null) {
                     part.placeRelativeWithLayer(if (split) width else 0, y) {
@@ -295,14 +301,17 @@ fun NowPlaying(
 /** The buttons at the top. */
 @Composable
 private fun Tools(
-    tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onDesign: () -> Unit, onSimilar: (() -> Unit)?, onVibes: (() -> Unit)?, onLyrics: () -> Unit, onQueue: () -> Unit,
-) = Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
+    tools: List<Tool>, sheet: SheetState, sleeps: Boolean, company: Company, onSound: () -> Unit, onDesign: () -> Unit, onSimilar: (() -> Unit)?, onVibes: (() -> Unit)?, onLyrics: () -> Unit, onQueue: () -> Unit,
+) = Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 2.dp, vertical = 4.dp)) {
     IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
     AtTheEnd(Modifier.weight(1f)) {
         for (tool in tools) when (tool) {
             Tool.SOUND -> IconButton(
                 Icons.Sound, stringResource(R.string.sound_and_sleep), tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
                 state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
+            )
+            Tool.OUTPUTS -> IconButton(
+                Icons.Outputs, stringResource(R.string.outputs), tint = if (company.isOn) Nour.colors.accent else Nour.colors.text, state = company.words(), onClick = company.onOutputs,
             )
             Tool.LOOK -> IconButton(Icons.Appearance, stringResource(R.string.look_of_song), onClick = onDesign)
             Tool.VIBES -> if (onVibes != null) IconButton(Icons.Vibe, stringResource(R.string.vibes_of_song), onClick = onVibes)
@@ -631,7 +640,7 @@ internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Bo
                     when (control) {
                         Control.SHUFFLE -> IconButton(
                             Icons.Shuffle, stringResource(R.string.shuffle), size = size, tint = if (state.shuffled) colors.accent else colors.muted,
-                            state = stringResource(if (state.shuffled) R.string.on else R.string.off),
+                            state = stringResource(if (state.shuffled) R.string.on else R.string.off), enabled = !state.follows,
                         ) { send(PlayerAction.ToggleShuffle) }
                         Control.PREVIOUS -> SignButton(stringResource(R.string.previous), size = size, onClick = { returned++; send(PlayerAction.Previous) }) {
                             Conveyor(Icons.Previous, -1, returned, colors.text, 28.dp)
@@ -654,6 +663,7 @@ internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Bo
                                     RepeatMode.ALL -> R.string.repeat_all
                                 },
                             ),
+                            enabled = !state.follows,
                         ) { send(PlayerAction.ChangeRepeat) }
                         Control.FAVORITE -> SignButton(
                             stringResource(R.string.favorite), size = size, enabled = favorite != null, state = stringResource(if (favorite == true) R.string.on else R.string.off), onClick = onFavorite,

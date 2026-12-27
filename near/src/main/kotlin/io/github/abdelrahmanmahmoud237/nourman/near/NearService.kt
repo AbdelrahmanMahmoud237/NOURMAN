@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -108,8 +109,12 @@ class NearService : Service() {
         is Question.Wants -> resources.getQuantityString(R.plurals.near_ask_wants, question.songs.size, question.songs.size, name)
     }
 
+    /** Leads to the page of the phones. Android tells intents apart by their address and not by their extras. */
     private fun builder(channel: String) = NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_near).setContentIntent(
-        packageManager.getLaunchIntentForPackage(packageName)?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) },
+        packageManager.getLaunchIntentForPackage(packageName)?.let {
+            it.setPackage(null).setData(Uri.fromParts("nourman-open", "near", null)).putExtra(EXTRA_OPEN_NEAR, true)
+            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+        },
     )
 
     private fun build(note: Note): Notification = builder(CHANNEL).setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
@@ -127,6 +132,9 @@ class NearService : Service() {
     }
 
     companion object {
+        /** On the launch intent: show the page of the phones. */
+        const val EXTRA_OPEN_NEAR = "io.github.abdelrahmanmahmoud237.nourman.OPEN_NEAR"
+
         private const val CHANNEL = "near"
         private const val ASKING = "near_ask"
         private const val NOTE = 3001

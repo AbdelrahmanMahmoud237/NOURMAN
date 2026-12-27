@@ -193,7 +193,7 @@ internal fun Songs(
                                 ) { Icon(Icons.Handle, Nour.colors.muted) }
                             }
                         },
-                    ) { if (ui.selected.isEmpty()) desk.play(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
+                    ) { if (ui.selected.isEmpty() && !ui.picking) desk.play(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
                 }
                 // The same things as buttons, for those who cannot drag.
                 if (movable && opened == song.key) Row(

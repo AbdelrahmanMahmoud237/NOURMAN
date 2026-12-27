@@ -29,12 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.FieldKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
@@ -51,6 +54,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal val PlaylistKind.icon get() = when (this) {
     PlaylistKind.FOLDER -> Icons.Folder; PlaylistKind.SONGS -> Icons.Playlist; PlaylistKind.SMART -> Icons.Smart
@@ -85,7 +89,8 @@ private fun NewRow(icon: Glyph, name: Int, help: Int, onClick: () -> Unit) = Row
 }
 
 @Composable
-internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
+internal fun Notices(ui: LibraryUi, onStopPicking: () -> Unit, send: (LibraryAction) -> Unit) {
+    if (ui.picking && ui.selected.isEmpty()) NoticeBar(stringResource(R.string.near_pick), Unit, {}, stringResource(R.string.cancel), stays = true, onAction = onStopPicking)
     val notice = ui.notice ?: return
     if (ui.screen == Screen.MISSING) return
     val undo = notice is ListNotice.Removed
@@ -95,6 +100,7 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
         is ListNotice.Favored -> pluralStringResource(R.plurals.added_to, notice.songs, notice.songs, stringResource(R.string.tab_favorites))
         is ListNotice.Removed -> pluralStringResource(R.plurals.taken_out, notice.entries.count, notice.entries.count)
         is ListNotice.Exported -> stringResource(if (notice.done) R.string.exported else R.string.export_failed)
+        is ListNotice.SharedSome -> stringResource(R.string.near_shared_some, notice.songs)
         ListNotice.NotSaved -> stringResource(R.string.not_saved)
         ListNotice.StartedOver -> stringResource(R.string.started_over)
         ListNotice.NothingSimilar -> stringResource(R.string.nothing_similar)
@@ -116,17 +122,29 @@ internal fun Notices(ui: LibraryUi, send: (LibraryAction) -> Unit) {
 private fun tree(all: List<Playlist>, parent: Long? = null, depth: Int = 0): List<Pair<Playlist, Int>> =
     all.filter { it.parentId == parent }.flatMap { listOf(it to depth) + tree(all, it.id, depth + 1) }
 
-internal fun LazyListScope.addTo(model: LibraryViewModel, ui: LibraryUi, playlists: List<Playlist>) {
+internal fun LazyListScope.addTo(model: LibraryViewModel, ui: LibraryUi, playlists: List<Playlist>, onNear: ((List<Long>?) -> Unit)?) {
     item {
         TextButton(stringResource(R.string.new_playlist), Modifier.padding(start = 20.dp, bottom = 16.dp), Icons.Add) {
             model.send(LibraryAction.StartDraft(Draft(PlaylistKind.SONGS, songs = ui.adding)))
         }
     }
+    item { PassOn(model, { ui.adding }, onNear) { icon, name, onClick -> TargetRow(icon, name, 0, onClick) } }
     item { TargetRow(Icons.Heart, stringResource(R.string.tab_favorites), 0) { model.send(LibraryAction.AddTo(null)) } }
     item { TargetRow(Icons.Vibe, stringResource(R.string.tab_vibes), 0) { model.send(LibraryAction.ShowVibes()) } }
     items(tree(playlists).filter { it.first.kind != PlaylistKind.SMART }, { it.first.id }) { (playlist, depth) ->
         TargetRow(playlist.kind.icon, playlist.name, depth) { model.send(LibraryAction.AddTo(playlist)) }
     }
+}
+
+/** Songs can also go to somebody else: to a phone nearby, or with another app to anywhere. */
+@Composable
+private fun PassOn(model: LibraryViewModel, songs: suspend () -> List<Long>, onNear: ((List<Long>?) -> Unit)?, row: @Composable (Glyph, String, () -> Unit) -> Unit) {
+    val context = LocalContext.current
+    // It goes on after this panel has closed.
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    fun go(what: suspend (List<Long>) -> Unit) { scope.launch { val all = songs(); model.send(LibraryAction.ClosePanel); model.send(LibraryAction.ClearSelection); what(all) } }
+    if (onNear != null) row(Icons.Near, stringResource(R.string.near_pass_on)) { go { onNear(it) } }
+    row(Icons.Share, stringResource(R.string.near_share)) { go { context.handOver(model, it) } }
 }
 
 @Composable
@@ -261,7 +279,7 @@ private fun ValueField(value: String, hint: String, number: Boolean, modifier: M
 }
 
 /** Renaming, moving, writing to a file and deleting. */
-internal fun LazyListScope.options(model: LibraryViewModel, playlist: Playlist, all: List<Playlist>) {
+internal fun LazyListScope.options(model: LibraryViewModel, playlist: Playlist, all: List<Playlist>, onNear: ((List<Long>?) -> Unit)?) {
     item {
         var name by remember(playlist.id) { mutableStateOf(playlist.name) }
         Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -276,6 +294,7 @@ internal fun LazyListScope.options(model: LibraryViewModel, playlist: Playlist, 
                 model.send(LibraryAction.StartDraft(Draft(PlaylistKind.SMART, playlist.id, playlist.name, playlist.parentId, rules = playlist.rules ?: Rules())))
             }
             TextButton(stringResource(R.string.export_m3u)) { file.launch(playlist.name.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u8") }
+            if (playlist.songs > 0 || playlist.kind != PlaylistKind.SONGS) PassOn(model, { model.playlistSongs(playlist.id).map { it.id }.distinct() }, onNear) { icon, name, onClick -> TextButton(name, icon = icon, onClick = onClick) }
         }
     }
     // A folder cannot go into itself or into anything inside of it.

@@ -86,15 +86,17 @@ internal fun MorePage(desk: Desk, ui: LibraryUi) {
         items(others.size, { others[it].name }) { MoreRow(others[it].icon, stringResource(others[it].label), entrance, 1 + it) { desk.send(LibraryAction.OpenTab(others[it])) } }
         item { Text("", Modifier.padding(top = 8.dp)) }
         item { MoreRow(Icons.Sound, stringResource(R.string.sound_and_sleep), entrance, 2 + others.size, onClick = desk.openSound) }
-        item { MoreRow(Icons.Appearance, stringResource(R.string.customize), entrance, 3 + others.size) { desk.openDesign(Target()) } }
-        if (desk.model.widgets != null) item { MoreRow(Icons.Home, stringResource(R.string.widgets), entrance, 4 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.WIDGETS)) } }
-        item { MoreRow(Icons.Folder, stringResource(R.string.sources), entrance, 5 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) } }
+        item { MoreRow(Icons.Outputs, stringResource(R.string.outputs), entrance, 3 + others.size, onClick = desk.openOutputs) }
+        desk.openNear?.let { open -> item { MoreRow(Icons.Near, stringResource(R.string.near), entrance, 4 + others.size) { open(null) } } }
+        item { MoreRow(Icons.Appearance, stringResource(R.string.customize), entrance, 5 + others.size) { desk.openDesign(Target()) } }
+        if (desk.model.widgets != null) item { MoreRow(Icons.Home, stringResource(R.string.widgets), entrance, 6 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.WIDGETS)) } }
+        item { MoreRow(Icons.Folder, stringResource(R.string.sources), entrance, 7 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) } }
         item {
             MoreRow(
-                Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 6 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
+                Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 8 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
             ) { desk.send(LibraryAction.OpenScreen(Screen.LYRICS)) }
         }
-        if (whole) item { MoreRow(Icons.Share, stringResource(R.string.send_app), entrance, 7 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SEND)) } }
+        if (whole) item { MoreRow(Icons.Share, stringResource(R.string.send_app), entrance, 9 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SEND)) } }
     }
 }
 

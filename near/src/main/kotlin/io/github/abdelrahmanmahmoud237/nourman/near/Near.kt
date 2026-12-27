@@ -51,8 +51,8 @@ data class Together(
     val asked: Boolean = false,
 )
 
-/** Songs that were chosen to be sent. */
-data class Tray(val files: Int, val bytes: Long, val arts: List<String>)
+/** Songs that were chosen to be sent. [songs] are their ids in the library, because another app can take them as well. */
+data class Tray(val files: Int, val bytes: Long, val arts: List<String>, val songs: List<Long>)
 
 /** Something that only the user can decide. */
 sealed interface Question {
@@ -131,6 +131,15 @@ class Near(
     private val me = Random.nextLong()
     private val mutableState = MutableStateFlow(NearState())
     val state: StateFlow<NearState> = mutableState
+
+    /** What other phones call this one. */
+    val name: String get() = radio.name
+    /** False where Android would want to know the location for it. */
+    val canSearch: Boolean get() = radio.canSearch
+    /** What the user has to allow before phones can find each other. */
+    val permissions: List<String> get() = radio.permissions
+    /** What the user has to allow before songs can be kept. Null if nothing is missing. */
+    val shelfPermission: String? get() = shelf.permission
 
     private var isOpen = false
     private var session: Session? = null
@@ -579,7 +588,7 @@ class Near(
             val all = music.files(songs)
             chosen = all.take(Wire.MAX_PARCELS)
             if (chosen.isEmpty()) { change { copy(tray = null) }; return@launch tell(Notice.What.NOTHING_TO_SEND) }
-            change { copy(tray = Tray(chosen.size, chosen.sumOf { it.parcel.size }, chosen.mapNotNull { it.art }.distinct().take(MOST_ARTS))) }
+            change { copy(tray = Tray(chosen.size, chosen.sumOf { it.parcel.size }, chosen.mapNotNull { it.art }.distinct().take(MOST_ARTS), songs)) }
             if (all.size > chosen.size) tell(Notice.What.TOO_MANY)
         }
     }

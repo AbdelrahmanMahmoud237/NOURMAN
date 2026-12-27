@@ -772,4 +772,138 @@
     <string name="crop_sideways">Sideways</string>
     <string name="crop_height">Height</string>
     <string name="crop_done">Use this part</string>
+    <!-- What music comes out of: loudspeakers, headphones, Bluetooth and others, also several at the same time. -->
+    <string name="outputs">Outputs</string>
+    <!-- Read aloud after "Outputs". -->
+    <plurals name="outputs_on"><item quantity="one">%1$d output is on</item><item quantity="other">%1$d outputs are on</item></plurals>
+    <string name="output_phone">Phone speaker</string>
+    <string name="output_headphones">Headphones</string>
+    <string name="output_screen">Screen</string>
+    <string name="output_usb">USB</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_only">Music comes out here</string>
+    <string name="output_silent">Silent</string>
+    <string name="output_in_step">In step with the others</string>
+    <string name="output_seeks">Finding the beat…</string>
+    <string name="output_waits">Starts together with the others</string>
+    <string name="output_refused">This phone can’t play here and somewhere else at the same time.</string>
+    <string name="volume">Volume</string>
+    <string name="timing">Timing</string>
+    <string name="plays_earlier">earlier</string>
+    <string name="plays_later">later</string>
+    <string name="plays_in_time">in time</string>
+    <string name="outputs_help">If one of them is heard too early or too late, move its timing until they sound like one. After half an hour without music only the usual output is on again.</string>
+    <string name="two_pairs">Two pairs of earbuds</string>
+    <string name="two_pairs_help">Android plays to one Bluetooth device at a time. A few phones can add a second one in their own output settings. Everywhere else two phones can play together, each with its own earbuds.</string>
+    <string name="two_pairs_help_alone">Android plays to one Bluetooth device at a time. A few phones can add a second one in their own output settings.</string>
+    <string name="phone_outputs">Output settings of this phone</string>
+    <!-- Phones with NOURMAN that are in the same room. -->
+    <string name="near">Phones nearby</string>
+    <string name="this_phone">This phone</string>
+    <!-- Stands below a number of milliseconds: so much later one phone is heard than the other. -->
+    <string name="near_apart">apart</string>
+
+    <!-- Phones nearby: linking two phones, playing the same music on both, and sending songs. %1$s is the name of the other phone. -->
+    <string name="near_none">This phone has no Bluetooth</string>
+    <string name="near_none_help">Phones find each other over Bluetooth here. You can still pass songs on with another app: select them in the library, tap “Add to playlist” and then “Send with another app”.</string>
+    <string name="near_denied">Allow NOURMAN to find phones nearby</string>
+    <string name="near_denied_help">Android asks whether NOURMAN may find devices nearby and connect to them. NOURMAN does not learn where you are.</string>
+    <string name="near_off">Bluetooth is off</string>
+    <string name="near_off_help">Phones find each other over Bluetooth here. No internet is used.</string>
+    <string name="near_turn_on">Turn on</string>
+    <string name="near_idle">Open this page on both phones</string>
+    <string name="near_idle_help">Then let one of them be found and search on the other. Nothing plays and nothing is sent before both sides agree.</string>
+    <string name="near_idle_help_old">This version of Android would have to know where you are before it looks for phones, and NOURMAN does not ask for that. Let this phone be found and search on the other one, or pair the two in the Bluetooth settings.</string>
+    <string name="near_search">Search</string>
+    <string name="near_show">Let this phone be found</string>
+    <string name="near_settings">Bluetooth settings</string>
+    <string name="near_visible">Other phones can find this one now. Its name is %1$s.</string>
+    <string name="near_searching">Looking for phones</string>
+    <string name="near_searching_help">This takes about 12 seconds. The other phone has to show this page and let itself be found.</string>
+    <string name="near_calling">Calling %1$s</string>
+    <string name="near_calling_help">It answers if this page is open there.</string>
+    <string name="near_lost_help">The connection broke off. Both phones find each other again by themselves once they are close enough.</string>
+    <string name="near_give_up">Stop looking</string>
+    <string name="near_linked_help">Whoever asks chooses the music for both. Every invitation and all songs have to be accepted on the other phone.</string>
+    <string name="near_play">Play together</string>
+    <string name="near_disconnect">Disconnect</string>
+    <string name="near_inviting">Waiting for %1$s to agree</string>
+    <string name="near_take_back">Take back</string>
+    <string name="near_leads">%1$s plays what you play</string>
+    <string name="near_follows">You hear what %1$s plays</string>
+    <string name="near_part">Stop playing together</string>
+    <string name="near_joining">Finding the beat</string>
+    <string name="near_in_step">Both phones are in step</string>
+    <string name="near_paused">Paused on both phones</string>
+    <string name="near_missing_there">This song is not on the other phone. It joins in again with the next one it has.</string>
+    <string name="near_missing_here">This song is not on this phone. It goes on with the next one you have.</string>
+    <string name="near_away_there">The other phone is silent for now, for example because of a call.</string>
+    <string name="near_away_here">This phone is silent for now. Press play to join in again.</string>
+    <string name="near_timing">Timing of %1$s</string>
+    <string name="near_timing_help">If you still hear an echo, move this until it is gone. Bluetooth earbuds often need it, because they do not say how late they are.</string>
+    <string name="near_send">Send songs</string>
+    <plurals name="near_queue"><item quantity="one">The queue, %1$d song</item><item quantity="other">The queue, %1$d songs</item></plurals>
+    <string name="near_choose">Choose in the library</string>
+    <plurals name="near_tray"><item quantity="one">%1$d song is ready to be sent</item><item quantity="other">%1$d songs are ready to be sent</item></plurals>
+    <string name="near_tray_nobody">Link another phone to send them from here.</string>
+    <plurals name="near_minutes"><item quantity="one">Takes about %1$d minute over Bluetooth.</item><item quantity="other">Takes about %1$d minutes over Bluetooth.</item></plurals>
+    <plurals name="near_hours"><item quantity="one">Takes about %1$d hour over Bluetooth.</item><item quantity="other">Takes about %1$d hours over Bluetooth.</item></plurals>
+    <string name="near_send_to">Send to %1$s</string>
+    <string name="near_share">Send with another app</string>
+    <string name="near_share_help">Quick Share and similar apps use Wi-Fi and are many times faster than Bluetooth.</string>
+    <string name="near_waits">Waiting for %1$s to accept</string>
+    <string name="near_starts">Songs are about to arrive</string>
+    <plurals name="near_sent"><item quantity="one">%1$d song sent</item><item quantity="other">%1$d songs sent</item></plurals>
+    <plurals name="near_arrived"><item quantity="one">%1$d song arrived</item><item quantity="other">%1$d songs arrived</item></plurals>
+    <string name="near_stopped">Stopped after %1$d of %2$d songs</string>
+    <string name="near_speed">%1$s/s</string>
+    <string name="near_left">%1$s left</string>
+    <plurals name="near_had"><item quantity="one">%1$d was there already.</item><item quantity="other">%1$d were there already.</item></plurals>
+    <plurals name="near_have"><item quantity="one">%1$d was here already.</item><item quantity="other">%1$d were here already.</item></plurals>
+    <plurals name="near_failed"><item quantity="one">%1$d did not make it.</item><item quantity="other">%1$d did not make it.</item></plurals>
+    <string name="near_show_arrived">Show them</string>
+    <string name="near_rest">Send the rest</string>
+    <string name="near_not_here">Not on this phone</string>
+    <plurals name="near_more"><item quantity="one">and %1$d more</item><item quantity="other">and %1$d more</item></plurals>
+    <plurals name="near_get"><item quantity="one">Get it</item><item quantity="other">Get them</item></plurals>
+    <string name="near_asked">The other phone was asked for this.</string>
+    <string name="near_phones">Phones</string>
+    <string name="near_here">Right here</string>
+    <string name="near_close">Close by</string>
+    <string name="near_far">Further away</string>
+    <string name="near_known">Connected before</string>
+    <string name="near_foot">The other phone needs NOURMAN as well.</string>
+
+    <!-- Questions from the other phone, and what else is told about it. -->
+    <string name="near_plays_there">Plays there now</string>
+    <string name="near_join_help">This phone then plays the same music at the same moment. %1$s chooses what comes next.</string>
+    <plurals name="near_take"><item quantity="one">Take it</item><item quantity="other">Take them</item></plurals>
+    <plurals name="near_give"><item quantity="one">Send it</item><item quantity="other">Send them</item></plurals>
+    <string name="near_no">Not now</string>
+    <string name="near_room">%1$s free</string>
+    <string name="near_no_room">There is not enough room for these songs. Free some space on this phone, and ask for them again.</string>
+    <plurals name="near_others_here"><item quantity="one">%1$d more is on this phone already.</item><item quantity="other">%1$d more are on this phone already.</item></plurals>
+    <string name="near_open">Open phones nearby</string>
+    <string name="near_somebody">The other phone</string>
+    <string name="near_no_answer">%1$s does not answer. Is this page open there?</string>
+    <string name="near_broke_off">The connection to %1$s broke off</string>
+    <string name="near_ended">%1$s ended the connection</string>
+    <string name="near_other_version">%1$s has another version of NOURMAN. Both phones need the same one.</string>
+    <string name="near_said_no">%1$s does not want to play together now</string>
+    <string name="near_left_us">%1$s stopped playing together</string>
+    <string name="near_songs_declined">%1$s did not take the songs</string>
+    <string name="near_all_there">%1$s has all of these songs already</string>
+    <string name="near_nothing">The files of these songs are not on this phone</string>
+    <string name="near_too_many">Only the first 2000 songs were taken. Send the others after them.</string>
+    <!-- While this phone plays what another one plays. -->
+    <string name="near_with">Together with %1$s</string>
+    <string name="near_comes_back">Comes back when both are close enough</string>
+    <string name="near_sets_speed">The other phone sets speed and pitch while both play together.</string>
+    <string name="near_queue_help">The other phone chooses what comes next. Tap a song to jump to it on both phones.</string>
+    <string name="near_declined">The other phone chooses what comes next. Play a song from your library to go your own way again.</string>
+    <!-- Sending songs from the library. -->
+    <string name="near_pass_on">Send to a phone nearby</string>
+    <string name="near_pick">Tap the songs you want to send</string>
+    <string name="near_pass">Send</string>
+    <string name="near_shared_some">Android passes on at most %1$d songs at once. Select the others and send them after these.</string>
 </resources>
