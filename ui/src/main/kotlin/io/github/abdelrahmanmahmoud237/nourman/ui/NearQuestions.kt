@@ -197,7 +197,10 @@ private fun Procession(songs: Int, comes: Boolean, come: () -> Float) {
     })
 }
 
-/** In the player, while two phones play together or look for each other: how they are getting on, and the way to their page. */
+/**
+ * In the player, while two phones play together or look for each other: how they are getting on, and the way to their page. On small screens it takes
+ * the place of another strip, so it must not be higher than that.
+ */
 @Composable
 internal fun TogetherStrip(state: State<NearState>, onOpen: () -> Unit, send: (NearAction) -> Unit) {
     // While it goes away it shows what it showed.
@@ -211,8 +214,8 @@ internal fun TogetherStrip(state: State<NearState>, onOpen: () -> Unit, send: (N
     ) {
         Eclipse(now)
         Column(Modifier.weight(1f)) {
-            Text(if (together != null) stringResource(R.string.near_with, now.peer.orEmpty()) else stringResource(NearR.string.near_lost, now.lost.orEmpty()), lines = 2)
-            Text(together?.words(brief = true) ?: stringResource(R.string.near_comes_back), style = Nour.type.small, color = Nour.colors.muted, lines = 2)
+            Text(if (together != null) stringResource(R.string.near_with, now.peer.orEmpty()) else stringResource(NearR.string.near_lost, now.lost.orEmpty()))
+            Text(together?.words(brief = true) ?: stringResource(R.string.near_comes_back), style = Nour.type.small, color = Nour.colors.muted, lines = 3)
         }
         val late = together?.lateMs
         if (together != null && !together.leads && together.missing.any { it.hash.isNotEmpty() } && !together.asked && now.receiving?.stage != Transfer.Stage.RUNNING)
