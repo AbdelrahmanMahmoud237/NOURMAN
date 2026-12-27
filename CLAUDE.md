@@ -41,7 +41,7 @@
 - Heavy work waits until the finger rests (`Quiet`), and after the start until the first page has come in (`rememberLull`). The shadow on the small cover glides in after the first page (`Progress.shadow`, `rememberDawn`): its curved edge in the very first picture made the start 0.2 s slower.
 - What moves uses gradients of at most four steps, kept instead of made anew for every frame.
 - What has to end at the edge of a moving shape is drawn over it with `BlendMode.SrcAtop`, in a layer of its own (`CompositingStrategy.Offscreen`), as `Moonrise.eclipse` does. That is simpler than cutting a path for every frame.
-- The software graphics of the Android 16 emulator crash now and then while pages move (exit code 139, no word in the log), also in CI. That is the emulator, not the app. With `-gpu host` it did not happen, and movements look nearly as on a phone.
+- The older software graphics of the emulator (`-gpu swiftshader_indirect`) crash now and then on Android 16 (exit code 139, no word in the log) when only the edge of a large circle with a gradient is in view: while pages pass over each other, or when the waves of `NearSky` are scrolled out at the top. Tried in Phase 10 with variants of one page, each on an emulator of its own. That is the emulator, not the app: with `swangle_indirect` and `lavapipe` it did not happen, nor with `-gpu host`, where movements look nearly as on a phone. CI uses `swangle_indirect` for the device tests on Android 16.
 - Layers exist only while something moves. Android 8 cuts off clipped content outside of its layer, so a passing page has a layer of three widths.
 - The light behind a page has the color of its cover (`Look.under(tone)`), unless the user chose a color for the fog.
 
