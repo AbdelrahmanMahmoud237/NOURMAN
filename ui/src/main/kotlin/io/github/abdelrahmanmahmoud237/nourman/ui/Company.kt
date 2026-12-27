@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.near.Near
 import io.github.abdelrahmanmahmoud237.nourman.near.NearState
+import io.github.abdelrahmanmahmoud237.nourman.near.Notice
 import io.github.abdelrahmanmahmoud237.nourman.near.R as NearR
 import io.github.abdelrahmanmahmoud237.nourman.player.Output
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
@@ -66,15 +67,17 @@ internal fun rememberWays(model: LibraryViewModel, connection: PlayerConnection,
     }
 }
 
-/** What the other phone did, and what it does not allow. */
+/** What the other phone did, and what it does not allow. [pageIsOpen] is about the page of the phones, which says by itself that one is lost. */
 @Composable
-internal fun News(connection: PlayerConnection, near: State<NearState>, send: (NearAction) -> Unit) {
+internal fun News(connection: PlayerConnection, near: State<NearState>, pageIsOpen: Boolean, send: (NearAction) -> Unit) {
     val declined by connection.declined.collectAsStateWithLifecycle()
     var seen by remember { mutableIntStateOf(declined) }
     // Whoever plays something else is not told any more that it cannot be queued.
     val follows by remember { derivedStateOf { near.value.together?.leads == false } }
     LaunchedEffect(follows) { if (!follows) seen = declined }
     val notice by remember { derivedStateOf { near.value.notice } }
+    val known = pageIsOpen && notice?.what == Notice.What.LOST
+    LaunchedEffect(known) { if (known) send(NearAction.ForgetNotice) }
     if (declined != seen && follows) NoticeBar(stringResource(R.string.near_declined), declined, { seen = declined })
-    else notice?.let { NearNotice(it) { send(NearAction.ForgetNotice) } }
+    else if (!known) notice?.let { NearNotice(it) { send(NearAction.ForgetNotice) } }
 }

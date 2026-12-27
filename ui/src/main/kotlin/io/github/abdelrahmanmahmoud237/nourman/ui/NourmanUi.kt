@@ -167,7 +167,7 @@ fun NourmanUi(
                     // It stands above the closed player and the names of the lists, if these can be seen.
                     val free = sheets.none { it.isOpen }
                     val above = if (!free) 0.dp else if (isWide()) MiniHeight else NavHeight + if (state.count > 0) MiniHeight else 0.dp
-                    Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = above).sidesPadding()) { News(connection, company.near, near::send) }
+                    Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = above).sidesPadding()) { News(connection, company.near, nearby.isOpen, near::send) }
                 }
             }
             // The last one that is on takes the gesture, so they stand in the order in which things lie on each other.

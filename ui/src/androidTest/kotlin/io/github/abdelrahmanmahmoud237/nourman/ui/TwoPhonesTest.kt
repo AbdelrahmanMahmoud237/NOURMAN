@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,7 +107,7 @@ class TwoPhonesTest : WholeApp() {
         button(R.string.shuffle).assertIsNotEnabled()
         button(R.string.repeat).assertIsNotEnabled()
         button(R.string.next).performClick()
-        until("the wish arrives") { Wish.Next in there.player.wishes }
+        until("the wish arrives") { there.player.wishes.contains(Wish.Go(shared[1].id)) }
         tap(text(R.string.queue))
         look("player-together_queue", text(R.string.near_queue_help))
         tap(text(R.string.close_queue))
@@ -148,6 +149,7 @@ class TwoPhonesTest : WholeApp() {
         there.radio.isFar = true
         street.airs.last().cut()
         look("near-lost", text(NearR.string.near_lost, "There"))
+        assertFalse("the page says it already", sees(text(R.string.near_broke_off, "There")))
         assertTrue("the music goes on here", connection.state.value.isPlaying)
         arrival = Arrival(true)
         see("player-lost", text(NearR.string.near_lost, "There"))
@@ -209,7 +211,7 @@ class TwoPhonesTest : WholeApp() {
         for (tune in new) assertArrayEquals(tune.bytes, shelf.kept[tune.name])
         look("near-arrived", count(R.plurals.near_arrived, 3, 3))
         tap(text(R.string.near_show_arrived))
-        until("the list of new songs") { model.state.value.tab == Tab.RECENT }
+        until("the list of new songs") { model.state.value.shown == Tab.RECENT && sees(text(R.string.tab_recent)) }
     }
 
     @Test fun aQuestionCanBeAnsweredWithNo() {
