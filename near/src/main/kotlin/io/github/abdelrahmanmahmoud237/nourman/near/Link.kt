@@ -101,8 +101,8 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
                 out.flush()
                 lock.withLock { if (bulk === message) { bulk = null; changed.signalAll() } }
             }
-            // The other side reads until the end. Hanging up at once could swallow the last words.
-            if (!closed) Thread.sleep(LAST_WORDS_MS)
+            // Hanging up at once could swallow the last words, and a busy phone needs a while to read them. Usually it hangs up first.
+            awaitClosed(LAST_WORDS_MS)
         } catch (_: IOException) { } catch (_: InterruptedException) { }
         close()
     }
@@ -136,7 +136,7 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
         listener.onClosed(this)
     }
 
-    /** Waits until it is closed. For tests. */
+    /** Waits until it is closed, but not longer than [ms]. */
     fun awaitClosed(ms: Long): Boolean = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(ms)
         while (!closed && left > 0) left = changed.awaitNanos(left)
@@ -148,7 +148,7 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
         const val SMALL_WINDOW = 24 * 1024
         private const val CONFIRM = 12 * 1024
         private const val QUIET = 250_000_000L
-        private const val LAST_WORDS_MS = 150L
+        private const val LAST_WORDS_MS = 1000L
     }
 }
 

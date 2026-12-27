@@ -85,6 +85,8 @@ class NearService : Service() {
         if (wakeLock.isHeld) wakeLock.release()
         if (holdsPlayer) unbindService(player)
         notes.cancel(QUESTION)
+        // Android only takes it away by itself if this was in the foreground.
+        notes.cancel(NOTE)
         super.onDestroy()
     }
 
