@@ -52,12 +52,15 @@ internal class Feed(private val ring: Ring, private val rate: Int) {
     var written = 0L; private set
     /** True while the sound is being moved. */
     val busy get() = steps.isNotEmpty()
+    /** Whatever was given out before this was not yet where it belongs. It is heard later, because it lies in the buffer of the output. */
+    var steadyFrom = 0L; private set
 
     /** Begins at frame [at] after [silence] frames. [written] is what the output has played already. */
     fun start(at: Long, silence: Long, written: Long = 0) {
         steps.clear()
         position = at
         this.written = written
+        steadyFrom = written
         if (silence > 0) steps += Step.Hush(silence)
     }
 
@@ -78,6 +81,7 @@ internal class Feed(private val ring: Ring, private val rate: Int) {
     fun fill(out: FloatArray, frames: Int): Int {
         // This output was away for so long that the sound went on without it.
         if (position < ring.start) position = ring.start
+        val moves = busy
         var filled = 0
         while (filled < frames) {
             val step = steps.firstOrNull()
@@ -92,6 +96,7 @@ internal class Feed(private val ring: Ring, private val rate: Int) {
             filled += n
         }
         written += filled
+        if (moves) steadyFrom = written
         return filled
     }
 
@@ -145,8 +150,8 @@ internal class Feed(private val ring: Ring, private val rate: Int) {
     private fun offset(step: Step.Glide, done: Long): Double = done + done.toDouble() * step.by / step.frames
 
     companion object {
-        /** Up to here the sound is stretched, by one part in [GLIDE_PART]: seven hundredths of a half tone. */
-        const val GLIDE_MS = 40
+        /** Up to here the sound is stretched, by one part in [GLIDE_PART]: seven hundredths of a half tone. What is further apart is heard twice. */
+        const val GLIDE_MS = 20
         const val GLIDE_PART = 250
         const val EDGE_MS = 5
     }
@@ -307,14 +312,17 @@ internal class Split(
     /** Before the first [play], if nothing was played yet. */
     fun begin() { lock.withLock { lines.forEach { if (it.thread.state == Thread.State.NEW) it.thread.start() }; if (watcher.state == Thread.State.NEW) watcher.start() } }
 
+    /** Only outputs that were measured before can start together. With a guess one would hear an echo. */
+    private fun isSure(sink: Sink) = tuning.isKnown(main.sink.key) && tuning.isKnown(sink.key)
+
     /**
-     * Lets one more output play. It is silent until it is in step with the others, unless it starts together with them and its delay is
+     * Lets one more output play. It is silent until it is in step with the others, unless it starts together with them and the delays are
      * known from before: then nobody misses the first notes of a song.
      */
     fun add(sink: Sink) {
         lock.withLock {
             if (ended) return sink.release()
-            val line = Line(sink, quiet = playing || !tuning.isKnown(sink.key))
+            val line = Line(sink, quiet = playing || !isSure(sink))
             line.joinedAt = now()
             line.feed.start(main.feed.position, 0)
             lines += line
@@ -382,6 +390,9 @@ internal class Split(
             val startups = lines.map { frames(tuning.startupMs(it.sink.key)) }
             val trims = lines.map { frames(tuning.trimMs(it.sink.key)) }
             startedAt = now()
+            // The first output is measured at a start, so not yet if the others came while it played.
+            for (line in lines) if (line !== main && !isSure(line.sink)) line.quiet = true
+            volumes()
             lines.forEachIndexed { i, line ->
                 line.lead = startups.max() - startups[i] + trims[i] - trims.min()
                 line.feed.start(from, line.lead)
@@ -499,7 +510,7 @@ internal class Split(
             val close = abs(late) <= rate * CLOSE_MS / 1000
             val listens = now() - lookedAt < LISTENS_NS
             // Moves that can be heard are fine while nothing is heard, or while the user listens for them.
-            if (line.quiet && close) { line.quiet = false; line.rising = 0f }
+            if (line.quiet && close) { if (line.sink.head() >= line.feed.steadyFrom) { line.quiet = false; line.rising = 0f } }
             else if (!close || listens && abs(late) > rate / 1000) line.feed.move(late, cut = line.quiet || listens)
             tuning.onPlaying(line.sink.key, if (line.quiet) null else (late * 1000 / rate).toInt())
         }

@@ -136,12 +136,14 @@ class StartClockTest {
 }
 
 /** A device that plays what is written to it, [delayMs] after it left the buffer. Its clock is [ppm] too fast. */
-internal class Fake(override val key: String, private val delayMs: Int, private val ppm: Int = 0, private val jitterMs: Int = 0, private val wrong: Boolean = false) : Sink {
+internal class Fake(
+    override val key: String, private val delayMs: Int, private val ppm: Int = 0, private val jitterMs: Int = 0, private val wrong: Boolean = false, bufferMs: Int = 100,
+) : Sink {
     private val lock = ReentrantLock()
-    private val buffer = RATE * 100 / 1000
+    private val buffer = RATE * bufferMs / 1000
     private var written = 0L
     private var taken = 0L
-    private var startedAt = 0L
+    var startedAt = 0L; private set
     private var playing = false
     private var stamps = 0
     @Volatile var broken = false
@@ -187,7 +189,12 @@ internal class Fake(override val key: String, private val delayMs: Int, private 
         val noise = if (jitterMs == 0) 0 else ((stamps++ * 7) % (2 * jitterMs + 1) - jitterMs) * 1_000_000L
         Sink.Stamp(taken, startedAt + taken * 1_000_000_000 / RATE * 1_000_000 / (1_000_000 + ppm) + delayMs * 1_000_000L + noise)
     }
-    override fun setVolume(volume: Float) { level = volume }
+    /** Like Android: it counts for everything that is still in the buffer. */
+    override fun setVolume(volume: Float) = lock.withLock {
+        advance()
+        level = volume
+        synchronized(heard) { for (i in heard.size - (written - taken).toInt() until heard.size) heard[i] = heard[i].copy(third = volume) }
+    }
     override fun arrived() = !wrong
 
     fun heardAfter(nanos: Long) = synchronized(heard) { heard.filter { it.first > nanos && it.first < System.nanoTime() - 50_000_000 } }
@@ -243,6 +250,14 @@ internal abstract class Splitting {
         assertTrue("apart by ${all.min()} to ${all.max()} ms", all.all { abs(it - wanted) < within })
     }
 
+    /** The threads of a busy computer do not begin at the same moment. This is no fault of the player, and it is corrected soon after. */
+    protected fun assertTogetherFromTheStart(a: Fake, b: Fake, since: Long) {
+        val all = apart(a, b, since)
+        val begin = (b.startedAt - a.startedAt) / 1e6
+        assertTrue("both are heard: ${all.size}", all.size > 200)
+        assertTrue("apart by ${all.min()} to ${all.max()} ms, began $begin ms apart", all.all { it > minOf(0.0, begin) - 10 && it < maxOf(0.0, begin) + 10 })
+    }
+
     protected fun assertEveryFrameOnce(output: Fake) {
         val frames = output.heardAfter(0).map { it.second }.filter { it > 0 }
         val wrong = frames.indices.firstOrNull { frames[it] != it + 1f } ?: return
@@ -257,7 +272,7 @@ internal class SplitTest : Splitting() {
     /** Earbuds that take a quarter of a second longer than the loudspeaker. Nobody told the player before. */
     @Test fun outputsWithDifferentDelaysAreHeardTogether() {
         val phone = Fake("phone", 40)
-        val buds = Fake("buds", 290, jitterMs = 4)
+        val buds = Fake("buds", 290, jitterMs = 4, bufferMs = 250)
         start(phone)
         split.add(buds)
         split.play()
@@ -276,7 +291,22 @@ internal class SplitTest : Splitting() {
         split.play()
         sleep(1100)
         // What was on its way to the earbuds before the pause is heard until then.
-        assertTogether(phone, buds, again + 200_000_000, within = 25.0)
+        assertTogetherFromTheStart(phone, buds, again + 300_000_000)
+    }
+
+    /** Only one of them was ever measured. What is guessed about the other one would be heard as an echo. */
+    @Test fun nobodyHearsAGuess() {
+        startups["buds"] = 290
+        val phone = Fake("phone", 240)
+        val buds = Fake("buds", 290)
+        start(phone)
+        split.add(buds)
+        split.play()
+        feed()
+        sleep(2000)
+        assertTogether(phone, buds, 0, within = 10.0)
+        assertEveryFrameOnce(phone)
+        assertEquals("what was learned", 240.0, startups["phone"]!!.toDouble(), 30.0)
     }
 
     /** The next song has another format, so everything is made anew. What was learned about the outputs still counts. */
@@ -291,7 +321,7 @@ internal class SplitTest : Splitting() {
         feed()
         sleep(1100)
         assertEquals("nothing is missing", 1f, buds.heardAfter(0).first { it.second > 0 && it.third > 0 }.second)
-        assertTogether(phone, buds, 0, within = 25.0)
+        assertTogetherFromTheStart(phone, buds, 0)
     }
 
     /** mpv waits for its thread, and that thread must not wait for sound that nobody will hear. */
@@ -414,6 +444,14 @@ internal class SplitChangesTest : Splitting() {
         assertEveryFrameOnce(phone)
         assertTogether(phone, buds, System.nanoTime() - 500_000_000, within = 6.0)
         assertEquals("mpv sees the frames that it counted itself", 5000L, split.source(5000))
+
+        // Nobody knows yet how long the first one needs to start, because it played already.
+        split.pause()
+        sleep(300)
+        val again = System.nanoTime()
+        split.play()
+        sleep(1600)
+        assertTogether(phone, buds, again, within = 10.0)
     }
 
     @Test fun anOutputThatDisappearsDoesNotStopTheOthers() {
