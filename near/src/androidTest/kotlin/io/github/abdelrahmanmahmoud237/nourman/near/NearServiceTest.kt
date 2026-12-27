@@ -35,7 +35,7 @@ class NearServiceTest {
     private val service get() = app.getSystemService(ActivityManager::class.java).getRunningServices(100).find { it.service.className == NearService::class.java.name }
     private val runs get() = service != null
     private fun texts() = notes.activeNotifications.filter { it.packageName == app.packageName }.map { it.notification.extras.run { "${getCharSequence(Notification.EXTRA_TITLE)}: ${getCharSequence(Notification.EXTRA_TEXT)}" } }
-    private fun waitForText(part: String) = waitFor("$part, instead of ${texts()}") { texts().any { part in it } }
+    private fun waitForText(part: String) = try { waitFor(part) { texts().any { part in it } } } catch (e: IllegalStateException) { throw AssertionError("${e.message}, instead of ${texts()}") }
 
     private fun link() {
         there.on { there.near.open() }
@@ -47,15 +47,18 @@ class NearServiceTest {
 
     @Test fun runsAsLongAsThereIsAConnection() {
         link()
+        // Far enough away that nobody can call for a while: a connection that comes back at once is not worth a word.
+        there.radio.isFar = true
         street.airs.last().cut()
         waitForText("Looking for There")
+        there.radio.isFar = false
         there.await("the way back") { peer == "Here" }
         waitForText("Linked with There")
         // The button in the notification.
         notes.activeNotifications.first { it.notification.actions?.size == 1 }.notification.actions[0].actionIntent.send()
         there.await("the end") { peer == null }
         waitFor("the end of the service") { !runs }
-        waitFor("no notifications, instead of ${texts()}") { texts().isEmpty() }
+        waitFor("no notifications") { texts().isEmpty() }
     }
 
     @Test fun asksWhoeverDoesNotLook() {
@@ -80,6 +83,6 @@ class NearServiceTest {
         waitForText("Receiving song 2 of 3")
         here.await("all songs", ms = 20_000) { receiving?.stage == Transfer.Stage.DONE }
         assertEquals(songs.map { it.name }, here.shelf.kept.keys.toList())
-        waitFor("no songs any more, instead of ${texts()}") { texts().none { "Receiving" in it } }
+        waitFor("no songs any more") { texts().none { "Receiving" in it } }
     }
 }

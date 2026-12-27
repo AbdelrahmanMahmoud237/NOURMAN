@@ -4,6 +4,7 @@ package io.github.abdelrahmanmahmoud237.nourman.near
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.random.Random
 import org.junit.After
@@ -26,12 +27,13 @@ class MusicShelfTest {
         if (Build.VERSION.SDK_INT < 29) { allow("WRITE_EXTERNAL_STORAGE"); allow("READ_EXTERNAL_STORAGE") }
         clear()
     }
-    @After fun clear() { shell("rm -rf /sdcard/Music/NOURMAN/$ALBUM"); resolver.delete(store, "$PATH LIKE ?", arrayOf("%/$ALBUM/%")) }
+    @After fun clear() { for (folder in FOLDERS) shell("rm -rf /sdcard/$folder/NOURMAN/$ALBUM"); resolver.delete(store, "$PATH LIKE ?", arrayOf("%/$ALBUM/%")) }
 
-    @Suppress("DEPRECATION") // Only to look at the result.
-    private fun found(): Map<String, Uri> = resolver.query(store, arrayOf(MediaStore.MediaColumns._ID, PATH), "$PATH LIKE ?", arrayOf("%/Music/NOURMAN/$ALBUM/%"), null)!!.use {
-        buildMap { while (it.moveToNext()) put(it.getString(1).substringAfterLast('/'), Uri.withAppendedPath(store, it.getString(0))) }
+    /** The files with their paths, as every part of the app that asks Android sees them. */
+    private fun paths(): Map<String, Uri> = resolver.query(store, arrayOf(MediaStore.MediaColumns._ID, PATH), "$PATH LIKE ?", arrayOf("%/NOURMAN/$ALBUM/%"), null)!!.use {
+        buildMap { while (it.moveToNext()) put(it.getString(1), Uri.withAppendedPath(store, it.getString(0))) }
     }
+    private fun found() = paths().mapKeys { it.key.substringAfterLast('/') }
 
     private fun put(name: String, bytes: ByteArray, keep: Boolean = true) {
         val place = shelf.place(Parcel(name, bytes.size.toLong(), "", name, null, ALBUM))
@@ -49,11 +51,18 @@ class MusicShelfTest {
         waitFor("all files, not only ${found().keys}") { found().size == names.size }
         assertEquals(names.toSet(), found().keys)
         for ((name, uri) in found()) assertArrayEquals(name, bytes, resolver.openInputStream(uri)!!.use { it.readBytes() })
+        // Only what Android does not know as music may lie somewhere else.
+        val (music, others) = paths().keys.partition { "/Music/NOURMAN/" in it }
+        Log.i("SHELF", "Not in the music folder: ${others.map { it.substringAfterLast('/') }}")
+        assertTrue("$others", others.all { "/Download/NOURMAN/" in it })
+        val usual = setOf("a.mp3", "b.flac", "c.opus", "d.m4a", "n.ogg", "o.wav", "q.MP3")
+        assertEquals(usual, usual intersect music.map { it.substringAfterLast('/') }.toSet())
     }
 
     @Test fun leavesNothingOfWhatWasNotFinished() {
         put("half.mp3", ByteArray(1000), keep = false)
-        assertEquals("", shell("ls -A /sdcard/Music/NOURMAN/$ALBUM").trim())
+        put("half.ape", ByteArray(1000), keep = false)
+        for (folder in FOLDERS) assertEquals("", shell("ls -A /sdcard/$folder/NOURMAN/$ALBUM").trim())
         assertTrue(found().isEmpty())
     }
 
@@ -65,7 +74,8 @@ class MusicShelfTest {
     }
 
     private companion object {
-        const val ALBUM = "Shelf test"
+        const val ALBUM = "Shelf_test"
+        val FOLDERS = listOf("Music", "Download")
         @Suppress("DEPRECATION") const val PATH = MediaStore.MediaColumns.DATA
     }
 }

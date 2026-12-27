@@ -106,7 +106,8 @@ class OutputsTest {
         assertRuns("two outputs")
 
         main { player.pause() }
-        Thread.sleep(200)
+        // mpv's clock goes on until it has passed what lay in the buffer, although nobody hears that before the music goes on.
+        Thread.sleep(600)
         val stopped = main(::position)
         Thread.sleep(200)
         assertEquals("stands still", stopped.toDouble(), main(::position).toDouble(), 5.0)

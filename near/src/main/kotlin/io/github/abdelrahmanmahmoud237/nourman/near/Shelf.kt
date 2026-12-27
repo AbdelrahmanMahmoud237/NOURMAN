@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -49,7 +50,7 @@ interface Shelf {
     }
 }
 
-/** The folder Music/NOURMAN, with a folder for each album. The library finds new files there by itself. */
+/** The folder Music/NOURMAN, or Download/NOURMAN for what Android does not know as music, with a folder for each album. The library finds new files there by itself. */
 class MusicShelf(context: Context) : Shelf {
     private val app = context.applicationContext
 
@@ -61,7 +62,7 @@ class MusicShelf(context: Context) : Shelf {
     override fun place(parcel: Parcel): Shelf.Place? = try {
         val name = Shelf.fileName(parcel.name)
         val folder = listOfNotNull(FOLDER, parcel.album?.let { Shelf.clean(it, "").ifEmpty { null } }).joinToString("/")
-        if (Build.VERSION.SDK_INT >= 29) inStore(name, "${Environment.DIRECTORY_MUSIC}/$folder")
+        if (Build.VERSION.SDK_INT >= 29) inStore(name, folder)
         else @Suppress("DEPRECATION") inFolder(name, File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), folder))
     } catch (e: Exception) { // no permission, no storage, or a media store that does not like something about the file
         Log.w("nourman", "No place for a file: ${e.javaClass.simpleName}")
@@ -72,17 +73,23 @@ class MusicShelf(context: Context) : Shelf {
         if (Build.VERSION.SDK_INT < 29) return null
         val resolver = app.contentResolver
         val extension = name.substringAfterLast('.').lowercase()
-        // An unknown extension stays as it is only if the type is unknown, too.
-        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)?.takeIf { it.startsWith("audio/") } ?: "audio/x-$extension"
-        val uri = resolver.insert(
-            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+        fun insert(list: Uri, folder: String, type: String): Uri? = resolver.insert(
+            list,
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, type)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             },
-        ) ?: return null
+        )
+        // From Android 11 on, the music folder takes only what Android itself knows as audio. APE and some others go to the downloads.
+        // An unknown extension stays as it is only if the type is unknown, too.
+        val uri = try {
+            insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), "${Environment.DIRECTORY_MUSIC}/$folder", type?.takeIf { it.startsWith("audio/") } ?: "audio/x-$extension")
+        } catch (e: IllegalArgumentException) {
+            insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), "${Environment.DIRECTORY_DOWNLOADS}/$folder", type ?: "application/octet-stream")
+        } ?: return null
         val output = resolver.openOutputStream(uri, "w") ?: return null.also { resolver.delete(uri, null, null) }
         return object : Shelf.Place {
             override val output = output

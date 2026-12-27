@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- As long as two phones are connected, a notification says so, and it asks when the other one wants something. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- For the songs that another phone sends. Android 10 and later let an app add to the music folder without asking. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
