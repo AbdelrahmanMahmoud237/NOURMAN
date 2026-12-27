@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,10 +26,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,9 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** Corners are square, or just broken on things that can be pressed. */
-val ControlShape = RoundedCornerShape(4.dp)
-
 /** One line of text, cut off with dots. Set [lines] for more. */
 @Composable
 fun Text(
@@ -63,22 +60,22 @@ fun Text(
 fun Wordmark(gray: String, white: String, modifier: Modifier = Modifier) = BasicText(
     buildAnnotatedString {
         withStyle(SpanStyle(color = Nour.colors.brandGray)) { append(gray) }
-        withStyle(SpanStyle(color = Color.White)) { append(white) }
+        withStyle(SpanStyle(color = Nour.colors.text)) { append(white) }
     },
     modifier, style = Nour.type.brand,
 )
 
 @Composable
-fun Icon(icon: ImageVector, tint: Color = Nour.colors.text, size: Dp = 22.dp, modifier: Modifier = Modifier) =
-    Image(rememberVectorPainter(icon), null, modifier.size(size), colorFilter = ColorFilter.tint(tint))
+fun Icon(icon: Glyph, tint: Color = Nour.colors.text, size: Dp = 22.dp, modifier: Modifier = Modifier) =
+    Image(rememberVectorPainter(icon.vector(Nour.look.icons)), null, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 
 /** [state] is spoken after the label, for example "On". */
 @Composable
 fun IconButton(
-    icon: ImageVector, label: String, modifier: Modifier = Modifier, size: Dp = 48.dp, iconSize: Dp = 22.dp,
+    icon: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 48.dp, iconSize: Dp = 22.dp,
     tint: Color = Nour.colors.text, state: String? = null, outlined: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) = Box(
-    modifier.size(size).then(if (outlined) Modifier.border(1.dp, tint, ControlShape) else Modifier)
+    modifier.size(size).then(if (outlined) Modifier.border(1.dp, tint, Nour.shape) else Modifier)
         .clickable(enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (state != null) stateDescription = state },
     Alignment.Center,
@@ -86,10 +83,10 @@ fun IconButton(
 
 /** [active] marks a choice that is on; leave it null for a plain action. */
 @Composable
-fun TextButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, active: Boolean? = null, onClick: () -> Unit) {
+fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, active: Boolean? = null, onClick: () -> Unit) {
     val colors = Nour.colors
     Row(
-        modifier.border(1.dp, if (active == true) colors.accent else colors.line, ControlShape)
+        modifier.border(1.dp, if (active == true) colors.accent else colors.line, Nour.shape)
             .clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
             .semantics { if (active != null) toggleableState = ToggleableState(active) }
             .heightIn(min = 48.dp).padding(horizontal = 14.dp),
@@ -118,7 +115,7 @@ internal object TouchIndication : IndicationNodeFactory {
     override fun hashCode() = 237
     override fun equals(other: Any?) = other === this
 
-    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
         private var presses = 0
         private var focused = false
 
@@ -138,10 +135,11 @@ internal object TouchIndication : IndicationNodeFactory {
 
         override fun ContentDrawScope.draw() {
             drawContent()
-            if (presses > 0) drawRect(Color.White, alpha = 0.08f)
+            val color = if (presses > 0 || focused) currentValueOf(LocalPalette).text else return
+            if (presses > 0) drawRect(color, alpha = 0.08f)
             if (focused) {
                 val w = 2.dp.toPx()
-                drawRect(Color.White, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
+                drawRect(color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
             }
         }
     }

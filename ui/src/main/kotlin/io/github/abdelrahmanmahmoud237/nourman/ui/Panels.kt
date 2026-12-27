@@ -50,7 +50,6 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Problem
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
 import io.github.abdelrahmanmahmoud237.nourman.library.SongSort
-import io.github.abdelrahmanmahmoud237.nourman.theme.ControlShape
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icon
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
@@ -61,7 +60,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 
 /** Sorting, music folders and the other lists. They take the place of the list. */
 @Composable
-internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier, onOpenSound: () -> Unit) {
+internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerConnection, modifier: Modifier, onOpenSound: () -> Unit, onDesign: () -> Unit) {
     val songOrders by model.songOrders.collectAsStateWithLifecycle()
     val groupOrders by model.groupOrders.collectAsStateWithLifecycle()
     val columns by model.columns.collectAsStateWithLifecycle()
@@ -70,6 +69,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
     val open by model.importCount.collectAsState(0)
     val playlists by model.playlists.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
+    val others = LocalCustom.current.tabs.shown - ui.bar.toSet()
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = WindowInsets.ime.asPaddingValues()) {
         when (ui.panel) {
             Panel.SORT -> {
@@ -91,18 +91,18 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
             }
             Panel.MORE -> {
                 heading(model, R.string.more, null)
-                item {
+                items(listOf(R.string.sound_and_sleep to onOpenSound, R.string.customize to onDesign)) { (label, open) ->
                     Row(
-                        Modifier.fillMaxWidth().clickable(onClick = onOpenSound).lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().clickable(onClick = open).lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                         Arrangement.SpaceBetween, Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.sound_and_sleep))
+                        Text(stringResource(label))
                         Icon(Icons.Forward, Nour.colors.muted)
                     }
                 }
-                items(OtherTabs) { tab ->
+                items(others) { tab ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenTab(tab)) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenTab(tab)) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                         Arrangement.SpaceBetween, Alignment.CenterVertically,
                     ) {
                         Text(stringResource(tab.label), color = if (tab == ui.tab) Nour.colors.accent else Nour.colors.text)
@@ -111,7 +111,7 @@ internal fun Panels(model: LibraryViewModel, ui: LibraryUi, connection: PlayerCo
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().clickable { model.send(LibraryAction.Show(Panel.LYRICS)) }.lineBelow().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().clickable { model.send(LibraryAction.Show(Panel.LYRICS)) }.lineBelow().heightIn(min = Nour.row).padding(horizontal = 20.dp),
                         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                     ) {
                         Text(stringResource(R.string.import_lyrics), Modifier.weight(1f))
@@ -228,7 +228,7 @@ internal fun PermissionRequest(model: LibraryViewModel) {
         model.send(LibraryAction.PermissionChanged)
     }
     Column(
-        Modifier.fillMaxWidth().padding(end = 16.dp).border(1.dp, Nour.colors.line, ControlShape).padding(16.dp), Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(end = 16.dp).border(1.dp, Nour.colors.line, Nour.shape).padding(16.dp), Arrangement.spacedBy(12.dp),
     ) {
         BasicText(stringResource(R.string.permission_needed), style = Nour.type.body.copy(color = Nour.colors.text))
         if (!refused) TextButton(stringResource(R.string.allow_access)) { request.launch(model.permission) }

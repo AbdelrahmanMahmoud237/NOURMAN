@@ -85,7 +85,7 @@ fun LyricsScreen(connection: PlayerConnection, model: LyricsViewModel, state: Pl
                 if (designing) LookPanel(model, ui, modifier) { designing = false }
                 else Column(modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Arrangement.Bottom) {
                     Timeline(progress, null) { connection.send(PlayerAction.SeekTo(it)) }
-                    Transport(state, connection::send)
+                    Transport(state, LocalCustom.current.controls.shown - Control.FAVORITE, null, {}, connection::send)
                 }
             }
             val height = maxHeight
@@ -128,8 +128,8 @@ private fun Background(look: LyricsLook, art: String?) = when {
     look.style.backdrop == Backdrop.COLOR -> Box(Modifier.fillMaxSize().background(look.background))
     look.style.backdrop == Backdrop.COVER && art != null -> {
         Cover(art, Covers.Size.FULL)
-        // Dark enough to read white text on a white cover.
-        Box(Modifier.fillMaxSize().background(Color(0xD9050607)))
+        // Enough of the surface color to read the text on any cover.
+        Box(Modifier.fillMaxSize().background(Nour.colors.surface.copy(alpha = 0.85f)))
     }
     else -> Box(Modifier.fillMaxSize().nightSky(fogTop = 190.dp, fog = 0.2f))
 }

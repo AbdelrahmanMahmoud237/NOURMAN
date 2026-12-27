@@ -13,8 +13,10 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,10 +73,12 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.times
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -149,50 +153,102 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 @Composable
 fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
-    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean,
+    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, onDesign: () -> Unit,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
-    val art = @Composable { Artwork(connection, state, progress, sheet, sleeps, sound::open, queue::open, lyrics::open) }
-    val controls = @Composable {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
-            Names(state, details) { model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
-            Timeline(progress, details) { connection.send(PlayerAction.SeekTo(it)) }
-            Transport(state, connection::send)
+    val custom = LocalCustom.current
+    val modules = custom.modules.shown
+    val favor = { if (details != null) model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
+    // The buttons lie on the cover if it is at the top.
+    val covered = modules.firstOrNull() == Module.COVER
+    val tools = @Composable { Tools(custom.tools.shown, sheet, sleeps, sound::open, onDesign, lyrics::open, queue::open) }
+    val screen = @Composable {
+        if (!covered) tools()
+        for (module in modules) when (module) {
+            Module.COVER -> Artwork(connection, state, progress, sheet, if (covered) tools else null) { action ->
+                when (action) {
+                    GestureAction.FAVORITE -> favor()
+                    GestureAction.PREVIOUS -> connection.send(PlayerAction.Previous)
+                    GestureAction.NEXT -> connection.send(PlayerAction.Next)
+                    GestureAction.PLAY_PAUSE -> connection.send(PlayerAction.PlayPause)
+                    GestureAction.OPEN_LYRICS -> lyrics.open()
+                    GestureAction.OPEN_QUEUE -> queue.open()
+                    GestureAction.OPEN_SOUND -> sound.open()
+                    else -> Unit
+                }
+            }
+            Module.NAMES -> Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) { Names(state, details, favor) }
+            Module.TIMELINE -> Box(Modifier.padding(horizontal = 20.dp)) { Timeline(progress, details) { connection.send(PlayerAction.SeekTo(it)) } }
+            Module.CONTROLS -> Box(Modifier.padding(horizontal = 20.dp)) { Transport(state, custom.controls.shown, details?.favorite, favor, connection::send) }
+            Module.LYRICS -> {
+                // The lyrics may still be those of the song before.
+                val text = words.lyrics?.lyrics?.takeIf { words.hasLyrics && words.songId == songId }
+                if (text != null) LyricsStrip(connection, state, progress, text, words.delayMs, lyrics) { !sheet.restsClosed && !lyrics.restsOpen && !queue.restsOpen }
+                else if (Module.QUEUE !in modules) Next(connection, state, queue)
+                else Spacer(Modifier)
+            }
+            Module.QUEUE -> Next(connection, state, queue)
         }
     }
-    val next = @Composable {
-        // The lyrics may still be those of the song before.
-        val text = words.lyrics?.lyrics?.takeIf { words.hasLyrics && words.songId == songId }
-        if (text == null) Next(connection, state, queue)
-        else LyricsStrip(connection, state, progress, text, words.delayMs, lyrics) { !sheet.restsClosed && !lyrics.restsOpen && !queue.restsOpen }
-    }
     Layout(
-        contents = listOf(art, controls, next),
-        modifier = Modifier.fillMaxSize().nightSky(fogTop = 500.dp, fog = 0.13f).dragsSheet(sheet).navigationBarsPadding(),
-    ) { (artParts, controlParts, nextParts), size ->
+        screen, Modifier.fillMaxSize().nightSky(fogTop = 500.dp, fog = 0.13f, smooth = true).dragsSheet(sheet).navigationBarsPadding(),
+    ) { parts, size ->
+        val first = if (covered) 0 else 1
+        val coverAt = modules.indexOf(Module.COVER).let { if (it < 0) -1 else it + first }
         val wide = size.maxWidth > size.maxHeight
-        val width = if (wide) size.maxWidth / 2 else size.maxWidth
-        val loose = Constraints(minWidth = width, maxWidth = width)
-        val strip = nextParts.first().measure(loose)
-        val middle = controlParts.first().measure(loose)
-        // The proportions of the design, or less on short screens: the controls always fit.
-        val artHeight = if (wide) size.maxHeight
-        else minOf(width * 430 / 390, size.maxHeight - middle.height - strip.height - 12.dp.roundToPx()).coerceAtLeast(0)
-        val cover = artParts.first().measure(Constraints.fixed(width, artHeight))
+        val split = wide && coverAt >= 0
+        val width = if (split) size.maxWidth / 2 else size.maxWidth
+        val others = parts.mapIndexed { i, part -> if (i == coverAt) null else part.measure(Constraints(minWidth = width, maxWidth = width)) }
+        val used = others.sumOf { it?.height ?: 0 }
+        // The proportions of the design, or less on short screens: everything else always fits.
+        val coverHeight = when {
+            coverAt < 0 -> 0
+            split -> size.maxHeight
+            else -> minOf(width * 430 / 390, size.maxHeight - used - 12.dp.roundToPx()).coerceAtLeast(0)
+        }
+        val cover = if (coverAt < 0) null else parts[coverAt].measure(Constraints.fixed(width, coverHeight))
+        // Strips that come last lie at the bottom. Space that is left goes above them.
+        val strips = modules.reversed().takeWhile { it == Module.LYRICS || it == Module.QUEUE }.size
+        val free = (size.maxHeight - used - if (split) 0 else coverHeight).coerceAtLeast(0)
         layout(size.maxWidth, size.maxHeight) {
-            cover.placeRelative(0, 0)
-            val x = if (wide) width else 0
-            middle.placeRelative(x, if (wide) ((size.maxHeight - strip.height - middle.height) / 2).coerceAtLeast(0) else artHeight)
-            strip.placeRelative(x, size.maxHeight - strip.height)
+            var y = 0
+            if (split) cover!!.placeRelative(0, 0)
+            others.forEachIndexed { i, part ->
+                // Without a cover above them, the rest would stick to the top.
+                if (i == first && (split || cover == null)) y += free / 2
+                if (i == parts.size - strips) y = size.maxHeight - others.takeLast(strips).sumOf { it?.height ?: 0 }
+                if (part != null) { part.placeRelative(if (split) width else 0, y); y += part.height }
+                else if (!split) { cover!!.placeRelative(0, y); y += coverHeight }
+            }
         }
     }
 }
 
+/** The buttons at the top. */
 @Composable
-private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onQueue: () -> Unit, onLyrics: () -> Unit) {
+private fun Tools(tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onDesign: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit) =
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
+        IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
+        Box(Modifier.weight(1f))
+        for (tool in tools) when (tool) {
+            Tool.SOUND -> IconButton(
+                Icons.Sound, stringResource(R.string.sound_and_sleep), tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
+                state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
+            )
+            Tool.LOOK -> IconButton(Icons.Appearance, stringResource(R.string.look_of_song), onClick = onDesign)
+            Tool.LYRICS -> IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
+            Tool.QUEUE -> IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
+        }
+    }
+
+/** [tools] lie on the cover. [onAction] is for what the cover cannot do itself. */
+@Composable
+private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: Progress, sheet: SheetState, tools: (@Composable () -> Unit)?, onAction: (GestureAction) -> Unit) {
     val pager = rememberQueuePager(state, connection::send)
     val scope = rememberCoroutineScope()
+    val custom by rememberUpdatedState(LocalCustom.current)
+    val act by rememberUpdatedState(onAction)
     val flash = remember { Animatable(0f) }
     var forward by remember { mutableStateOf(true) }
     fun jump(ahead: Boolean) {
@@ -200,13 +256,28 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
         connection.send(PlayerAction.SeekBy(if (ahead) 10_000 else -10_000))
         scope.launch { flash.snapTo(1f); flash.animateTo(0f, tween(700)) }
     }
-    val back = RowAction(stringResource(R.string.seek_back), Icons.Previous) { jump(false) }
-    val ahead = RowAction(stringResource(R.string.seek_forward), Icons.Next) { jump(true) }
+    fun run(action: GestureAction) = when (action) {
+        GestureAction.SEEK_BACK -> jump(false)
+        GestureAction.SEEK_FORWARD -> jump(true)
+        else -> act(action)
+    }
+    val back = RowAction(stringResource(R.string.seek_back), Icons.SeekBack) { jump(false) }
+    val ahead = RowAction(stringResource(R.string.seek_forward), Icons.SeekForward) { jump(true) }
     val close = RowAction(stringResource(R.string.close_player), Icons.Down) { sheet.close() }
+    // Whatever a gesture was made to do can also be chosen from the actions of a screen reader.
+    val more = listOf(Gesture.COVER_TAP_LEFT, Gesture.COVER_TAP_RIGHT, Gesture.COVER_HOLD).map(custom::action).distinct()
+        .filter { it != GestureAction.NONE && it != GestureAction.SEEK_BACK && it != GestureAction.SEEK_FORWARD }
+        .map { action -> RowAction(stringResource(action.label), Icons.More) { act(action) } }
     val label = stringResource(R.string.cover)
+    val hold = custom.action(Gesture.COVER_HOLD)
     Box(
-        Modifier.fillMaxSize().semantics { contentDescription = label }.rowActions(back, ahead, close)
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { jump(ahead = it.x > size.width / 2) }) },
+        Modifier.fillMaxSize().semantics { contentDescription = label }.rowActions(back, ahead, close, *more.toTypedArray())
+            .pointerInput(hold) {
+                detectTapGestures(
+                    onDoubleTap = { run(custom.action(if (it.x > size.width / 2) Gesture.COVER_TAP_RIGHT else Gesture.COVER_TAP_LEFT)) },
+                    onLongPress = if (hold == GestureAction.NONE) null else { _ -> run(hold) },
+                )
+            },
     ) {
         val open = !sheet.restsClosed
         val covers = LocalCovers.current
@@ -214,6 +285,7 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
         HorizontalPager(
             pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1,
             key = { connection.itemAt(it)?.key ?: "none $it" },
+            userScrollEnabled = custom.action(Gesture.COVER_SWIPE) == GestureAction.SKIP,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
         ) { page ->
             val item = remember(page, state.queueVersion) { connection.itemAt(page) }
@@ -224,23 +296,17 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
                 if (item?.key == state.current?.key) Modifier.eclipse { progress.fraction } else Modifier,
             )
         }
-        // Keeps the buttons and the clock readable on bright covers.
-        val shade = remember { Brush.verticalGradient(0f to Color(0xA6050607), 0.7f to Color(0x80050607), 1f to Color.Transparent) }
-        Box(Modifier.fillMaxWidth().height(128.dp).background(shade))
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
-            IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
-            Box(Modifier.weight(1f))
-            IconButton(
-                Icons.Sound, stringResource(R.string.sound_and_sleep), tint = if (sleeps) Nour.colors.accent else Nour.colors.text,
-                state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
-            )
-            IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
-            IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
+        val veil = Nour.colors.surface
+        if (tools != null) {
+            // Keeps the buttons and the clock readable on bright covers.
+            val shade = remember(veil) { Brush.verticalGradient(0f to veil.copy(alpha = 0.65f), 0.7f to veil.copy(alpha = 0.5f), 1f to veil.copy(alpha = 0f)) }
+            Box(Modifier.fillMaxWidth().height(128.dp).background(shade))
+            tools()
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
                 Modifier.align(if (forward) Alignment.CenterEnd else Alignment.CenterStart).padding(28.dp)
-                    .graphicsLayer { alpha = flash.value }.background(Color(0xCC050607)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    .graphicsLayer { alpha = flash.value }.background(veil.copy(alpha = 0.8f)).padding(horizontal = 14.dp, vertical = 10.dp),
             ) { Text(if (forward) "+10 s" else "−10 s", style = Nour.type.mono) }
         }
     }
@@ -253,12 +319,11 @@ private fun Artwork(connection: PlayerConnection, state: PlayerState, progress: 
 @Composable
 private fun Modifier.eclipse(fraction: () -> Float): Modifier {
     val rim = Nour.colors.accent
-    return this then Modifier.drawWithContent { eclipse(fraction(), rim) }
+    val shadow = Nour.colors.shadow
+    return this then Modifier.drawWithContent { eclipse(fraction(), rim, shadow) }
 }
 
-private val Shadow = Color(0xFF050607)
-
-private fun ContentDrawScope.eclipse(fraction: Float, rim: Color) {
+private fun ContentDrawScope.eclipse(fraction: Float, rim: Color, shadow: Color) {
     drawContent()
     val bulge = size.width * 40 / 390
     val edge = -bulge + (size.width + bulge) * fraction // where the rim meets the top and bottom
@@ -277,7 +342,7 @@ private fun ContentDrawScope.eclipse(fraction: Float, rim: Color) {
         drawPath(
             dark,
             Brush.horizontalGradient(
-                0f to Shadow.copy(alpha = 0.9f), 0.86f to Shadow.copy(alpha = 0.78f), 1f to Shadow.copy(alpha = 0f),
+                0f to shadow.copy(alpha = 0.9f), 0.86f to shadow.copy(alpha = 0.78f), 1f to shadow.copy(alpha = 0f),
                 startX = 0f, endX = (edge + bulge).coerceAtLeast(1f),
             ),
         )
@@ -376,37 +441,55 @@ internal fun Timeline(progress: Progress, details: SongDetails?, onSeek: (Long) 
     }
 }
 
+/** [favorite] is null while it is not known. */
 @Composable
-internal fun Transport(state: PlayerState, send: (PlayerAction) -> Unit) {
+internal fun Transport(state: PlayerState, controls: List<Control>, favorite: Boolean?, onFavorite: () -> Unit, send: (PlayerAction) -> Unit) {
     val colors = Nour.colors
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconButton(
-                Icons.Shuffle, stringResource(R.string.shuffle), size = 52.dp, tint = if (state.shuffled) colors.accent else colors.muted,
-                state = stringResource(if (state.shuffled) R.string.on else R.string.off),
-            ) { send(PlayerAction.ToggleShuffle) }
-            IconButton(Icons.Previous, stringResource(R.string.previous), size = 60.dp, iconSize = 28.dp) { send(PlayerAction.Previous) }
-            IconButton(
-                if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
-                size = 76.dp, iconSize = 32.dp, tint = colors.accent, outlined = true,
-            ) { send(PlayerAction.PlayPause) }
-            IconButton(
-                Icons.Next, stringResource(R.string.next), size = 60.dp, iconSize = 28.dp, enabled = state.nextIndex != null,
-            ) { send(PlayerAction.Next) }
-            IconButton(
-                if (state.repeat == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat, stringResource(R.string.repeat), size = 52.dp,
-                tint = if (state.repeat == RepeatMode.OFF) colors.muted else colors.accent,
-                state = stringResource(
-                    when (state.repeat) {
-                        RepeatMode.OFF -> R.string.off
-                        RepeatMode.ONE -> R.string.repeat_one
-                        RepeatMode.ALL -> R.string.repeat_all
-                    },
-                ),
-            ) { send(PlayerAction.ChangeRepeat) }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) {
+            // Many buttons on a narrow screen get smaller instead of falling off its edge.
+            val fit = (maxWidth / controls.fold(0.dp) { sum, control -> sum + control.size }).coerceAtMost(1f)
+            Row(Modifier.fillMaxWidth(), if (controls.size < 3) Arrangement.SpaceEvenly else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                for (control in controls) {
+                    val size = control.size * fit
+                    when (control) {
+                        Control.SHUFFLE -> IconButton(
+                            Icons.Shuffle, stringResource(R.string.shuffle), size = size, tint = if (state.shuffled) colors.accent else colors.muted,
+                            state = stringResource(if (state.shuffled) R.string.on else R.string.off),
+                        ) { send(PlayerAction.ToggleShuffle) }
+                        Control.PREVIOUS -> IconButton(Icons.Previous, stringResource(R.string.previous), size = size, iconSize = 28.dp) { send(PlayerAction.Previous) }
+                        Control.SEEK_BACK -> IconButton(Icons.SeekBack, stringResource(R.string.seek_back), size = size) { send(PlayerAction.SeekBy(-10_000)) }
+                        Control.PLAY -> IconButton(
+                            if (state.showPlay) Icons.Play else Icons.Pause, stringResource(if (state.showPlay) R.string.play else R.string.pause),
+                            size = size, iconSize = 32.dp, tint = colors.accent, outlined = true,
+                        ) { send(PlayerAction.PlayPause) }
+                        Control.SEEK_FORWARD -> IconButton(Icons.SeekForward, stringResource(R.string.seek_forward), size = size) { send(PlayerAction.SeekBy(10_000)) }
+                        Control.NEXT -> IconButton(
+                            Icons.Next, stringResource(R.string.next), size = size, iconSize = 28.dp, enabled = state.nextIndex != null,
+                        ) { send(PlayerAction.Next) }
+                        Control.REPEAT -> IconButton(
+                            if (state.repeat == RepeatMode.ONE) Icons.RepeatOne else Icons.Repeat, stringResource(R.string.repeat), size = size,
+                            tint = if (state.repeat == RepeatMode.OFF) colors.muted else colors.accent,
+                            state = stringResource(
+                                when (state.repeat) {
+                                    RepeatMode.OFF -> R.string.off
+                                    RepeatMode.ONE -> R.string.repeat_one
+                                    RepeatMode.ALL -> R.string.repeat_all
+                                },
+                            ),
+                        ) { send(PlayerAction.ChangeRepeat) }
+                        Control.FAVORITE -> IconButton(
+                            if (favorite == true) Icons.HeartFilled else Icons.Heart, stringResource(R.string.favorite), size = size, enabled = favorite != null,
+                            tint = if (favorite == true) colors.accent else colors.muted, state = stringResource(if (favorite == true) R.string.on else R.string.off), onClick = onFavorite,
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+private val Control.size: Dp get() = when (this) { Control.PLAY -> 76.dp; Control.PREVIOUS, Control.NEXT -> 60.dp; else -> 52.dp }
 
 /** The way to the queue: what comes next. Tap it or pull it up. */
 @Composable
@@ -448,6 +531,7 @@ fun MiniPlayer(connection: PlayerConnection, state: PlayerState, progress: Progr
     ) {
         HorizontalPager(
             pager, Modifier.weight(1f), key = { connection.itemAt(it)?.key ?: "none $it" },
+            userScrollEnabled = LocalCustom.current.action(Gesture.MINI_SWIPE) == GestureAction.SKIP,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Nour.settle()),
         ) { page ->
             val item = remember(page, state.queueVersion) { connection.itemAt(page) }

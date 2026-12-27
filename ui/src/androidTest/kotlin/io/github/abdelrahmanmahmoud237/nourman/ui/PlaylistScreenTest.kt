@@ -59,9 +59,10 @@ class PlaylistScreenTest {
     private lateinit var connection: PlayerConnection
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private inner class Host(base: Context) : Application(), LibraryHost {
+    private inner class Host(base: Context) : Application(), LibraryHost, AppearanceHost {
         init { attachBaseContext(base) }
         override val library = this@PlaylistScreenTest.library
+        override val appearance by lazy { Appearance(context, library) }
     }
 
     /** Songs A to E, written into its database, because real files would need a permission. */
@@ -91,7 +92,7 @@ class PlaylistScreenTest {
             CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {
                 NourTheme {
                     val state by connection.state.collectAsState()
-                    LibraryScreen(model, connection, state, {}, {})
+                    LibraryScreen(model, connection, state, {}, {}, {})
                 }
             }
         }

@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -40,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -79,11 +82,11 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
 import kotlinx.coroutines.launch
 
 internal val Columns = 2..5
-private val MainTabs = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.PLAYLISTS)
+
 
 /** The library. Leaves room at the bottom for the closed player. */
 @Composable
-fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onOpenLyrics: () -> Unit) {
+fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onDesign: (Target) -> Unit, onOpenLyrics: () -> Unit) {
     val ui by model.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     fun withSongs(selectedOnly: Boolean, action: (List<Song>) -> PlayerAction) {
@@ -93,12 +96,20 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
             if (selectedOnly) model.send(LibraryAction.ClearSelection)
         }
     }
+    /** What a swipe over a row, or its action, does with a song. */
+    fun act(song: Song, action: GestureAction) = when (action) {
+        GestureAction.PLAY_NEXT -> connection.send(PlayerAction.QueueSongs(listOf(song), true))
+        GestureAction.ADD_TO_QUEUE -> connection.send(PlayerAction.QueueSongs(listOf(song), false))
+        GestureAction.FAVORITE -> model.send(LibraryAction.SetFavorite(setOf(song.id), !song.favorite))
+        GestureAction.ADD_TO_PLAYLIST -> model.send(LibraryAction.AddSong(song.id))
+        else -> Unit
+    }
     BackHandler(ui.back() != null) { model.send(LibraryAction.Back) }
     Column(Modifier.fillMaxSize().nightSky(fogTop = (-120).dp, fog = 0.16f).statusBarsPadding().sidesPadding()) {
         if (ui.panel == Panel.SEARCH) SearchScreen(
             model, ui, player, Modifier.weight(1f).fillMaxWidth(),
             onPlay = { songs, index -> connection.send(PlayerAction.PlaySongs(songs, index)) },
-            onQueue = { song, next -> connection.send(PlayerAction.QueueSongs(listOf(song), next)) },
+            onAction = ::act,
             onLine = { lines, index ->
                 val line = lines[index]
                 // The song that plays already only jumps, and its queue stays.
@@ -107,11 +118,11 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
                 onOpenLyrics()
             },
         )
-        else if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f), onOpenSound)
+        else if (ui.panel != null) Panels(model, ui, connection, Modifier.weight(1f), onOpenSound) { onDesign(Target()) }
         else {
             if (ui.selected.isNotEmpty()) SelectionBar(ui, model::send) { next ->
                 withSongs(true) { if (next == null) PlayerAction.PlaySongs(it) else PlayerAction.QueueSongs(it, next) }
-            } else TopBar(ui, model::send)
+            } else TopBar(ui, model::send) { onDesign(Target(ui.pages, ui.place?.name ?: ui.opened?.name)) }
             if (ui.filtering) FilterBar(ui, model::send)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 // A new list starts at its top instead of where the last one was scrolled to.
@@ -121,7 +132,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
                         onPlay = { song ->
                             withSongs(false) { list -> PlayerAction.PlaySongs(list, list.indexOfFirst { it.key == song.key }.coerceAtLeast(0)) }
                         },
-                        onQueue = { song, next -> connection.send(PlayerAction.QueueSongs(listOf(song), next)) },
+                        onAction = ::act,
                         onPlayAll = { shuffle ->
                             fun play(songs: List<Song>) = if (shuffle) PlayerAction.ShuffleSongs(songs) else PlayerAction.PlaySongs(songs)
                             val folder = ui.place?.takeIf { it.kind == PlaylistKind.FOLDER }
@@ -140,12 +151,13 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
 }
 
 @Composable
-private fun TopBar(ui: LibraryUi, send: (LibraryAction) -> Unit) {
+private fun TopBar(ui: LibraryUi, send: (LibraryAction) -> Unit, onDesign: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ui.opened != null || ui.place != null) {
             IconButton(Icons.Back, stringResource(R.string.back)) { send(LibraryAction.Back) }
             Text(ui.trail.getOrNull(ui.trail.size - 2)?.name ?: stringResource(ui.tab.label), Modifier.weight(1f), Nour.type.small, Nour.colors.muted)
         } else Wordmark(stringResource(R.string.brand_gray), stringResource(R.string.brand_white), Modifier.weight(1f).padding(start = 16.dp))
+        if (ui.pages.isNotEmpty()) IconButton(Icons.Appearance, stringResource(R.string.look_of_page), onClick = onDesign)
         IconButton(Icons.Search, stringResource(R.string.search)) { send(LibraryAction.Show(Panel.SEARCH)) }
         IconButton(Icons.More, stringResource(R.string.sources)) { send(LibraryAction.Show(Panel.SOURCES)) }
     }
@@ -220,22 +232,36 @@ internal fun SongRow(
     handle: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     val colors = Nour.colors
+    val columns = LocalCustom.current.columns.shown
     val nowPlaying = stringResource(if (playing) R.string.now_playing else R.string.paused)
     Row(
         modifier.fillMaxWidth().then(if (selected) Modifier.background(colors.line) else Modifier)
             .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = onClick)
             .semantics { if (selected) this.selected = true; if (current) stateDescription = nowPlaying }
-            .lineBelow().heightIn(min = 60.dp).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
+            .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = if (handle == null) 20.dp else 4.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
+        for (column in columns) when (column) {
+            Column.COVER -> Box(Modifier.size(Nour.row - 16.dp)) { Cover(song.art, Covers.Size.SMALL) }
+            Column.NUMBER -> Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 24.dp), Nour.type.mono, colors.muted)
+            else -> Unit
+        }
         Column(Modifier.weight(1f)) {
             Text(song.title, color = if (current) colors.accent else colors.text)
             val artist = song.artist ?: stringResource(R.string.unknown_artist)
-            Text(if (song.album == null) artist else "$artist, ${song.album}", style = Nour.type.small, color = colors.muted)
+            val names = columns.mapNotNull { if (it == Column.ARTIST) artist else if (it == Column.ALBUM) song.album else null }
+            if (names.isNotEmpty()) Text(names.joinToString(), style = Nour.type.small, color = colors.muted)
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(time(song.durationMs), style = Nour.type.mono)
-            Text(remember(song.codec) { AudioFormats.label(song.codec) }, style = Nour.type.mono, color = colors.muted)
+        val numbers = columns.filter { it == Column.TIME || it == Column.FORMAT || it == Column.PLAYS }
+        if (numbers.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
+            numbers.forEachIndexed { i, column ->
+                val text = when (column) {
+                    Column.TIME -> time(song.durationMs)
+                    Column.PLAYS -> stringResource(R.string.times, song.plays)
+                    else -> remember(song.codec) { AudioFormats.label(song.codec) }
+                }
+                Text(text, style = Nour.type.mono, color = if (i == 0) colors.text else colors.muted)
+            }
         }
         handle?.invoke()
     }
@@ -244,18 +270,20 @@ internal fun SongRow(
 @Composable
 private fun Groups(model: LibraryViewModel, ui: LibraryUi, player: PlayerState) {
     val groups = model.groups.collectAsLazyPagingItems()
+    ReportDrawnWhen { groups.loadState.refresh is LoadState.NotLoading }
     val kind = ui.tab.kind ?: return
     if (kind == GroupKind.ALBUM) return Albums(model, ui, groups, player)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.ime.asPaddingValues()) {
         item(contentType = "title") { Title(model, ui, groups.itemCount) }
         if (groups.isEmpty()) item { Empty(model, ui) }
         items(groups.itemCount, groups.itemKey { it.key }, { "group" }) { index ->
-            val group = groups[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(60.dp).lineBelow())
+            val group = groups[index] ?: return@items Spacer(Modifier.fillMaxWidth().height(Nour.row).lineBelow())
             Row(
-                Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenGroup(group)) }.lineBelow().heightIn(min = 60.dp)
+                Modifier.fillMaxWidth().clickable { model.send(LibraryAction.OpenGroup(group)) }.lineBelow().heightIn(min = Nour.row)
                     .padding(horizontal = 20.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
+                if (group.art != null) Box(Modifier.size(Nour.row - 16.dp)) { Cover(group.art, Covers.Size.SMALL) }
                 Column(Modifier.weight(1f)) {
                     Text(group.name ?: stringResource(kind.unknown))
                     Text(pluralStringResource(R.plurals.songs, group.songs, group.songs), style = Nour.type.small, color = Nour.colors.muted)
@@ -275,7 +303,10 @@ private fun Albums(model: LibraryViewModel, ui: LibraryUi, groups: LazyPagingIte
     val playing by remember(songId) { songId?.let(model::details) ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsStateWithLifecycle(null)
     LazyVerticalGrid(
         GridCells.Fixed(columns),
-        Modifier.fillMaxSize().pinchesColumns(columns, Columns) { columns = it; model.send(LibraryAction.SetColumns(it)) },
+        Modifier.fillMaxSize().then(
+            if (LocalCustom.current.action(Gesture.GRID_PINCH) == GestureAction.NONE) Modifier
+            else Modifier.pinchesColumns(columns, Columns) { columns = it; model.send(LibraryAction.SetColumns(it)) },
+        ),
         contentPadding = WindowInsets.ime.asPaddingValues(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") { Title(model, ui, groups.itemCount) }
@@ -355,11 +386,13 @@ private fun SelectionBar(ui: LibraryUi, send: (LibraryAction) -> Unit, queue: (n
 
 @Composable
 private fun Navigation(ui: LibraryUi, send: (LibraryAction) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Nour.colors.raised).lineAbove().navigationBarsPadding().height(NavHeight)) {
-        MainTabs.forEach { tab ->
+    val raised = Nour.colors.raised
+    // On a turned phone the bar goes on under the keys at the side.
+    Row(Modifier.fillMaxWidth().drawBehind { drawRect(raised, Offset(-size.width, 0f), Size(3 * size.width, size.height)) }.lineAbove().navigationBarsPadding().height(NavHeight)) {
+        ui.bar.forEach { tab ->
             NavTab(stringResource(tab.label), ui.tab == tab && ui.panel != Panel.MORE && ui.panel != Panel.LYRICS, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
         }
-        NavTab(stringResource(R.string.more), ui.panel == Panel.MORE || ui.panel == Panel.LYRICS || ui.tab !in MainTabs, Modifier.weight(1f)) {
+        NavTab(stringResource(R.string.more), ui.panel == Panel.MORE || ui.panel == Panel.LYRICS || ui.tab !in ui.bar, Modifier.weight(1f)) {
             send(LibraryAction.Show(if (ui.panel == Panel.MORE) null else Panel.MORE))
         }
     }
@@ -374,6 +407,3 @@ private fun NavTab(label: String, active: Boolean, modifier: Modifier, onClick: 
         color = if (active) Nour.colors.text else Nour.colors.muted,
     )
 }
-
-/** The lists that have no place of their own at the bottom. */
-internal val OtherTabs = Tab.entries - MainTabs.toSet()

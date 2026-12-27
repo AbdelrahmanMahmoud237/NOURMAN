@@ -13,8 +13,8 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Group
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupSort
 import io.github.abdelrahmanmahmoud237.nourman.library.ImportState
-import io.github.abdelrahmanmahmoud237.nourman.library.ImportedPlaylist
 import io.github.abdelrahmanmahmoud237.nourman.library.ImportedLyrics
+import io.github.abdelrahmanmahmoud237.nourman.library.ImportedPlaylist
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.library.Order
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -82,6 +83,8 @@ data class LibraryUi(
     /** The [Song.key]s of the selected rows. */
     val selected: Set<Long> = emptySet(),
     val panel: Panel? = null,
+    /** The lists at the bottom of the screen. The others are opened from the More panel. */
+    val bar: List<Tab> = MainTabs,
     val folders: List<Uri> = emptyList(),
     val hasPermission: Boolean = false,
     /** What is typed into the search over everything. */
@@ -102,13 +105,14 @@ data class LibraryUi(
         panel == Panel.SEARCH -> copy(panel = null, search = "")
         panel == Panel.NAME && draft?.songs?.isNotEmpty() == true -> copy(panel = Panel.ADD_TO, draft = null)
         panel == Panel.RULES && options != null -> copy(panel = Panel.OPTIONS, draft = null)
+        // A song found by the search was to be added.
+        panel == Panel.ADD_TO && opened == null && search.isNotEmpty() -> copy(panel = Panel.SEARCH, adding = emptyList())
         panel != null -> copy(panel = null, draft = null, options = null, adding = emptyList())
         selected.isNotEmpty() -> copy(selected = emptySet())
         filtering -> copy(filtering = false, filter = Filter())
         opened != null -> copy(opened = null, panel = if (search.isNotEmpty()) Panel.SEARCH else null)
         trail.isNotEmpty() -> copy(trail = trail.dropLast(1))
-        // These lists are opened from the More panel.
-        tab in OtherTabs -> LibraryUi(panel = Panel.MORE, folders = folders, hasPermission = hasPermission)
+        tab !in bar -> LibraryUi(tab = bar.first(), panel = Panel.MORE, bar = bar, folders = folders, hasPermission = hasPermission)
         else -> null
     }
 }
@@ -140,6 +144,7 @@ sealed interface LibraryAction {
     data class ExportPlaylist(val id: Long, val file: Uri) : LibraryAction
     /** Asks where the selected songs should go. */
     data object AddSelected : LibraryAction
+    data class AddSong(val song: Long) : LibraryAction
     /** Null adds to the favorites. */
     data class AddTo(val playlist: Playlist?) : LibraryAction
     data class RemoveEntries(val entries: Set<Long>) : LibraryAction
@@ -215,6 +220,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val playlists: StateFlow<List<Playlist>?> = mutablePlaylists
 
     init {
+        viewModelScope.launch {
+            // The app opens with the first list of the bar.
+            var first = true
+            (application as AppearanceHost).appearance.custom.filterNotNull().map { it.bar }.distinctUntilChanged().collect { bar ->
+                val start = first
+                first = false
+                mutableState.update { if (start) it.copy(bar = bar, tab = bar.first()) else it.copy(bar = bar) }
+            }
+        }
         viewModelScope.launch {
             state.map { it.tab == Tab.PLAYLISTS || it.panel == Panel.ADD_TO }.distinctUntilChanged()
                 .flatMapLatest { if (it) library.playlists else emptyFlow() }.collect { all ->
@@ -293,11 +307,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 val songs = currentSongs().filter { it.key in selected }.map { it.id }
                 mutableState.update { it.copy(adding = songs, panel = Panel.ADD_TO) }
             }
+            is LibraryAction.AddSong -> mutableState.update { it.copy(adding = listOf(action.song), panel = Panel.ADD_TO) }
             is LibraryAction.AddTo -> viewModelScope.launch {
                 val songs = state.value.adding
                 if (action.playlist == null) library.setFavorite(songs, true) else library.addToPlaylist(action.playlist.id, songs)
                 val notice = if (action.playlist == null) ListNotice.Favored(songs.size) else ListNotice.Added(songs.size, action.playlist.name)
-                mutableState.update { it.copy(adding = emptyList(), panel = null, selected = emptySet(), notice = notice) }
+                mutableState.update { it.copy(adding = emptyList(), panel = if (it.opened == null && it.search.isNotEmpty()) Panel.SEARCH else null, selected = emptySet(), notice = notice) }
             }
             is LibraryAction.RemoveEntries -> viewModelScope.launch {
                 val removed = library.removeFromPlaylist(action.entries)

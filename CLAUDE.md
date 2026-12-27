@@ -22,6 +22,7 @@
 - Grain and fog are pre-rendered and tiled, never computed per frame.
 - Forbidden: glassmorphism, backdrop blur, large rounded cards, pill buttons, floating bubbles, bouncy springs.
 - The user chose mockup B, **Eclipse** (Phase 3). Values live in `Palette` and `Typography` in `:theme`; screens never hard-code colors or fonts. Accent is coral `#FF6B57`, only for what plays or changes.
+- `Palette` is made from a `Look`; use `Nour.colors`, `Nour.shape` (corners) and `Nour.row` (row height), never fixed values.
 - The eclipse: a shadow with a curved coral rim crosses the current cover with playback progress. It moves with its cover when swiped, and follows the finger on the time line. Time runs left to right in every language; everything else mirrors.
 - `Nour.type.mono` takes its text direction from its content, so "1 kHz" keeps its order. Do not give such a text a fixed width of its own in a row; put it in a `Box`.
 - Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
@@ -34,6 +35,16 @@
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
 - A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue. Playlists use the same `Reorder`: the drop waits until the list from the database shows the new order.
 - `adb shell input swipe` waits for each event, so a slow first frame swallows a quick swipe. That is the tool, not the app.
+
+## Customization
+- `Look` (`:theme`) is everything about the appearance. It is saved as a map of only the values that differ from what lies below it, so later changes below still come through. Pages (songs, albums, ...) may only change `Look.OF_PAGES`.
+- `Custom` (`:ui`) is the general look, presets, layout and gestures of the app. `Appearance`, one per process, keeps it in DataStore and combines it with the pages. `rememberTheme(appearance, pages)` gives the theme for a list of pages, the most general first.
+- `LocalCustom` has the layout and gestures. For a new list column, player part, button or gesture: add it to the enum in `Custom.kt` and a label in `Labels.kt`. Saved orders get new entries by themselves; renaming an enum entry loses the user's setting.
+- Database version 5 added `pages`: look and picture by kind and key. The scanner moves the rows of albums and folders whose files moved. Rows from a backup wait (`waiting/`) until a scan finds their song.
+- Custom pictures lie in `files/pictures`, named by the hash of their content (32 hex digits). `Song.art` is the song's picture, else the album's, else the cover of the file. `PlayerConnection.setCovers` changes songs that are queued already.
+- The editor draws its controls with `Contrast.fix(look)`, so a bad look can always be undone. Only the preview shows the raw look.
+- `Backup` is a ZIP that begins with `nourman.json`. Nothing may change before all of it was read. Raise `FORMAT` only when older versions could not read it.
+- `NourmanUi` draws nothing until the look was read, so the first frame is empty. Measure the start by "Fully drawn" in the log, not by "Displayed". The app's own look must never wait for the database, and the library scan starts only when the first list is there.
 
 ## Build
 ```

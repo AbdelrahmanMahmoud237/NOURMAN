@@ -21,6 +21,7 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LrcInfo
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -63,6 +65,9 @@ class Library(context: Context) {
     private val scanner by lazy { Scanner(db, AllSources(app)) }
     private val lyrics by lazy { LyricsStore(db) }
     private val lists by lazy { PlaylistStore(db) }
+    private val styles by lazy { PageStore(db) }
+    /** Pictures the user chose for songs, albums, artists, folders and backgrounds. */
+    val pictures = Pictures(File(app.filesDir, "pictures"))
     private val scanning = Mutex()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var last: ScanResult? = null
@@ -215,6 +220,7 @@ class Library(context: Context) {
     /** Deletes a playlist, or a folder with everything in it. Songs stay. */
     suspend fun deletePlaylist(id: Long) {
         lists.delete(id)
+        styles.playlistsDeleted()
         app.listSettings.edit { it.remove(stringPreferencesKey(name(Scope.Playlist(id)))) }
     }
     suspend fun addToPlaylist(id: Long, songs: List<Long>) = lists.add(id, songs)
@@ -258,6 +264,7 @@ class Library(context: Context) {
 
     /** The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all. */
     suspend fun artwork(art: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (Pictures.isName(art)) return@withContext try { pictures.file(art)?.readBytes() } catch (e: IOException) { null }
         val source = art.substringBefore('-').toLongOrNull()?.let { db.browse().artSource(it) } ?: return@withContext null
         try {
             Artwork.load(app, source)
@@ -265,6 +272,32 @@ class Library(context: Context) {
             null
         } catch (e: RuntimeException) { // storage providers of other apps can throw anything
             null
+        }
+    }
+
+    /** What the user changed about single pages. */
+    val pages: Flow<Map<Page, PageStyle>> get() = styles.all
+    suspend fun setPageLook(page: Page, look: Map<String, String>) = styles.setLook(page, look)
+    /** Gives a page a picture from [pictures], or takes it away. A picture of an album is also shown for its songs. */
+    suspend fun setPageImage(page: Page, image: String?) = styles.setImage(page, image)
+    suspend fun exportPages(): List<PortablePage> = withContext(Dispatchers.IO) { styles.export() }
+    /** Pages that are not in the library yet get their style when a scan finds them. */
+    suspend fun importPages(pages: List<PortablePage>) = withContext(Dispatchers.IO) { styles.import(pages) }
+
+    /** Orders of lists, columns of the grid, and the general look of lyrics, for a backup. */
+    suspend fun exportSettings(): Map<String, String> =
+        app.listSettings.data.first().asMap().entries.filterNot { it.key.name.startsWith(OF_PLAYLISTS) }.associate { it.key.name to it.value.toString() }
+
+    /** Replaces the settings. What does not belong here is left out. */
+    suspend fun importSettings(saved: Map<String, String>) {
+        app.listSettings.edit { settings ->
+            settings.asMap().keys.filterNot { it.name.startsWith(OF_PLAYLISTS) }.forEach { settings.remove(it) }
+            saved[GRID_COLUMNS.name]?.toIntOrNull()?.let { settings[GRID_COLUMNS] = it.coerceIn(2, 5) }
+            saved[LYRICS_DELAY.name]?.toIntOrNull()?.let { settings[LYRICS_DELAY] = it.coerceIn(-5000, 5000) }
+            for ((name, value) in saved) {
+                val order = (name.startsWith("songs.") || name.startsWith("groups.")) && !name.startsWith(OF_PLAYLISTS)
+                if (order || name == LYRICS_LOOK.name) settings[stringPreferencesKey(name)] = value
+            }
         }
     }
 
@@ -316,6 +349,8 @@ class Library(context: Context) {
     }
 
     private companion object {
+        /** Named after ids, which are different on every phone. */
+        const val OF_PLAYLISTS = "songs.playlist."
         val GRID_COLUMNS = intPreferencesKey("grid.columns")
         val LYRICS_LOOK = stringPreferencesKey("lyrics.look")
         val LYRICS_DELAY = intPreferencesKey("lyrics.delay")

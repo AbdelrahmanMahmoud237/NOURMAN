@@ -28,22 +28,23 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         FileRow::class, TrackRow::class, ArtistRow::class, AlbumRow::class, GenreRow::class, TrackArtist::class, TrackGenre::class,
         LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
-        PlaylistRow::class, PlaylistEntry::class, LeftAt::class,
+        PlaylistRow::class, PlaylistEntry::class, LeftAt::class, PageRow::class,
     ],
-    version = 4,
+    version = 5,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
     abstract fun scan(): ScanDao
     abstract fun lyrics(): LyricsDao
     abstract fun playlists(): PlaylistDao
+    abstract fun pages(): PageDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages).build()
     }
 }
 
@@ -111,6 +112,12 @@ internal object Playlists : Migration(3, 4) {
     }
 }
 
+/** Adds looks and pictures of single pages. */
+internal object Pages : Migration(4, 5) {
+    override suspend fun migrate(connection: SQLiteConnection) =
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `pages` (`page` TEXT NOT NULL, `look` TEXT NOT NULL, `image` TEXT, PRIMARY KEY(`page`))")
+}
+
 /** Where to look for a song's picture. */
 internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
 
@@ -123,10 +130,10 @@ internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
 @Dao
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 internal interface BrowseDao {
-    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PlaylistEntry::class])
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PlaylistEntry::class, PageRow::class])
     fun songs(query: RoomRawQuery): PagingSource<Int, Song>
 
-    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class])
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class, PageRow::class])
     fun groups(query: RoomRawQuery): PagingSource<Int, Group>
 
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
@@ -143,7 +150,7 @@ internal interface BrowseDao {
     @Sql("UPDATE tracks SET plays = plays + 1, lastPlayed = :now WHERE id = :id")
     suspend fun countPlay(id: Long, now: Long)
 
-    @Sql("SELECT albumId, favorite, codec, lossless, bits, sampleRate, bitrate FROM tracks WHERE id = :id")
+    @Sql("SELECT t.albumId, f.folder, t.favorite, t.codec, t.lossless, t.bits, t.sampleRate, t.bitrate FROM tracks t JOIN files f ON f.id = t.fileId WHERE t.id = :id")
     fun details(id: Long): Flow<SongDetails?>
 
     @Sql("UPDATE tracks SET favorite = :favorite WHERE id IN (:ids)")

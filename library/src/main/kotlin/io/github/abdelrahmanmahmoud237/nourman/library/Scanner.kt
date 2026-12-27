@@ -78,6 +78,9 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
                 done += batch.size
                 progress(done, jobs.size)
             }
+        val pages = PageStore(db)
+        pages.follow(writer.moves)
+        if (writer.added + writer.changed + writer.moved > 0) pages.arrive()
         ScanResult(writer.added, writer.changed, writer.moved, gone.count { it.id !in writer.found })
     }
 
@@ -190,6 +193,8 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         var changed = 0
         var moved = 0
         val found = HashSet<Long>()
+        /** Where the songs of folders and albums went. */
+        val moves = HashMap<Page, MutableSet<Page>>()
         private var artists: MutableMap<String, Long>? = null
         private var albums: MutableMap<String, Long>? = null
         private var genres: MutableMap<String, Long>? = null
@@ -197,6 +202,8 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         suspend fun write(reading: Reading) {
             val file = reading.job.file
             val old = reading.job.known ?: movedFrom(file, reading.hash)?.also { moved++; found += it.id }
+            if (old != null && old.folder != file.folder)
+                moves.getOrPut(Page(PageKind.FOLDER, old.folder), ::HashSet) += Page(PageKind.FOLDER, file.folder)
             if (old == null) added++ else if (reading.job.known != null) changed++
             val row = FileRow(
                 old?.id ?: 0, file.location, file.uri.toString(), file.name, file.folder, file.size, file.modified, reading.hash,
@@ -238,6 +245,8 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
             suspend fun save(segment: Int, title: String, names: List<String>, number: Int?, startMs: Long, endMs: Long?) {
                 val artist = names.joinToString().ifEmpty { null }
                 val before = existing.remove(segment)
+                if (before?.albumId != null && albumId != null && before.albumId != albumId)
+                    moves.getOrPut(Page(PageKind.ALBUM, before.albumId), ::HashSet) += Page(PageKind.ALBUM, albumId)
                 val track = TrackRow(
                     id = before?.id ?: 0, fileId = file, segment = segment, startMs = startMs, endMs = endMs,
                     title = title, titleKey = TextKey.of(title), artist = artist, artistKey = artist?.let(TextKey::of).orEmpty(),

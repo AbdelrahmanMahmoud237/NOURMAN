@@ -24,6 +24,7 @@ class UpgradeTest {
     @Test fun fromVersion2() = upgrade(2) { it.execSQL("UPDATE tracks SET favorite = 1") }
 
     @Test fun fromVersion3() = upgrade(3)
+    @Test fun fromVersion4() = upgrade(4)
 
     private fun upgrade(version: Int, change: (SQLiteConnection) -> Unit = {}) = runBlocking {
         context.deleteDatabase("library.db")
@@ -60,6 +61,8 @@ class UpgradeTest {
             assertEquals(1, lists.all.first().single().songs)
             new.browse().setLeftAt(41, 5000)
             assertEquals(5000L, new.browse().songList(Query.songs(listOf(41L)).toRoom()).single().leftAtMs)
+            PageStore(new).setImage(Page(PageKind.SONG, 41), "0".repeat(32))
+            assertEquals("0".repeat(32), new.browse().songList(Query.songs(listOf(41L)).toRoom()).single().art)
             val store = LyricsStore(new)
             store.save(41, io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc.parse("Still here"))
             assertEquals("Still here", store.search("here").lines.single().line)

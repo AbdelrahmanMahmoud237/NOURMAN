@@ -264,6 +264,21 @@ class SoundDeviceTest {
         assertEquals(-6.02, half, 0.1)
     }
 
+    @Test fun anotherCoverDoesNotDisturbTheSong() {
+        val first = item("flac.flac")
+        start(Sound(), first, item("mp3.mp3"))
+        waitFor("plays") { player.isPlaying && player.currentPosition > 300 }
+        val before = main { player.currentPosition }
+        main { player.replaceMediaItems(0, 1, listOf(first.buildUpon().setMediaMetadata(MediaMetadata.Builder().setTitle("New").build()).build())) }
+        main {
+            assertEquals("New", player.mediaMetadata.title)
+            assertEquals(2, player.mediaItemCount)
+            assertEquals(Player.STATE_READY, player.playbackState)
+            assertTrue(player.currentPosition >= before)
+        }
+        waitFor("goes on") { player.isPlaying && player.currentPosition > before + 200 }
+    }
+
     @Test fun theQueueIsThereAgainAfterARestart() {
         val folder = File(Fixtures.cache, "queue-test").apply { deleteRecursively(); mkdirs() }
         val file = File(folder, "queue")

@@ -238,7 +238,7 @@ private fun Entry(
     val nowPlaying = stringResource(if (state.isPlaying) R.string.now_playing else R.string.paused)
     Row(
         modifier.fillMaxWidth().clickable(onClick = onClick).semantics { if (current) { selected = true; stateDescription = nowPlaying } }
-            .lineBelow().heightIn(min = 60.dp).padding(start = 20.dp, end = 4.dp),
+            .lineBelow().heightIn(min = Nour.row).padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

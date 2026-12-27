@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 to 5 are built. There is no usable release yet.**
+**Status: in development. Phases 1 to 6 are built. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -20,7 +20,7 @@ A fully offline music player for Android: local files only, no network permissio
 | 3 | Now Playing, queue, gestures, design system | Built |
 | 4 | Lyrics and search | Built |
 | 5 | Playlists, folders, mixing, EQ | Built, except smart mix |
-| 6 | Customization engine | Not started |
+| 6 | Customization engine | Built |
 | 7 | Vibe analysis, smart mix by tempo and energy | Not started |
 | 8 | Performance, accessibility, edge cases, release build | Not started |
 
@@ -52,7 +52,7 @@ A fully offline music player for Android: local files only, no network permissio
 - Browse by song, album, artist, album artist, genre, folder, year, recently added and most played. Each list remembers up to three levels of sorting.
 - Covers come from inside the files, or from `cover`, `folder`, `front` or `album` pictures (JPG, PNG, WebP) next to them. From Android 13 on, apps cannot see pictures next to music. There the app asks Android for the cover instead. In folders you add yourself it sees them on every version.
 - Mark songs as favorites. The mark stays with the song when its file moves.
-- Your music files are only read, never changed.
+- Your music files are only read, never changed. Pictures you choose for songs, albums, artists and folders are kept in the app.
 
 ## Player
 While a song plays, a shadow crosses its cover like an eclipse and shows how much has passed.
@@ -67,7 +67,7 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Drag the lyrics down by their top bar | Close the lyrics | The arrow |
 | Tap a line of lyrics | Play from there | Screen reader action |
 | Double-tap the left or right half of the cover | 10 seconds back or forward | Time line, screen reader actions |
-| Swipe a song in the library | Play next, or add to the queue | Hold it to select, then the buttons |
+| Swipe a song in the library | Play next, or add to the queue | Hold it to select, then the buttons; screen reader actions |
 | Hold a song | Select several | Screen reader action |
 | Drag the handle of a queue entry | Move it | Tap the handle for Up, Down and Remove |
 | Swipe a queue entry | Remove it, with undo | Tap the handle |
@@ -76,11 +76,24 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Drag a band of the equalizer up or down | Change it | Buttons below the graph, screen reader actions |
 | Pinch the album grid | 2 to 5 covers per row | Buttons under Sort |
 
+What a swipe over a song, the cover or the closed player does, double taps, holding the cover and the pinch can be changed or switched off under Customize.
+
 Shuffling rearranges the queue you see, so it always shows what comes next. Turning it off brings the old order back.
 
 After a restart, the queue is there again and waits where it was. Files you opened directly are the exception: Android takes back the permission to read them.
 
 Cars and watches that show the queue get it up to 200 songs. With longer queues they still show the current song and its buttons.
+
+## Customization
+Under More, Customize. Everything applies at once, with a preview and undo.
+
+- **Look:** all colors, gradients with two to six colors, an angle and movable marks, background pictures, film grain, fog, font (also your own), row height, corners from 0 to 4 dp and four icon styles. Five presets come with the app, and you can save your own.
+- **Contrast:** a warning appears when text gets hard to read on its background, measured as in WCAG, also on gradients and pictures. One tap repairs it. The editor itself always stays readable.
+- **Single pages:** songs, albums, artists, folders and playlists can have their own background and accent. A song takes from its album, the album from its folder, the folder from the app. Playlists take from the playlist folders they are in.
+- **Pictures:** choose and cut a picture for a song, album, artist or folder. It stays with the song when the file moves.
+- **Layout:** order or hide the lists, what a song row shows, the parts of the player, its playback buttons and the buttons at the top.
+- **Gestures:** choose what swipes, double taps and holding the cover do.
+- **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Music, playlists and lyrics are not in it; export those as M3U and LRC. Access to folders has to be given again on a new phone.
 
 ## Playlists
 - Make playlists by hand and drag songs into order. A song can be in a playlist more than once.

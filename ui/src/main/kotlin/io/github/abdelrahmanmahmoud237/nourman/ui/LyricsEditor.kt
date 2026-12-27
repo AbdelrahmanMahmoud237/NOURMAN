@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Draft
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
-import io.github.abdelrahmanmahmoud237.nourman.theme.ControlShape
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
@@ -224,7 +223,7 @@ private fun TapButton(draft: Draft, byWord: Boolean, modifier: Modifier, onTap: 
     val label = stringResource(R.string.set_time)
     val color = if (next == null) Nour.colors.line else Nour.colors.accent
     Column(
-        modifier.border(1.dp, color, ControlShape).background(if (down) Nour.colors.line else Nour.colors.surface, ControlShape)
+        modifier.border(1.dp, color, Nour.shape).background(if (down) Nour.colors.line else Nour.colors.surface, Nour.shape)
             .semantics(mergeDescendants = true) { role = Role.Button; onClick(label) { tap(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {

@@ -22,10 +22,11 @@ android {
 dependencies {
     api(project(":library"))
     api(project(":player"))
-    implementation(project(":theme"))
+    api(project(":theme"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.paging.compose)
+    implementation(libs.datastore.preferences)
     testImplementation(libs.junit4)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
