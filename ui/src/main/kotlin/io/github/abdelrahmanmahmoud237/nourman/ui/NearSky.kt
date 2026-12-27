@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -248,7 +249,7 @@ private fun Meeting.sun(ownInFront: Boolean, pair: Float, union: Float) = if (ow
 private fun Said(state: NearState, scene: Scene, total: State<Float>) {
     val late = state.together?.lateMs
     // It stays readable while the light comes back.
-    var shown by remember { mutableStateOf(0) }
+    var shown by remember { mutableIntStateOf(0) }
     if (scene.total && late != null) shown = abs(late).roundToInt()
     if (total.value > 0f && (late != null || !scene.total)) Column(Modifier.graphicsLayer { alpha = total.value }, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("\u200E$shown ms", style = Nour.type.display.copy(fontSize = 28.sp, lineHeight = 32.sp))

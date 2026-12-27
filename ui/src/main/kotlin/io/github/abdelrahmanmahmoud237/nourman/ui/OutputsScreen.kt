@@ -178,13 +178,12 @@ private fun Output.status(several: Boolean, playing: Boolean) = when {
  */
 @SuppressLint("WrongConstant")
 internal fun Context.openOutputSwitcher() {
-    val sdk = Build.VERSION.SDK_INT
-    if (sdk >= 34 && MediaRouter2.getInstance(this).showSystemOutputSwitcher()) return
-    if (sdk in 31..33) {
+    if (Build.VERSION.SDK_INT >= 34 && MediaRouter2.getInstance(this).showSystemOutputSwitcher()) return
+    if (Build.VERSION.SDK_INT in 31..33) {
         val ask = Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui").putExtra("package_name", packageName)
         if (packageManager.queryBroadcastReceivers(ask, 0).isNotEmpty()) return sendBroadcast(ask)
     }
-    if (sdk == 30 && open(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", packageName))) return
+    if (Build.VERSION.SDK_INT == 30 && open(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", packageName))) return
     if (!open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))) open(Intent(Settings.ACTION_SETTINGS))
 }
 

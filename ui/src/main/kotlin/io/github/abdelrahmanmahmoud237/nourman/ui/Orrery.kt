@@ -27,6 +27,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -212,7 +213,7 @@ internal fun Orrery(
         Box(Modifier.sun().zIndex(2f), Alignment.Center) {
             Sun(art, { covered.value }, Modifier.fillMaxSize().graphicsLayer { alpha = entrance.progress(0); scaleX = 0.7f + 0.3f * alpha; scaleY = scaleX })
             // What it says stays while the light comes back.
-            var shown by remember { mutableStateOf(0) }
+            var shown by remember { mutableIntStateOf(0) }
             held.value?.let { shown = it.trimMs }
             Column(Modifier.graphicsLayer { alpha = totality(covered.value) }, Arrangement.Center, Alignment.CenterHorizontally) {
                 Text(signed(shown.toFloat(), 0) + " ms", style = Nour.type.mono.copy(fontSize = 15.sp))
