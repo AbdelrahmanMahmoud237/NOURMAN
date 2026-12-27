@@ -125,7 +125,7 @@ Select songs, an album, a playlist or the whole queue, and send all of it at onc
 - **Bluetooth is slow:** expect 20 to 50 seconds for an MP3. The page says how long it will take before you start. For hundreds of songs, the button "Send with another app" gives the same selection to Quick Share, for example, which uses Wi-Fi. NOURMAN itself cannot, because that needs the permission for networks.
 - An album in one file with a CUE sheet arrives as one long song.
 
-Nothing plays and nothing is sent before somebody agreed on the other phone. The two phones are not paired in the Android settings, so somebody with special equipment nearby could read along: names of songs, and the songs you send.
+Nothing plays and nothing is sent before somebody agreed on the other phone. The two phones are not paired in the Android settings, so somebody with special equipment nearby could get in between and read along: names of songs, and the songs you send.
 
 ## Pass it on
 Under More, Send NOURMAN. The app hands over the very file it was installed from, so every phone that has it can give it to the next one, for example with Quick Share. It needs no internet and no extra permission, and nothing else goes along: no music, no lists, no settings. Bluetooth works only with some phones, because plain Android refuses apps that come that way.
