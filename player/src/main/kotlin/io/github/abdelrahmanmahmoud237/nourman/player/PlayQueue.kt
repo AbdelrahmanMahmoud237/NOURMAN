@@ -25,6 +25,8 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
 
     /** How early an item tends to come when shuffled, compared to the others. */
     var weight: (T) -> Double = { 1.0 }
+    /** How an item sounds. If set, shuffling lets items follow each other that sound alike, and [weight] does not count. */
+    var feel: ((T) -> Feel)? = null
     val shuffled get() = original != null
 
     fun set(items: List<T>, startIndex: Int) {
@@ -120,11 +122,27 @@ class PlayQueue<T : Any>(private val random: Random = Random.Default) {
         original = list.toMutableList()
         if (currentIndex < 0) return
         val current = list.removeAt(currentIndex)
-        // A weighted draw without putting back: each item gets a random time, and a heavy one tends to get an early time.
-        val times = IdentityHashMap<T, Double>(list.size)
-        list.forEach { times[it] = -ln(1 - random.nextDouble()) / weight(it).coerceAtLeast(1e-6) }
-        list.sortBy { times[it] }
-        list.add(0, current)
+        val rest = arrange(current, list)
+        list.clear()
+        list += current
+        list += rest
         currentIndex = 0
+    }
+
+    /** Shuffles what is still to come again, because the way to shuffle changed. */
+    fun reshuffleRest() {
+        val current = list.getOrNull(currentIndex) ?: return
+        if (!shuffled) return
+        val rest = list.subList(currentIndex + 1, list.size)
+        val arranged = arrange(current, rest)
+        rest.clear()
+        list += arranged
+    }
+
+    private fun arrange(current: T, rest: List<T>): List<T> = feel?.let { SmartMix.order(current, rest, it, random) } ?: run {
+        // A weighted draw without putting back: each item gets a random time, and a heavy one tends to get an early time.
+        val times = IdentityHashMap<T, Double>(rest.size)
+        rest.forEach { times[it] = -ln(1 - random.nextDouble()) / weight(it).coerceAtLeast(1e-6) }
+        rest.sortedBy { times[it] }
     }
 }

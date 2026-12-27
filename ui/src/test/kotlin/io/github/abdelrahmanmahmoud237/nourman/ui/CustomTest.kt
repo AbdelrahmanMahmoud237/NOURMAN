@@ -45,8 +45,8 @@ class CustomTest {
 
     @Test fun newThingsAppearBesideTheirNeighbors() {
         // As saved by a version that knew fewer tools.
-        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.LOOK, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
-        assertEquals(listOf(Tool.SOUND, Tool.LOOK, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
+        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
+        assertEquals(listOf(Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
     }
 
     @Test fun movingStopsAtTheEnds() {

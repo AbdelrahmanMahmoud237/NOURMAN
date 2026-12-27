@@ -10,6 +10,7 @@ import io.github.abdelrahmanmahmoud237.nourman.library.PageKind
 import io.github.abdelrahmanmahmoud237.nourman.library.PageStyle
 import io.github.abdelrahmanmahmoud237.nourman.library.Pictures
 import io.github.abdelrahmanmahmoud237.nourman.library.PortablePage
+import io.github.abdelrahmanmahmoud237.nourman.library.PortableVibe
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Look
 import org.json.JSONArray
@@ -35,7 +36,7 @@ import kotlinx.coroutines.withContext
 enum class BackupState { IDLE, RUNNING, WRITTEN, WRITE_FAILED, RESTORED, READ_FAILED }
 
 /**
- * All settings in one file: a ZIP with a JSON file, the pictures and the fonts. Music, playlists and lyrics are not in it.
+ * All settings in one file: a ZIP with a JSON file, the pictures and the fonts. Vibes are in it, too. Music, playlists, lyrics and estimates are not.
  * Reading is careful, because the file can come from anywhere: names never become paths, and sizes are limited.
  */
 class Backup(context: Context, private val library: Library, private val player: PlayerSettings, private val appearance: Appearance) {
@@ -82,6 +83,7 @@ class Backup(context: Context, private val library: Library, private val player:
         val fonts = appearance.fonts.imported()
         val json = JSONObject().put("format", FORMAT).put("files", files.size + fonts.size).put("app", JSONObject(custom.encode())).put("sound", JSONObject(player.export()))
             .put("lists", JSONObject(library.exportSettings()))
+            .put("vibes", JSONArray(library.exportVibes().map { JSONObject().put("name", it.name).put("rules", it.rules) }))
             .put("pages", JSONArray(pages.map { page ->
                 JSONObject().put("kind", page.kind.name).put("place", JSONArray(page.place)).put("look", JSONObject(page.style.look)).putOpt("image", page.style.image)
             }))
@@ -125,6 +127,8 @@ class Backup(context: Context, private val library: Library, private val player:
                 PortablePage(kind, place, PageStyle(strings(page.optJSONObject("look")), page.optString("image").takeIf(Pictures::isName)))
             }
         }.orEmpty()
+        // Backups from before there were vibes leave them as they are.
+        val vibes = all.optJSONArray("vibes")?.let { list -> List(list.length(), list::getJSONObject).map { PortableVibe(it.getString("name"), it.getString("rules")) } }
         val custom = Custom.decode(strings(all.optJSONObject("app")))
         // Everything could be read. Only now something changes.
         library.importSettings(strings(all.optJSONObject("lists")))
@@ -132,6 +136,8 @@ class Backup(context: Context, private val library: Library, private val player:
             appearance.replace(custom)
             player.import(strings(all.optJSONObject("sound")))
         }
+        // The pages of songs say which vibes the user chose for them, so the vibes come first.
+        vibes?.let { library.importVibes(it) }
         library.importPages(pages)
     }
 

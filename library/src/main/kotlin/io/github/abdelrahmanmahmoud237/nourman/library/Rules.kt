@@ -11,8 +11,11 @@ enum class FieldKind(val tests: List<Test>) {
 
 enum class Test { CONTAINS, LACKS, IS, IS_NOT, BEGINS, AT_LEAST, AT_MOST, EQUALS, WITHIN, NOT_WITHIN, YES, NO }
 
-/** In [sql], `%s` stands for the comparison, where the property is not simply a column. */
-enum class Field(val kind: FieldKind, internal val sql: String) {
+/**
+ * In [sql], `%s` stands for the comparison, where the property is not simply a column. Fields with a [range] are estimates of how
+ * a song sounds, which songs that were not heard yet do not have.
+ */
+enum class Field(val kind: FieldKind, internal val sql: String, val range: IntRange? = null) {
     TITLE(FieldKind.TEXT, "t.titleKey"),
     ARTIST(FieldKind.TEXT, "t.artistKey"),
     ALBUM(FieldKind.TEXT, "a.nameKey"),
@@ -29,10 +32,18 @@ enum class Field(val kind: FieldKind, internal val sql: String) {
     FAVORITE(FieldKind.FLAG, "t.favorite"),
     LOSSLESS(FieldKind.FLAG, "t.lossless"),
     LYRICS(FieldKind.FLAG, "EXISTS (SELECT 1 FROM lyrics_search WHERE rowid = t.id)"),
+    VIBE(FieldKind.TEXT, "EXISTS (SELECT 1 FROM vibe_songs x JOIN vibes g ON g.id = x.vibeId WHERE x.trackId = t.id AND g.nameKey %s)"),
+    ENERGY(FieldKind.NUMBER, "y.energy", 0..100),
+    TEMPO(FieldKind.NUMBER, "y.tempo", 40..220),
+    BRIGHTNESS(FieldKind.NUMBER, "y.brightness", 0..100),
+    /** dB between quiet and loud passages. */
+    DYNAMICS(FieldKind.NUMBER, "y.dynamics", 0..30),
+    /** LUFS. */
+    LOUDNESS(FieldKind.NUMBER, "y.loudness", -40..0),
 }
 
 data class Rule(val field: Field, val test: Test, val value: String = "") {
-    private val number get() = value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1e6 }
+    private val number get() = value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in (if (field.range == null) 0.0 else -100.0)..1e6 }
 
     /** A rule the user has not finished typing does not count yet. */
     val isComplete get() = test in field.kind.tests && when (field.kind) {
@@ -66,7 +77,12 @@ data class Rule(val field: Field, val test: Test, val value: String = "") {
         }
     }
 
-    private companion object { const val DAY_MS = 86_400_000.0 }
+    companion object {
+        private const val DAY_MS = 86_400_000.0
+
+        /** A rule to begin with. Estimates start in the middle. */
+        fun of(field: Field) = Rule(field, field.kind.tests[0], field.range?.let { "${(it.first + it.last) / 2}" }.orEmpty())
+    }
 }
 
 /** What a smart playlist holds: songs that pass [all] rules or any of them, in an order, and perhaps only the first [limit]. */

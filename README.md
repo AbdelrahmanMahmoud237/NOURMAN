@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no analytics, no ads.
 
-**Status: in development. Phases 1 to 6 are built. There is no usable release yet.**
+**Status: in development. Phases 1 to 7 are built. There is no usable release yet.**
 
 ## Goals
 - Wide format support through libmpv and FFmpeg
@@ -19,9 +19,9 @@ A fully offline music player for Android: local files only, no network permissio
 | 2 | Scanner, database, library browsing | Built |
 | 3 | Now Playing, queue, gestures, design system | Built |
 | 4 | Lyrics and search | Built |
-| 5 | Playlists, folders, mixing, EQ | Built, except smart mix |
+| 5 | Playlists, folders, mixing, EQ | Built |
 | 6 | Customization engine | Built |
-| 7 | Vibe analysis, smart mix by tempo and energy | Not started |
+| 7 | Vibe analysis, smart mix by tempo and energy | Built |
 | 8 | Performance, accessibility, edge cases, release build | Not started |
 
 ## Format support
@@ -49,7 +49,7 @@ A fully offline music player for Android: local files only, no network permissio
 - Finds music in Android's media index and in folders you add. Android 8 hides Opus, APE and tracker files from its music list, so the scanner looks at all files.
 - Notices new, changed, moved and deleted files while open, at start, and twice a day in the background. Only new and changed files are read.
 - A moved or renamed file keeps its identity, so everything attached to it stays. If two identical files make the answer unclear, the app does not guess.
-- Browse by song, album, artist, album artist, genre, folder, year, recently added and most played. Each list remembers up to three levels of sorting.
+- Browse by song, album, artist, album artist, genre, folder, year, vibe, recently added and most played. Each list remembers up to three levels of sorting.
 - Covers come from inside the files, or from `cover`, `folder`, `front` or `album` pictures (JPG, PNG, WebP) next to them. From Android 13 on, apps cannot see pictures next to music. There the app asks Android for the cover instead. In folders you add yourself it sees them on every version.
 - Mark songs as favorites. The mark stays with the song when its file moves.
 - Your music files are only read, never changed. Pictures you choose for songs, albums, artists and folders are kept in the app.
@@ -93,7 +93,7 @@ Under More, Customize. Everything applies at once, with a preview and undo.
 - **Pictures:** choose and cut a picture for a song, album, artist or folder. It stays with the song when the file moves.
 - **Layout:** order or hide the lists, what a song row shows, the parts of the player, its playback buttons and the buttons at the top.
 - **Gestures:** choose what swipes, double taps and holding the cover do.
-- **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Music, playlists and lyrics are not in it; export those as M3U and LRC. Access to folders has to be given again on a new phone.
+- **Backup:** one ZIP file with all of this, plus pictures, fonts, sound settings and orders of lists. A damaged file changes nothing. Vibes and your choices for songs are in it, too. Music, playlists, lyrics and estimates are not; export playlists and lyrics as M3U and LRC. Access to folders has to be given again on a new phone.
 
 ## Playlists
 - Make playlists by hand and drag songs into order. A song can be in a playlist more than once.
@@ -108,8 +108,18 @@ Under More, Customize. Everything applies at once, with a preview and undo.
 - ReplayGain by song or by album, with a gain for files that have no such tag. The app does not measure loudness itself.
 - Speed from 50 to 200 % without changing the pitch, and pitch by half tones without changing the speed.
 - Shuffle can prefer favorites, or songs you have not heard for long. Every song still plays once.
+- Smart mix is another way to shuffle: tempo and energy change little from one song to the next. It uses the estimates below. It changes the order only, and does not match beats.
 - Sleep timer by minutes, with a fade at the end, or after the current song.
 - Recordings of 15 minutes or more go on where you left them.
+
+## Vibes
+The app hears your songs on the device and estimates tempo, energy, loudness, brightness and the range from loud to quiet. Vibes are lists of songs that fit rules about these values.
+
+- Chill, Hype, Dark, Focus and Melancholy are there from the start. Rename them, change their rules, delete them, or make your own.
+- Say "always" or "never" for a song, or for many at once. That counts more than the rules.
+- Songs are heard while the phone charges, or at once when you start it. You can stop at any time, and it goes on where it was.
+- **These are estimates, and they can be wrong.** Of long songs, three parts of 30 seconds are heard. The tempo is sometimes twice or half of what you would tap. Tests check the measurements with sounds made for it, but nobody has compared them with a large collection of real music yet.
+- Songs can also be sorted by tempo and energy, and smart playlists can use all of these values.
 
 ## Lyrics
 - Shown from inside the song file (ID3, Vorbis comments, MP4, APE tags, with times where the file has them) or from an `.lrc` or `.txt` file of the same name next to it. From Android 13 on, apps only see such files in folders you add yourself.

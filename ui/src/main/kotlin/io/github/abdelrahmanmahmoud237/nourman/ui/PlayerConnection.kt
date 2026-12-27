@@ -15,6 +15,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.abdelrahmanmahmoud237.nourman.library.Song
+import io.github.abdelrahmanmahmoud237.nourman.player.Feel
 import io.github.abdelrahmanmahmoud237.nourman.player.MpvPlayer
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
 import io.github.abdelrahmanmahmoud237.nourman.player.RepeatMode
@@ -268,7 +269,7 @@ private fun request(uri: Uri, more: Bundle.() -> Unit = {}) = MediaItem.RequestM
 fun Song.toMediaItem(): MediaItem = MediaItem.Builder().setMediaId(id.toString())
     .setRequestMetadata(
         request(Uri.parse(uri)) {
-            putLong(MpvPlayer.EXTRA_FACTS, ShuffleFacts(favorite, plays, lastPlayed).pack())
+            putLong(MpvPlayer.EXTRA_FACTS, ShuffleFacts(favorite, plays, lastPlayed, Feel(tempo ?: 0, energy)).pack())
             if (leftAtMs > 0) putLong(MpvPlayer.EXTRA_LEFT_AT, leftAtMs)
         },
     )

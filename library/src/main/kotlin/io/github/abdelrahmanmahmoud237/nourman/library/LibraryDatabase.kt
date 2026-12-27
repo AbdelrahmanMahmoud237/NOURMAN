@@ -29,8 +29,9 @@ import kotlinx.coroutines.flow.Flow
         FileRow::class, TrackRow::class, ArtistRow::class, AlbumRow::class, GenreRow::class, TrackArtist::class, TrackGenre::class,
         LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
         PlaylistRow::class, PlaylistEntry::class, LeftAt::class, PageRow::class,
+        AnalysisRow::class, VibeRow::class, VibeSong::class, ChoiceRow::class,
     ],
-    version = 5,
+    version = 6,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
@@ -38,13 +39,14 @@ internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun lyrics(): LyricsDao
     abstract fun playlists(): PlaylistDao
     abstract fun pages(): PageDao
+    abstract fun vibes(): VibeDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages, Vibes).build()
     }
 }
 
@@ -118,6 +120,28 @@ internal object Pages : Migration(4, 5) {
         connection.execSQL("CREATE TABLE IF NOT EXISTS `pages` (`page` TEXT NOT NULL, `look` TEXT NOT NULL, `image` TEXT, PRIMARY KEY(`page`))")
 }
 
+/** Adds what was heard in songs, and vibes. */
+internal object Vibes : Migration(5, 6) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `analysis` (`trackId` INTEGER NOT NULL, `hash` TEXT NOT NULL, `version` INTEGER NOT NULL, `tempo` INTEGER, " +
+                "`energy` INTEGER, `loudness` INTEGER, `brightness` INTEGER, `dynamics` INTEGER, PRIMARY KEY(`trackId`), " +
+                "FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `vibes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `rules` TEXT NOT NULL)",
+        )
+        for ((table, more) in listOf("vibe_songs" to "", "vibe_choices" to "`belongs` INTEGER NOT NULL, ")) {
+            connection.execSQL(
+                "CREATE TABLE IF NOT EXISTS `$table` (`vibeId` INTEGER NOT NULL, `trackId` INTEGER NOT NULL, ${more}PRIMARY KEY(`vibeId`, `trackId`), " +
+                    "FOREIGN KEY(`vibeId`) REFERENCES `vibes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                    "FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            connection.execSQL("CREATE INDEX IF NOT EXISTS `index_${table}_trackId` ON `$table` (`trackId`)")
+        }
+    }
+}
+
 /** Where to look for a song's picture. */
 internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
 
@@ -130,10 +154,10 @@ internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
 @Dao
 @DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 internal interface BrowseDao {
-    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PlaylistEntry::class, PageRow::class])
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PlaylistEntry::class, PageRow::class, AnalysisRow::class, VibeSong::class])
     fun songs(query: RoomRawQuery): PagingSource<Int, Song>
 
-    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class, PageRow::class])
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class, PageRow::class, VibeRow::class, VibeSong::class])
     fun groups(query: RoomRawQuery): PagingSource<Int, Group>
 
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
@@ -150,7 +174,8 @@ internal interface BrowseDao {
     @Sql("UPDATE tracks SET plays = plays + 1, lastPlayed = :now WHERE id = :id")
     suspend fun countPlay(id: Long, now: Long)
 
-    @Sql("SELECT t.albumId, f.folder, t.favorite, t.codec, t.lossless, t.bits, t.sampleRate, t.bitrate FROM tracks t JOIN files f ON f.id = t.fileId WHERE t.id = :id")
+    @Sql("SELECT t.albumId, f.folder, t.favorite, t.codec, t.lossless, t.bits, t.sampleRate, t.bitrate, y.tempo, y.energy, y.loudness, y.brightness, y.dynamics " +
+        "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN analysis y ON y.trackId = t.id WHERE t.id = :id")
     fun details(id: Long): Flow<SongDetails?>
 
     @Sql("UPDATE tracks SET favorite = :favorite WHERE id IN (:ids)")

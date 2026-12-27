@@ -153,7 +153,7 @@ fun rememberQueuePager(state: PlayerState, send: (PlayerAction) -> Unit): PagerS
 @Composable
 fun NowPlaying(
     connection: PlayerConnection, model: LibraryViewModel, state: PlayerState, progress: Progress, sheet: SheetState, queue: SheetState,
-    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, onDesign: () -> Unit,
+    words: LyricsUi, lyrics: SheetState, sound: SheetState, sleeps: Boolean, onDesign: () -> Unit, onVibes: () -> Unit,
 ) {
     val songId = state.current?.songId
     val details by remember(songId) { songId?.let(model::details) ?: emptyFlow() }.collectAsState(null)
@@ -162,7 +162,7 @@ fun NowPlaying(
     val favor = { if (details != null) model.send(LibraryAction.SetFavorite(setOf(songId!!), !details!!.favorite)) }
     // The buttons lie on the cover if it is at the top.
     val covered = modules.firstOrNull() == Module.COVER
-    val tools = @Composable { Tools(custom.tools.shown, sheet, sleeps, sound::open, onDesign, lyrics::open, queue::open) }
+    val tools = @Composable { Tools(custom.tools.shown, sheet, sleeps, sound::open, onDesign, if (songId == null) null else onVibes, lyrics::open, queue::open) }
     val screen = @Composable {
         if (!covered) tools()
         for (module in modules) when (module) {
@@ -227,7 +227,7 @@ fun NowPlaying(
 
 /** The buttons at the top. */
 @Composable
-private fun Tools(tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onDesign: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit) =
+private fun Tools(tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound: () -> Unit, onDesign: () -> Unit, onVibes: (() -> Unit)?, onLyrics: () -> Unit, onQueue: () -> Unit) =
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp)) {
         IconButton(Icons.Down, stringResource(R.string.close_player), onClick = sheet::close)
         Box(Modifier.weight(1f))
@@ -237,6 +237,7 @@ private fun Tools(tools: List<Tool>, sheet: SheetState, sleeps: Boolean, onSound
                 state = if (sleeps) stringResource(R.string.sleep_timer_on) else null, onClick = onSound,
             )
             Tool.LOOK -> IconButton(Icons.Appearance, stringResource(R.string.look_of_song), onClick = onDesign)
+            Tool.VIBES -> if (onVibes != null) IconButton(Icons.Vibe, stringResource(R.string.vibes_of_song), onClick = onVibes)
             Tool.LYRICS -> IconButton(Icons.Lyrics, stringResource(R.string.open_lyrics), onClick = onLyrics)
             Tool.QUEUE -> IconButton(Icons.Queue, stringResource(R.string.queue), onClick = onQueue)
         }

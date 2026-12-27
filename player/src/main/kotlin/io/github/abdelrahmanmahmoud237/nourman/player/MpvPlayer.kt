@@ -61,6 +61,7 @@ class MpvPlayer internal constructor(private val context: Context, private val e
     private var volume = 1f
     private var autoAdvanced = false
     private var sound = Sound()
+    private var soundIsKnown = false
     private var mix: Mix? = null
     private val timeToMix = Runnable { startMix() }
     private val mixIsOver = Runnable { cancelMix() }
@@ -285,6 +286,10 @@ class MpvPlayer internal constructor(private val context: Context, private val e
         this.sound = sound
         parameters = PlaybackParameters(sound.speed / 100f, 2.0.pow(sound.pitch / 12.0).toFloat())
         queue.weight = System.currentTimeMillis().let { now -> { it.facts.weight(sound.shuffle, now) } }
+        queue.feel = if (sound.shuffle == ShuffleStyle.SMOOTH) { item -> item.facts.feel } else null
+        // The first call only brings the settings of last time, which the queue follows already.
+        if (soundIsKnown && sound.shuffle != old.shuffle && queue.shuffled) { queue.reshuffleRest(); queueChanged(); pushNext() }
+        soundIsKnown = true
         for (deck in listOfNotNull(active, spare)) deck.engine.adjust()
         if (sound.crossfade == 0 && old.crossfade != 0) {
             val coming = mix is Mix.Coming

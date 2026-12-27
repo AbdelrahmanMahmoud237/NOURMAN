@@ -11,11 +11,10 @@
 - Room 3 with bundled SQLite and FTS5. Tracks have permanent IDs separate from file locations.
 - TagLib for tags. Manual dependency wiring, no DI library.
 - Native libraries are built from pinned, hash-checked source on Linux (GitHub Actions, F-Droid), never downloaded as binaries from third parties.
-- Smart mix by tempo and energy waits for Phase 7, because it needs the tempo and energy that phase measures.
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:analysis` `:benchmark` are planned. Plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:benchmark` is planned. The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
@@ -96,6 +95,17 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.
 - `tools/fixtures/library.py` makes a 10,000-song library for performance tests, with `--covers` also pictures.
 - Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
+
+## Vibes and smart mix
+- `SoundAnalysis` (`analyze.cpp`, `:player`) measures; `Estimates` (`:library`) turns it into tempo, energy, loudness, brightness and dynamics. Raise `Estimates.VERSION` when a change makes old results wrong: then every song is heard again.
+- Songs over 100 seconds are judged by three parts of 30 seconds. Energy is 50 % loudness, 30 % onsets per second, 20 % brightness. These weights and the rules of the standard vibes were chosen by reasoning, not by listening to a collection.
+- The tempo can be off by an octave (174 as 87). A tempo of null with an energy means "no steady beat"; no energy means "not heard".
+- Database version 6 added `analysis`, `vibes`, `vibe_songs` (which song is in which vibe, kept up to date by `VibeStore`) and `vibe_choices` (the user's always and never, which beat the rules). Never write to `vibe_songs` anywhere else.
+- Rules of vibes may only use `Vibe.FIELDS`, values that do not change by listening or by time.
+- `AnalysisWorker` runs on the charger, 9 minutes at a time, or at once for the user as a foreground service of type `dataSync`. `Attempts` notes which file is being heard, so a file that crashes the app does so only twice.
+- To simulate the charger, set both `dumpsys battery set ac 0|1` and `set status 3|2`. Changing only one leaves Android undecided.
+- `SmartMix` orders a shuffled queue: each time one of the closest songs, by tempo (half and double fit) and energy. It runs on the main thread, so it looks at a sample in large queues; a unit test prints the time.
+- The user's choices travel in the backup with the pages of the songs (`vibe.<name>`), so vibes are imported before pages.
 
 ## Lyrics and search
 - Every song can have lyrics from three sources (`LyricsSource`: USER, FILE, TAGS). The first one there wins. An empty USER row hides lyrics; deleting it brings the others back. The app never writes lyrics into music files or next to them.
