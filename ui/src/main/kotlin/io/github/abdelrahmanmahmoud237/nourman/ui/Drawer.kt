@@ -106,7 +106,7 @@ internal fun Risen(name: String, sheet: SheetState, onTop: Boolean, onClose: () 
                 .heightIn(max = most).animateContentSize(Nour.settle()).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f).semantics { heading() }, Nour.type.large.copy(fontSize = Nour.type.large.fontSize * 1.18f), lines = if (asks) 3 else 1)
+                Text(name, Modifier.weight(1f).semantics { heading() }, Nour.type.large.copy(fontSize = Nour.type.large.fontSize * 1.18f), lines = if (asks) 5 else 1)
                 IconButton(Icons.Close, stringResource(R.string.close), onClick = onClose)
             }
             content()

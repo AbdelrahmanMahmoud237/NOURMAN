@@ -98,8 +98,10 @@ internal fun Questions(state: NearState, permission: String?, sheet: SheetState,
                 }
                 is Question.Songs -> {
                     Procession(asked.parcels.size, comes = true) { sheet.fraction }
+                    // Why there is no button to take them must be seen without a search.
+                    if (!asked.fits) Room(asked)
                     Titles(asked.parcels.map { it.title to it.artist })
-                    Room(asked)
+                    if (asked.fits) Room(asked)
                 }
                 is Question.Wants -> {
                     Procession(asked.songs.size, comes = false) { sheet.fraction }
@@ -209,8 +211,8 @@ internal fun TogetherStrip(state: State<NearState>, onOpen: () -> Unit, send: (N
     ) {
         Eclipse(now)
         Column(Modifier.weight(1f)) {
-            Text(if (together != null) stringResource(R.string.near_with, now.peer.orEmpty()) else stringResource(NearR.string.near_lost, now.lost.orEmpty()))
-            Text(together?.words() ?: stringResource(R.string.near_comes_back), style = Nour.type.small, color = Nour.colors.muted, lines = 2)
+            Text(if (together != null) stringResource(R.string.near_with, now.peer.orEmpty()) else stringResource(NearR.string.near_lost, now.lost.orEmpty()), lines = 2)
+            Text(together?.words(brief = true) ?: stringResource(R.string.near_comes_back), style = Nour.type.small, color = Nour.colors.muted, lines = 2)
         }
         val late = together?.lateMs
         if (together != null && !together.leads && together.missing.any { it.hash.isNotEmpty() } && !together.asked && now.receiving?.stage != Transfer.Stage.RUNNING)

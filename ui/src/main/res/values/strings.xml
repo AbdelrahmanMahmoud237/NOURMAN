@@ -839,6 +839,11 @@
     <string name="near_missing_here">This song is not on this phone. It goes on with the next one you have.</string>
     <string name="near_away_there">The other phone is silent for now, for example because of a call.</string>
     <string name="near_away_here">This phone is silent for now. Press play to join in again.</string>
+    <!-- The same four in few words. -->
+    <string name="near_misses_there">The other phone does not have this song</string>
+    <string name="near_misses_here">This song is not on this phone</string>
+    <string name="near_silent_there">The other phone is silent for now</string>
+    <string name="near_silent_here">Silent for now. Press play to join in.</string>
     <string name="near_timing">Timing of %1$s</string>
     <string name="near_timing_help">If you still hear an echo, move this until it is gone. Bluetooth earbuds often need it, because they do not say how late they are.</string>
     <string name="near_send">Send songs</string>

@@ -118,7 +118,8 @@ fun NourmanUi(
     val covering = listOf(orbit, outputs, nearby, sound, design)
     val onTop: (SheetState) -> Boolean = { sheet -> sheets.lastOrNull { it.isOpen } == sheet }
     LaunchedEffect(arrival) {
-        if (arrival?.toPlayer == true) player.open()
+        // Whoever taps the song in the notification wants to see the player, and not what lies on it.
+        if (arrival?.toPlayer == true) { for (sheet in covering) sheet.close(); player.open() }
         else if (arrival?.toNear == true) { sound.close(); design.close(); nearby.open() }
         else if (arrival != null) for (sheet in listOf(design, sound, nearby, outputs, orbit, lyrics, queue, player)) sheet.close()
     }

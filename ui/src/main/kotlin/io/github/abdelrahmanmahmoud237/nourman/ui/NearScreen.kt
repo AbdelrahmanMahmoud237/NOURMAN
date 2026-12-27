@@ -243,15 +243,17 @@ private fun detail(state: NearState, step: Step, me: Me): String? = when (step) 
     Step.TOGETHER -> state.together?.words()
 }
 
-/** How two phones that play together are getting on. */
+/** How two phones that play together are getting on. [brief] leaves out what comes next, for a single line. */
 @Composable
-internal fun Together.words(): String = when (phase) {
-    Phase.JOINING -> stringResource(R.string.near_joining)
-    Phase.IN_STEP -> stringResource(R.string.near_in_step)
-    Phase.PAUSED -> stringResource(R.string.near_paused)
-    Phase.MISSING -> stringResource(if (leads) R.string.near_missing_there else R.string.near_missing_here)
-    Phase.AWAY -> stringResource(if (leads) R.string.near_away_there else R.string.near_away_here)
-}
+internal fun Together.words(brief: Boolean = false): String = stringResource(
+    when (phase) {
+        Phase.JOINING -> R.string.near_joining
+        Phase.IN_STEP -> R.string.near_in_step
+        Phase.PAUSED -> R.string.near_paused
+        Phase.MISSING -> if (leads) (if (brief) R.string.near_misses_there else R.string.near_missing_there) else if (brief) R.string.near_misses_here else R.string.near_missing_here
+        Phase.AWAY -> if (leads) (if (brief) R.string.near_silent_there else R.string.near_away_there) else if (brief) R.string.near_silent_here else R.string.near_away_here
+    },
+)
 
 @Composable
 private fun Buttons(state: NearState, step: Step, me: Me, send: (NearAction) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

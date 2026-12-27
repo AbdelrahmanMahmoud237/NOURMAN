@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
 import io.github.abdelrahmanmahmoud237.nourman.player.Output
 import io.github.abdelrahmanmahmoud237.nourman.player.Outputs
 import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
@@ -165,10 +166,10 @@ internal class Stage(size: Size) {
         /** Light is gone at this distance. */
         const val REACH = 166f
 
-        /** The orbits for so many outputs. */
+        /** The orbits for so many outputs, all of them between the sun and the scale. */
         fun orbits(count: Int): List<Float> {
-            val gap = if (count < 2) 0f else minOf(28f, 56f / (count - 1))
-            return List(count) { 108 + gap * (it - (count - 1) / 2f) }
+            val gap = if (count < 2) 0f else minOf(28f, 72f / (count - 1))
+            return List(count) { (if (count > 3) 100 else 108) + gap * (it - (count - 1) / 2f) }
         }
     }
 }
@@ -208,7 +209,7 @@ internal fun Orrery(
         Scale({ scaled.value * entrance.progress(4) }, roomy)
         val orbits = Stage.orbits(outputs.size)
         outputs.forEachIndexed { i, output -> key(output.key) { Orbit(output, orbits[i], several, playing, 1 + 2 * i, entrance, held, waves, moon, roomy && outputs.size <= 4) } }
-        Box(Modifier.sun(), Alignment.Center) {
+        Box(Modifier.sun().zIndex(2f), Alignment.Center) {
             Sun(art, { covered.value }, Modifier.fillMaxSize().graphicsLayer { alpha = entrance.progress(0); scaleX = 0.7f + 0.3f * alpha; scaleY = scaleX })
             // What it says stays while the light comes back.
             var shown by remember { mutableStateOf(0) }
@@ -300,7 +301,8 @@ private fun Orbit(
     val measurer = rememberTextMeasurer()
     val style = Nour.type.small.copy(fontSize = 13.sp)
     val name = output.title
-    Spacer(Modifier.fillMaxSize().drawWithCache {
+    // Where there are many of them, those that play lie on top.
+    Spacer(Modifier.fillMaxSize().zIndex(if (output.on) 1f else 0f).drawWithCache {
         val stage = Stage(size)
         val unit = stage.unit
         val night = Night(colors.shadow)
