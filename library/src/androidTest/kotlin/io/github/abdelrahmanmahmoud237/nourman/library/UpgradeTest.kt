@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman.library
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Builds databases of older versions from their exported schemas and opens them with the current app. */
+@RunWith(AndroidJUnit4::class)
+class UpgradeTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun fromVersion1() = upgrade(1)
+    @Test fun fromVersion2() = upgrade(2) { it.execSQL("UPDATE tracks SET favorite = 1") }
+
+    private fun upgrade(version: Int, change: (SQLiteConnection) -> Unit = {}) = runBlocking {
+        context.deleteDatabase("library.db")
+        val file = context.getDatabasePath("library.db").apply { parentFile!!.mkdirs() }
+        val old: SQLiteConnection = BundledSQLiteDriver().open(file.path)
+        val name = "io.github.abdelrahmanmahmoud237.nourman.library.LibraryDatabase/$version.json"
+        val schema = JSONObject(asset(name).decodeToString()).getJSONObject("database")
+        val entities = schema.getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+            val entity = entities.getJSONObject(i)
+            fun run(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", entity.getString("tableName")))
+            run(entity.getString("createSql"))
+            entity.optJSONArray("indices")?.let { all -> for (n in 0 until all.length()) run(all.getJSONObject(n).getString("createSql")) }
+        }
+        schema.getJSONArray("setupQueries").let { all -> for (n in 0 until all.length()) old.execSQL(all.getString(n)) }
+        old.execSQL("INSERT INTO files (id, location, uri, name, folder, size, modified, hash, missing) VALUES (7, 'test:a.mp3', 'file:///a.mp3', 'a.mp3', '/', 5, 9, 'h', 0)")
+        old.execSQL(
+            "INSERT INTO tracks (id, fileId, segment, startMs, title, titleKey, artistKey, durationMs, codec, lossless, sampleRate, channels, bits, bitrate, available, added, plays) " +
+                "VALUES (41, 7, 0, 0, 'Kept', 'kept', '', 1000, 'mp3', 0, 44100, 2, 0, 128, 1, 1, 3)",
+        )
+        change(old)
+        old.execSQL("PRAGMA user_version = $version")
+        old.close()
+
+        val new = LibraryDatabase.open(context)
+        try {
+            val song = new.browse().songList(Query.songs(Scope.MostPlayed, emptyList(), Filter()).toRoom()).single()
+            assertEquals(41L to "Kept", song.id to song.title)
+            assertNull(song.art)
+            assertEquals(version == 2, new.browse().details(41).first()?.favorite)
+            assertTrue("the next scan must look for pictures and lyrics", new.scan().files().single().modified < 0)
+            val store = LyricsStore(new)
+            store.save(41, io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc.parse("Still here"))
+            assertEquals("Still here", store.search("here").lines.single().line)
+        } finally {
+            new.close()
+            context.deleteDatabase("library.db")
+        }
+    }
+}

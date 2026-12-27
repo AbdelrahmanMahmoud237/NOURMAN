@@ -14,7 +14,7 @@
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` (activity, wiring) `:player` `:library` `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:lyrics` `:analysis` `:benchmark` are planned. Plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:analysis` `:benchmark` are planned. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
@@ -24,11 +24,11 @@
 - The eclipse: a shadow with a curved coral rim crosses the current cover with playback progress. It moves with its cover when swiped, and follows the finger on the time line. Time runs left to right in every language; everything else mirrors.
 - Fonts: Hanken Grotesk and DM Mono, bundled. Compose's path parser needs spaces around arc flags (`0 1 0`, not `010`).
 - Compose Foundation only, no Material. Motion settles with `Nour.settle()`, never a spring.
-- Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (it takes the place of the queue strip in Phase 4).
+- Never invent content: no cover means an empty moon, no lyrics means no lyrics strip (the queue strip is there instead).
 
 ## Gestures
 - Everything follows the finger 1:1, can be caught mid-way, and has a button and a screen reader action (`RowAction`, `rowActions`). A new gesture needs all three.
-- `SheetState` drives the player and queue sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
+- `SheetState` drives the player, queue and lyrics sheets. `rememberQueuePager` ties a pager to the queue: only a finger may turn a page into a skip.
 - Hide covered layers with `shownWhile`, never by leaving them unplaced: pagers and lists only let go of old pages when they are placed, and each player page holds a full-size cover (`PagerTest`).
 - A dragged queue entry moves on screen only. The player hears about it once, on release, because each change resends the whole queue.
 
@@ -67,6 +67,19 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - WorkManager starts on demand through `NourmanApp`; its initializer and ACCESS_NETWORK_STATE are removed in the manifest.
 - `tools/fixtures/library.py` makes a 10,000-song library for performance tests, with `--covers` also pictures.
 - Android 8's MediaStore marks Opus, APE and MOD files as non-audio (`media_type=0`, no MIME type). The scanner must also match by file extension and content, not only the MediaStore audio table.
+
+## Lyrics and search
+- Every song can have lyrics from three sources (`LyricsSource`: USER, FILE, TAGS). The first one there wins. An empty USER row hides lyrics; deleting it brings the others back. The app never writes lyrics into music files or next to them.
+- Database version 3 added lyrics, looks and waiting imports. `song_search` and `lyrics_search` are FTS5 tables; `SearchText.index` prepares the text and `SearchText` the query. Change both together, and rebuild the index in a migration.
+- Position on screen = audio position - `lyricsDelayMs`. Taps in the editor subtract it, jumps to a line add it.
+- Between position updates `MediaController.currentPosition` moves on by itself, so it may be read per frame. Only lines that fill words do that; the others wait for the next line.
+- Lyrics draw in the draw phase with two prepared layouts per line. Never recompose per frame.
+- `Matcher` is only sure when two things agree (`SURE`). A guess must never overwrite lyrics; it waits for the user.
+- Write lyrics in batches: each transaction makes the lists on screen look again.
+- `Editor.songId` is fixed when the editor opens, because another song can begin meanwhile.
+- To close the keyboard, move the focus somewhere else. Android 8 gives a cleared focus straight back to the first text field.
+- Measured on the emulator with 10,000 songs that all have lyrics (release build): search 29 to 92 ms (median), but 200 to 320 ms for the first searches after a cold start. Look at that again with Baseline Profiles in Phase 8.
+- To test right-to-left on the emulator, set both `persist.sys.locale` and the system setting `system_locales` to `ar-EG`, wait 5 seconds, then `stop; start`.
 
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.

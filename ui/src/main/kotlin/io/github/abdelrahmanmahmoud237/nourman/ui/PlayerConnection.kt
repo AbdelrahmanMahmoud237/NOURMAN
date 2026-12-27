@@ -57,8 +57,8 @@ data class PlayerState(
 data class QueueItem(val key: Long, val songId: Long?, val title: String?, val artist: String?, val art: String?, val durationMs: Long?)
 
 sealed interface PlayerAction {
-    /** Replaces the queue and starts at [index]. */
-    data class PlaySongs(val songs: List<Song>, val index: Int = 0) : PlayerAction
+    /** Replaces the queue and starts at [index], [positionMs] into the song. */
+    data class PlaySongs(val songs: List<Song>, val index: Int = 0, val positionMs: Long = 0) : PlayerAction
     /** Replaces the queue and plays it in random order. */
     data class ShuffleSongs(val songs: List<Song>) : PlayerAction
     data class QueueSongs(val songs: List<Song>, val next: Boolean) : PlayerAction
@@ -123,7 +123,7 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         // Connecting takes a moment after the app starts. The last tap in that time must not get lost.
         val c = controller ?: run { early = action; return }
         when (action) {
-            is PlayerAction.PlaySongs -> scope.launch { play(c, action.songs, action.index) }
+            is PlayerAction.PlaySongs -> scope.launch { play(c, action.songs, action.index, action.positionMs) }
             is PlayerAction.ShuffleSongs -> scope.launch {
                 c.shuffleModeEnabled = true
                 play(c, action.songs, action.songs.indices.random())
@@ -171,13 +171,16 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
         publish(c, queue = action is PlayerAction.Move || action is PlayerAction.Remove, position = true)
     }
 
+    /** Plays if it is paused. */
+    fun play() { controller?.play() }
+
     fun release() = MediaController.releaseFuture(future)
 
     private fun skip(c: MediaController, index: Int) { c.seekToDefaultPosition(index); c.prepare() }
 
-    private suspend fun play(c: MediaController, songs: List<Song>, index: Int) {
+    private suspend fun play(c: MediaController, songs: List<Song>, index: Int, positionMs: Long = 0) {
         val items = withContext(Dispatchers.Default) { songs.map(::mediaItem) }
-        c.setMediaItems(items, index, C.TIME_UNSET)
+        c.setMediaItems(items, index, if (positionMs > 0) positionMs else C.TIME_UNSET)
         c.prepare()
         c.play()
         mutableRemoved.value = null

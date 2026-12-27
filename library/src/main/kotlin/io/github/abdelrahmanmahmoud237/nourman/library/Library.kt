@@ -17,12 +17,17 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.LrcInfo
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import java.io.IOException
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -55,6 +60,7 @@ class Library(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db by lazy { LibraryDatabase.open(app) }
     private val scanner by lazy { Scanner(db, AllSources(app)) }
+    private val lyrics by lazy { LyricsStore(db) }
     private val scanning = Mutex()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var last: ScanResult? = null
@@ -129,6 +135,69 @@ class Library(context: Context) {
     suspend fun songList(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): List<Song> =
         withContext(Dispatchers.IO) { db.browse().songList(Query.songs(scope, orders, filter).toRoom()) }
 
+    /** Everything that has the words of [text] in its names or lyrics. */
+    suspend fun search(text: String): SearchResults = lyrics.search(text)
+
+    /** The lyrics to show, or null if there are none. */
+    fun lyrics(songId: Long): Flow<SongLyrics?> = lyrics.of(songId)
+
+    /** Saves the user's version. Empty lyrics hide those of the file, and null goes back to them. Files stay as they are. */
+    suspend fun saveLyrics(songId: Long, changed: Lyrics?) = lyrics.save(songId, changed)
+
+    /** The lyrics of a song as the content of an LRC file. */
+    suspend fun lyricsFile(songId: Long, content: Lyrics): String =
+        Lrc.write(content, db.browse().songList(Query.songs(listOf(songId)).toRoom()).firstOrNull()?.lrcInfo() ?: LrcInfo())
+
+    /** Changes to the general look, and those that song makes on top. */
+    fun lyricsLook(): Flow<Map<String, String>> = app.listSettings.data.map { LyricsStyle.decode(it[LYRICS_LOOK]) }.distinctUntilChanged()
+    fun lyricsLook(songId: Long): Flow<Map<String, String>> = db.lyrics().look(songId).distinctUntilChanged().map(LyricsStyle::decode)
+    suspend fun setLyricsLook(changes: Map<String, String>) { app.listSettings.edit { it[LYRICS_LOOK] = LyricsStyle.encode(changes) } }
+    suspend fun setLyricsLook(songId: Long, changes: Map<String, String>) =
+        if (changes.isEmpty()) db.lyrics().deleteLook(songId) else db.lyrics().insert(LookRow(songId, LyricsStyle.encode(changes)))
+
+    /** How much later all lyrics are shown, to make up for headphones that play late. */
+    val lyricsDelayMs: Flow<Int> = app.listSettings.data.map { it[LYRICS_DELAY] ?: 0 }.distinctUntilChanged()
+    suspend fun setLyricsDelay(ms: Int) { app.listSettings.edit { it[LYRICS_DELAY] = ms } }
+
+    private val mutableImportState = MutableStateFlow<ImportState>(ImportState.Idle())
+    val importState: StateFlow<ImportState> = mutableImportState
+    private var importing: Job? = null
+
+    /** Imported files that need a decision. */
+    fun lyricsImports(): Flow<List<ImportedLyrics>> = lyrics.imports()
+    fun lyricsImportCount(): Flow<Int> = db.lyrics().importCount()
+    suspend fun decideImport(import: Long, songId: Long?) = lyrics.decide(import, songId)
+    suspend fun discardImports() = lyrics.discardImports()
+
+    /** Imports single files, or all lyrics files in the folder [tree] and the folders in it. */
+    fun importLyrics(files: List<Uri>) = import { files.map { file(it, LyricsStore.name(app.contentResolver, it), "") } }
+    fun importLyrics(tree: Uri) = import {
+        FolderSource(app.contentResolver, tree).list().filter { AudioFormats.isLyrics(it.name) }.map { file(it.uri, it.name, it.folder) }
+    }
+    /** What was imported so far stays. */
+    fun cancelImport() { importing?.cancel() }
+
+    private fun file(uri: Uri, name: String, folder: String) = LyricsStore.FileText(name, folder) { app.contentResolver.openInputStream(uri) }
+
+    private fun import(list: () -> List<LyricsStore.FileText>) {
+        if (importing?.isActive == true) return
+        mutableImportState.value = ImportState.Running(0, 0)
+        importing = scope.launch(Dispatchers.IO) {
+            var end = ImportState.Idle()
+            try {
+                val files = list()
+                end = lyrics.import(files) { mutableImportState.value = ImportState.Running(it, files.size) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // storage providers of other apps can throw anything
+                Log.w("nourman", "Import failed: ${e.javaClass.simpleName}")
+                end = ImportState.Idle(added = 0)
+            } finally {
+                mutableImportState.value = end
+            }
+        }
+    }
+
     fun songCount(): Flow<Int> = db.browse().songCount()
     fun brokenFiles(): Flow<List<BrokenFile>> = db.browse().broken()
 
@@ -197,6 +266,8 @@ class Library(context: Context) {
 
     private companion object {
         val GRID_COLUMNS = intPreferencesKey("grid.columns")
+        val LYRICS_LOOK = stringPreferencesKey("lyrics.look")
+        val LYRICS_DELAY = intPreferencesKey("lyrics.delay")
         val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420)
     }
 }

@@ -42,6 +42,13 @@ private fun grotesk(weight: Int) = Font(
 private val Grotesk = FontFamily(grotesk(300), grotesk(400), grotesk(500), grotesk(600))
 private val DmMono = FontFamily(Font(R.font.dm_mono))
 
+/** The app's own fonts for text the user designs. */
+object Fonts {
+    val mono: FontFamily get() = DmMono
+    /** Any weight from 100 to 900. */
+    fun grotesk(weight: Int) = FontFamily(io.github.abdelrahmanmahmoud237.nourman.theme.grotesk(weight))
+}
+
 /** Text sizes. Colors are left out on purpose: a style without one takes [Palette.text] in [Text]. */
 @Immutable
 data class Typography(

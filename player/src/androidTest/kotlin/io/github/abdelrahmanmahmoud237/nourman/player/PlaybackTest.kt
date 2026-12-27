@@ -126,6 +126,16 @@ class PlaybackTest {
         waitFor("end") { player.playbackState == Player.STATE_ENDED }
     }
 
+    /** The answer to the first jump arrives after the second was asked for, and must not win over it. */
+    @Test fun theLastOfTwoQuickJumpsWins() {
+        start("flac.flac")
+        waitFor("playing") { player.isPlaying }
+        repeat(8) {
+            main { player.seekTo(2400); player.seekTo(0) }
+            repeat(25) { Thread.sleep(8); assertTrue("jumped back", main { player.currentPosition } < 1500) }
+        }
+    }
+
     @Test fun skipsForwardAndBack() {
         start("flac.flac", "mp3.mp3", "opus.opus")
         waitFor("ready") { player.playbackState == Player.STATE_READY }

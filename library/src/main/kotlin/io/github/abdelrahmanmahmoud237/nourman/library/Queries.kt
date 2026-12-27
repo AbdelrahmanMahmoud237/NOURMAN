@@ -52,6 +52,23 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art"
 
         fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs(SONG, scope, orders, filter)
+        /** Songs whose title, artist or album have the words of [search]. Titles that begin with [text] come first. */
+        fun search(search: SearchText, text: String, limit: Int): Query {
+            val key = TextKey.of(text)
+            return Query(
+                "SELECT $SONG FROM song_search JOIN tracks t ON t.id = song_search.rowid JOIN files f ON f.id = t.fileId " +
+                    "LEFT JOIN albums a ON a.id = t.albumId WHERE song_search MATCH ? AND t.available " +
+                    "ORDER BY t.titleKey = ? DESC, t.titleKey LIKE ? ESCAPE '\\' DESC, bm25(song_search, 10.0, 4.0, 2.0), t.id LIMIT ?",
+                listOf(search.allWords(), key, escaped(key) + "%", limit.toLong()),
+            )
+        }
+
+        /** These songs, in no particular order. */
+        fun songs(ids: List<Long>) = Query(
+            "SELECT $SONG FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId " +
+                "WHERE t.available AND t.id IN (${ids.joinToString()})", emptyList(),
+        )
+
         fun songIds(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs("t.id", scope, orders, filter)
 
         private fun songs(columns: String, scope: Scope, orders: List<Order<SongSort>>, filter: Filter): Query {
@@ -74,7 +91,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             )
         }
 
-        fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter): Query {
+        fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter, limit: Int? = null): Query {
             val args = mutableListOf<Any>()
             // Songs without the property form one group with an empty key, shown last by name.
             val (id, name, nameKey, join) = when (kind) {
@@ -102,7 +119,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
                 "SELECT IFNULL(CAST($id AS TEXT), '') AS \"key\", $name AS name, $detail AS detail, COUNT(*) AS songs, " +
                     "SUM(t.durationMs) AS durationMs, $art AS art, $nameKey AS nameKey, MAX(t.year) AS year, MAX(t.added) AS added " +
                     "FROM tracks t $join WHERE ${where.joinToString(" AND ")} GROUP BY $id " +
-                    "ORDER BY ${order(orders.map { listOf(it.by.sql) to it.descending }, "nameKey")}", args,
+                    "ORDER BY ${order(orders.map { listOf(it.by.sql) to it.descending }, "nameKey")}" + if (limit == null) "" else " LIMIT $limit", args,
             )
         }
 
@@ -124,7 +141,9 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
         }
 
         private fun pattern(filter: Filter): String? = TextKey.of(filter.text).takeIf(String::isNotEmpty)
-            ?.let { "%" + it.replace(Regex("[\\\\%_]")) { m -> "\\" + m.value } + "%" }
+            ?.let { "%${escaped(it)}%" }
+
+        private fun escaped(key: String) = key.replace(Regex("[\\\\%_]")) { "\\" + it.value }
 
         /** Missing values go last in either direction. */
         private fun order(levels: List<Pair<List<String>, Boolean>>, last: String): String =

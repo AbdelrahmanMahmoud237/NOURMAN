@@ -51,12 +51,14 @@ internal class PlaybackEngine(
     private val entries = HashMap<Long, Entry>()
     private var playing: Entry? = null
     private var successor: Successor? = null
+    private var seeksSent = 0
 
     /** The source that was queued to follow a playlist entry. */
     private data class Successor(val after: Long, val sourceId: Long?)
 
     // Main thread only. Events from before the latest load are dropped.
     private var generation = 0
+    private var seeks = 0
 
     init { control.post(::start) }
 
@@ -118,9 +120,13 @@ internal class PlaybackEngine(
     fun setPitch(pitch: Float) = property("pitch", pitch.toString())
     fun setVolume(volume: Float) = property("volume", (volume * 100).toString())
 
-    fun seek(positionMs: Long) = onControl {
-        val from = playing?.source?.startMs ?: 0
-        Mpv.command(handle, arrayOf("seek", ((from + positionMs) / 1000.0).toString(), "absolute+exact"))
+    fun seek(positionMs: Long) {
+        val seek = ++seeks
+        onControl {
+            seeksSent = seek
+            val from = playing?.source?.startMs ?: 0
+            Mpv.command(handle, arrayOf("seek", ((from + positionMs) / 1000.0).toString(), "absolute+exact"))
+        }
     }
 
     fun requestAnchor() = onControl(::publishAnchor)
@@ -202,11 +208,15 @@ internal class PlaybackEngine(
 
     private fun publishAnchor() {
         val entry = playing ?: return
+        // Until a seek is done the position may be the old one. PLAYBACK_RESTART follows and brings the new one.
+        if (Mpv.getProperty(handle, "seeking") == "yes") return
+        val seek = seeksSent
         val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
         val moving = Mpv.getProperty(handle, "core-idle") == "no"
         val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
         val anchor = Anchor(((position * 1000).toLong() - entry.source.startMs).coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
-        publish(entry.generation) { listener.onAnchor(anchor) }
+        // Another seek may have been asked for since. The position before it must not win over it.
+        publish(entry.generation) { if (seek == seeks) listener.onAnchor(anchor) }
     }
 
     private fun openDescriptor(id: Long): Int = try {

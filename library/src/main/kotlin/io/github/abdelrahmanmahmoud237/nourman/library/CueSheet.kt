@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.library
 
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
 
 /** A parsed CUE sheet. Tracks of one file run from their start to the next track's start. */
 internal data class CueSheet(
@@ -64,17 +61,6 @@ internal data class CueSheet(
         /** mm:ss:ff with 75 frames per second. */
         private fun time(text: String?): Long? = text?.let(TIME::matchEntire)?.destructured?.let { (m, s, f) ->
             (m.toLong() * 60 + s.toLong()) * 1000 + f.toLong() * 1000 / 75
-        }
-
-        /** Sheets are UTF-8, UTF-16 with a mark, or an old Windows code page. */
-        fun decode(bytes: ByteArray): String {
-            fun at(i: Int) = bytes.getOrElse(i) { 0 }.toInt() and 0xFF
-            if (at(0) == 0xFF && at(1) == 0xFE || at(0) == 0xFE && at(1) == 0xFF) return String(bytes, Charsets.UTF_16)
-            return try {
-                Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-            } catch (_: CharacterCodingException) {
-                String(bytes, Charset.forName("windows-1252"))
-            }
         }
     }
 }

@@ -14,6 +14,7 @@
 #include <dsffile.h>
 #include <fileref.h>
 #include <flacfile.h>
+#include <id3v2tag.h>
 #include <matroskafile.h>
 #include <matroskaproperties.h>
 #include <mp4file.h>
@@ -23,6 +24,7 @@
 #include <opusfile.h>
 #include <shortenfile.h>
 #include <speexfile.h>
+#include <synchronizedlyricsframe.h>
 #include <tfilestream.h>
 #include <tpropertymap.h>
 #include <trueaudiofile.h>
@@ -108,6 +110,33 @@ bool encrypted(const TagLib::AudioProperties *p) {
     return false;
 }
 
+const TagLib::ID3v2::Tag *id3(TagLib::File *file) {
+    if (auto *f = dynamic_cast<TagLib::MPEG::File *>(file)) return f->ID3v2Tag();
+    if (auto *f = dynamic_cast<TagLib::RIFF::WAV::File *>(file)) return f->ID3v2Tag();
+    if (auto *f = dynamic_cast<TagLib::TrueAudio::File *>(file)) return f->ID3v2Tag();
+    return dynamic_cast<TagLib::ID3v2::Tag *>(file->tag());
+}
+
+// Lyrics with times, as time, unit separator, text, record separator. TagLib leaves these out of its properties.
+void add_synced(Pairs &out, TagLib::File *file, int rate) {
+    const auto *tag = id3(file);
+    if (!tag) return;
+    for (const auto *any : tag->frameList("SYLT")) {
+        const auto *frame = dynamic_cast<const TagLib::ID3v2::SynchronizedLyricsFrame *>(any);
+        // The first three kinds are "other", lyrics and spoken text. The rest is chords, events and the like.
+        if (!frame || frame->type() > 2) continue;
+        const bool frames = frame->timestampFormat() == TagLib::ID3v2::SynchronizedLyricsFrame::AbsoluteMpegFrames;
+        if (frames && rate <= 0) continue;
+        String text;
+        for (const auto &part : frame->synchedText()) {
+            long long ms = part.time;
+            if (frames) ms = ms * (rate >= 32000 ? 1152 : 576) * 1000 / rate;
+            text += String(std::to_string(ms)) + "\x1F" + part.text + "\x1E";
+        }
+        add(out, "~synced", text);
+    }
+}
+
 Pairs read(int fd, const std::string &name) {
     Pairs out;
     NamedStream stream(fd, name);  // owns fd
@@ -125,6 +154,7 @@ Pairs read(int fd, const std::string &name) {
         if (encrypted(p)) add(out, "~encrypted", 1);
     }
     if (ref.complexPropertyKeys().contains("PICTURE")) add(out, "~picture", 1);
+    add_synced(out, ref.file(), ref.audioProperties() ? ref.audioProperties()->sampleRate() : 0);
     for (const auto &[key, values] : ref.properties())
         for (const auto &value : values) add(out, key.toCString(true), value);
     return out;
