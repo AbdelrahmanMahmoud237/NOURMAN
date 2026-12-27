@@ -190,7 +190,8 @@ internal fun NearPage(
                     if (state.radio.phones.isNotEmpty()) item(key = "phones") { Text(stringResource(R.string.near_phones), Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp).semantics { heading() }, Nour.type.large) }
                     items(state.radio.phones, { it.address }) { PhoneRow(it) { send(NearAction.Call(it)) } }
                 }
-                if (state.peer == null) item(key = "foot") {
+                // A phone that is only lost for a moment has the app.
+                if (state.peer == null && step != Step.LOST) item(key = "foot") {
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
                         Help(stringResource(R.string.near_foot))
                         ways.shareApp?.let { TextButton(stringResource(R.string.send_app), icon = Icons.Share, onClick = it) }
