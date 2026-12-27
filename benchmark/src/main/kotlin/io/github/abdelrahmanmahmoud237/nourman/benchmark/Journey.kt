@@ -3,6 +3,7 @@ package io.github.abdelrahmanmahmoud237.nourman.benchmark
 
 import android.graphics.Point
 import android.os.Build
+import android.os.SystemClock
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -113,15 +114,17 @@ internal fun MacrobenchmarkScope.fling(times: Int = 2) {
     for (direction in listOf(Direction.DOWN, Direction.UP)) repeat(times) { flingOnce(direction) }
 }
 
-private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 3) {
+private fun MacrobenchmarkScope.flingOnce(direction: Direction, tries: Int = 5) {
     val list = device.wait(Until.findObject(By.scrollable(true)), 2000) ?: return
     try {
         // Away from the edges, where Android has gestures of its own.
         list.setGestureMargin(device.displayWidth / 5)
         list.fling(direction)
     } catch (e: StaleObjectException) {
-        // The list was replaced in the meantime, for example because the scan found songs.
-        if (tries > 1) flingOnce(direction, tries - 1) else throw e
+        // The list was replaced in the meantime, for example because the scan found songs, or because a page had only begun to load.
+        if (tries == 1) throw e
+        SystemClock.sleep(500)
+        flingOnce(direction, tries - 1)
     }
     device.waitForIdle()
 }

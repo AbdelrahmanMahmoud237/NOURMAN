@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -117,20 +120,28 @@ abstract class WholeApp {
     internal fun sees(text: String) = nodes(text).fetchSemanticsNodes().isNotEmpty()
     /** What was opened last is also the last in the tree. It may lie further down on its page. */
     internal fun tap(text: String) {
-        if (!sees(text)) scrollTo(text)
+        if (!sees(text) && !scrollTo(text, onlyDown = true)) scrollTo(text, onlyDown = false)
+        // It can be there, but below the edge of the screen.
+        runCatching { nodes(text).onLast().performScrollTo() }
         nodes(text).onLast().performClick()
         rule.waitForIdle()
     }
-    private fun scrollTo(text: String) {
-        val lists = rule.onAllNodes(hasScrollToNodeAction())
-        lists.fetchSemanticsNodes().indices.first { runCatching { lists[it].performScrollToNode(hasText(text, substring = true)) }.isSuccess }
+    /** The list that was opened last is the last in the tree. With [onlyDown], those that turn pages stay where they are. */
+    private fun scrollTo(text: String, onlyDown: Boolean): Boolean {
+        val lists = rule.onAllNodes(if (onlyDown) hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) else hasScrollToNodeAction())
+        return lists.fetchSemanticsNodes().indices.reversed().any { runCatching { lists[it].performScrollToNode(hasText(text, substring = true)) }.isSuccess }
+    }
+    /** Waits for [sign]. On a small screen, or with large text, it may lie further down on its page. */
+    private fun find(sign: String, what: String) {
+        rule.waitForIdle()
+        if (runCatching { rule.waitUntil(2_000) { sees(sign) } }.isFailure) until(what) { sees(sign) || scrollTo(sign, onlyDown = true) }
     }
 
     /** Looks at the page in every form, once [sign] can be seen. */
     internal fun look(name: String, sign: String) {
         for (now in Form.entries) {
             form = now
-            until("$sign on $name in $now") { sees(sign) }
+            find(sign, "$sign on $name in $now")
             rule.audit("$name in $now", rule.densityOf(now))
             rule.picture("page-$name-${now.ordinal}-${now.name.lowercase()}")
         }
@@ -140,7 +151,7 @@ abstract class WholeApp {
 
     /** The same for one form only. */
     internal fun see(name: String, sign: String) {
-        until("$sign on $name") { sees(sign) }
+        find(sign, "$sign on $name")
         rule.audit(name, rule.densityOf(Form.USUAL))
         rule.picture("page-$name")
     }

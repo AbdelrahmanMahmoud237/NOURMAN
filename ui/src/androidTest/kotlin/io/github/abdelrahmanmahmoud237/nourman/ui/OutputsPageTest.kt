@@ -29,6 +29,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.player.Output
 import io.github.abdelrahmanmahmoud237.nourman.player.Place
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -112,6 +113,9 @@ class OutputsPageTest {
         assertEquals(listOf(OutputAction.SetVolume("phone", 45), OutputAction.SetTrim("phone", -60)), sent)
     }
 
+    /** A finger is only as exact as the pixels of the screen, which is at most one step. */
+    private fun assertTrim(ms: Int) = assertTrue("$ms: $sent", abs((sent.last() as OutputAction.SetTrim).ms - ms) <= 5)
+
     /** The picture above the list does the same as the list. */
     @Test fun moonsAnswerAFinger() {
         val density = rule.densityOf(Form.USUAL).density
@@ -131,7 +135,7 @@ class OutputsPageTest {
         page.performTouchInput { up() }
         rule.waitForIdle()
         assertTrue("nothing else happens: $sent", sent.all { it is OutputAction.SetTrim && it.key == "buds" })
-        assertEquals(OutputAction.SetTrim("buds", 250), sent.last())
+        assertTrim(250)
         assertTrue("the sound follows meanwhile: $sent", sent.size > 1)
         sent.clear()
 
@@ -140,7 +144,7 @@ class OutputsPageTest {
         for (ms in 240 downTo -100 step 10) page.performTouchInput { moveTo(spot(2, ms)) }
         page.performTouchInput { up() }
         rule.waitForIdle()
-        assertEquals(OutputAction.SetTrim("buds", -100), sent.last())
+        assertTrim(-100)
         sent.clear()
 
         page.performTouchInput { down(spot(2, -100)); up() }
