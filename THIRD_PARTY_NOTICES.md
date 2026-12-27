@@ -1,6 +1,6 @@
 # Third-party notices
 
-Planned native components for Phase 1. Exact source hashes are pinned in the native build scripts.
+Native components. Exact source hashes are pinned in [native/versions.sh](native/versions.sh).
 
 | Component | Version | License |
 |---|---|---|
@@ -12,6 +12,7 @@ Planned native components for Phase 1. Exact source hashes are pinned in the nat
 | FreeType | 2.15.0 | FTL or GPL-2.0 |
 | HarfBuzz | 15.2.0 | MIT |
 | FriBidi | 1.0.18 | LGPL-2.1-or-later |
-| TagLib | 2.3.2 | LGPL-2.1 or MPL-1.1 |
 
-AndroidX, Kotlin, Media3, Room and Coil are Apache-2.0.
+AndroidX, Kotlin, Media3 and Guava are Apache-2.0.
+
+Monkey's Audio (3-clause BSD) and Musepack tools are used only to create test files and are not part of the app.

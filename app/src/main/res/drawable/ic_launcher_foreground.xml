@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NM monogram: N in the wordmark's gray, M in white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#8A8D91" android:pathData="M27,40h5l10,18v-18h5v28h-5l-10,-18v18h-5z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M53,40h5l8.5,15l8.5,-15h5v28h-5v-19l-8.5,15l-8.5,-15v19h-5z" />
+</vector>
