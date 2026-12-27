@@ -115,7 +115,7 @@ jobs:
           arch: x86_64
           ram-size: 2048M
           disable-animations: true
-          script: ./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest --continue -Pnourman.abis=x86_64
+          script: ./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :ui:connectedDebugAndroidTest --continue -Pnourman.abis=x86_64
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:

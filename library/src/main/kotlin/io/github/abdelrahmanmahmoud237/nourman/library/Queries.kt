@@ -6,10 +6,17 @@ package io.github.abdelrahmanmahmoud237.nourman.library
 data class Song(
     val id: Long, val title: String, val artist: String?, val album: String?, val durationMs: Long, val codec: String,
     val track: Int?, val uri: String, val startMs: Long, val endMs: Long?,
+    /** Identifies the picture for [Library.artwork]. Null if there is none. Changes when the picture may have changed. */
+    val art: String?,
 )
 
 /** An album, artist, genre, folder or year. A null [name] means the songs that lack one. */
-data class Group(val key: String, val name: String?, val detail: String?, val songs: Int, val durationMs: Long)
+data class Group(val key: String, val name: String?, val detail: String?, val songs: Int, val durationMs: Long, val art: String?)
+
+/** What the player shows about one song beyond its names. */
+data class SongDetails(
+    val albumId: Long?, val favorite: Boolean, val codec: String, val lossless: Boolean, val bits: Int, val sampleRate: Int, val bitrate: Int,
+)
 
 data class BrokenFile(val name: String, val folder: String, val problem: Problem)
 
@@ -18,6 +25,7 @@ sealed interface Scope {
     data object All : Scope
     data object RecentlyAdded : Scope
     data object MostPlayed : Scope
+    data object Favorites : Scope
     /** One group of [kind], identified by [Group.key]. */
     data class In(val kind: GroupKind, val key: String) : Scope
 }
@@ -39,7 +47,9 @@ data class Filter(val text: String = "", val losslessOnly: Boolean = false)
 /** Builds the browsing queries. Values from the user are always bound, never part of the SQL. */
 internal class Query private constructor(val sql: String, val args: List<Any>) {
     companion object {
-        private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs"
+        private const val ART = "CASE WHEN f.art OR f.cover IS NOT NULL THEN t.id || '-' || (f.modified + f.coverModified) END"
+        private const val CERTAIN_ART = "CASE WHEN f.art = $HAS_ART OR f.cover IS NOT NULL THEN $ART END"
+        private const val SONG = "t.id, t.title, t.artist, a.name AS album, t.durationMs, t.codec, t.track, f.uri, t.startMs, t.endMs, $ART AS art"
 
         fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs(SONG, scope, orders, filter)
         fun songIds(scope: Scope, orders: List<Order<SongSort>>, filter: Filter) = songs("t.id", scope, orders, filter)
@@ -50,6 +60,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             when (scope) {
                 Scope.All, Scope.RecentlyAdded -> Unit
                 Scope.MostPlayed -> where += "t.plays > 0"
+                Scope.Favorites -> where += "t.favorite"
                 is Scope.In -> where += inGroup(scope, args)
             }
             if (filter.losslessOnly) where += "t.lossless"
@@ -67,7 +78,7 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             val args = mutableListOf<Any>()
             // Songs without the property form one group with an empty key, shown last by name.
             val (id, name, nameKey, join) = when (kind) {
-                GroupKind.ALBUM -> listOf("g.id", "g.name", "g.nameKey", "LEFT JOIN albums g ON g.id = t.albumId")
+                GroupKind.ALBUM -> listOf("g.id", "g.name", "g.nameKey", "JOIN files f ON f.id = t.fileId LEFT JOIN albums g ON g.id = t.albumId")
                 GroupKind.ALBUM_ARTIST -> listOf("g.id", "g.name", "g.key", "LEFT JOIN artists g ON g.id = t.albumArtistId")
                 GroupKind.ARTIST -> listOf(
                     "g.id", "g.name", "g.key",
@@ -83,12 +94,13 @@ internal class Query private constructor(val sql: String, val args: List<Any>) {
             // Albums show their artist, unless their songs disagree on it.
             val detail = if (kind != GroupKind.ALBUM) "NULL"
                 else "CASE WHEN COUNT(DISTINCT t.albumArtistId) = 1 THEN (SELECT name FROM artists WHERE id = t.albumArtistId) END"
+            val art = if (kind == GroupKind.ALBUM) "COALESCE(MIN($CERTAIN_ART), MIN($ART))" else "NULL"
             val where = mutableListOf("t.available")
             if (filter.losslessOnly) where += "t.lossless"
             pattern(filter)?.let { where += "$nameKey LIKE ? ESCAPE '\\'"; args += it }
             return Query(
                 "SELECT IFNULL(CAST($id AS TEXT), '') AS \"key\", $name AS name, $detail AS detail, COUNT(*) AS songs, " +
-                    "SUM(t.durationMs) AS durationMs, $nameKey AS nameKey, MAX(t.year) AS year, MAX(t.added) AS added " +
+                    "SUM(t.durationMs) AS durationMs, $art AS art, $nameKey AS nameKey, MAX(t.year) AS year, MAX(t.added) AS added " +
                     "FROM tracks t $join WHERE ${where.joinToString(" AND ")} GROUP BY $id " +
                     "ORDER BY ${order(orders.map { listOf(it.by.sql) to it.descending }, "nameKey")}", args,
             )

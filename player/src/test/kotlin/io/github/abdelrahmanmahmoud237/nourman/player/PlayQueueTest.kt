@@ -43,15 +43,35 @@ class PlayQueueTest {
         assertTrue(seen != seen.sortedBy(String::toInt))
     }
 
-    @Test fun `items added while shuffled are still played`() {
-        val q = queue("a", "b", "c")
+    @Test fun `turning shuffle off restores the order and keeps the current one`() {
+        val q = queue(*Array(20) { "$it" }, start = 5)
         q.setShuffled(true)
-        q.moveTo(q.nextIndex(auto = true)!!)
-        q.add(0, listOf("x", "y"))
-        val rest = mutableSetOf<String>()
-        while (true) { q.moveTo(q.nextIndex(auto = true) ?: break); rest += q.current }
-        assertTrue(rest.containsAll(listOf("x", "y")))
-        assertEquals(3, rest.size)
+        q.moveTo(7)
+        val current = q.current
+        q.setShuffled(false)
+        assertEquals(List(20) { "$it" }, q.items)
+        assertEquals(current, q.current)
+    }
+
+    @Test fun `items queued next while shuffled play next and stay after shuffle ends`() {
+        val q = queue("a", "b", "c", "d")
+        q.setShuffled(true)
+        q.add(1, listOf("x", "y"))
+        q.add(6, listOf("z"))
+        assertEquals(listOf("a", "x", "y"), q.items.take(3))
+        assertEquals("z", q.items.last())
+        q.remove(2, 3)
+        q.setShuffled(false)
+        assertEquals(listOf("a", "x", "b", "c", "d", "z"), q.items)
+    }
+
+    @Test fun `a new queue is shuffled too while shuffle is on`() {
+        val q = queue("a")
+        q.setShuffled(true)
+        q.set(List(20) { "$it" }, 9)
+        assertEquals("9", q.current)
+        assertEquals(0, q.currentIndex)
+        assertTrue(q.items != q.items.sortedBy(String::toInt))
     }
 
     @Test fun `adding before the current item keeps it current`() {

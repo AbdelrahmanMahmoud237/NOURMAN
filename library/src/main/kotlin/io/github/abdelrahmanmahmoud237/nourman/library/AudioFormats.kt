@@ -16,6 +16,14 @@ object AudioFormats {
     internal fun extension(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     internal fun isAudio(name: String) = extension(name) in EXTENSIONS
     internal fun isModule(name: String) = extension(name) in MODULES
+    private val COVER = Regex("(cover|folder|front|album)\\.(jpe?g|png|webp)")
+    private val COVER_ORDER = listOf("cover", "folder", "front", "album")
+
+    /** How well a file name fits a folder's picture. Lower is better, null means not at all. */
+    internal fun coverRank(name: String): Int? =
+        COVER.matchEntire(name.lowercase(Locale.ROOT))?.let { COVER_ORDER.indexOf(it.groupValues[1]) }
+
+    internal fun isWanted(name: String) = isAudio(name) || isCue(name) || coverRank(name) != null
     internal fun isCue(name: String) = extension(name) == "cue"
 
     /** Folds the many PCM and DSD variants FFmpeg names into one each. */

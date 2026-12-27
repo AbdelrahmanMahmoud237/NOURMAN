@@ -18,6 +18,17 @@ Native components. Exact source hashes are pinned in [native/versions.sh](native
 
 TagLib and utfcpp are pinned in [library/src/main/cpp/CMakeLists.txt](library/src/main/cpp/CMakeLists.txt).
 
+## Fonts
+
+Unchanged files from google/fonts at commit `ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9`. The license texts ship inside the app, in [theme/src/main/assets/licenses](theme/src/main/assets/licenses).
+
+| Font | License | SHA-256 |
+|---|---|---|
+| Hanken Grotesk | OFL-1.1 | `813b3f8fa0965405669a89b38e51bbefd95eef6b8e20d1cb2d8c10cce062662f` |
+| DM Mono | OFL-1.1 | `55b4c98f123daebb3ed27947ba47b2af00554fc6284d639a540bcef5e6258ad2` |
+
+## Libraries
+
 AndroidX (including Room, Paging, DataStore and WorkManager), Kotlin, Media3 and Guava are Apache-2.0.
 
 Monkey's Audio (3-clause BSD) and Musepack tools are used only to create test files and are not part of the app.

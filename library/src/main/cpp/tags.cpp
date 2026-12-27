@@ -124,8 +124,32 @@ Pairs read(int fd, const std::string &name) {
         add(out, "~bitrate", p->bitrate());
         if (encrypted(p)) add(out, "~encrypted", 1);
     }
+    if (ref.complexPropertyKeys().contains("PICTURE")) add(out, "~picture", 1);
     for (const auto &[key, values] : ref.properties())
         for (const auto &value : values) add(out, key.toCString(true), value);
+    return out;
+}
+
+TagLib::ByteVector picture(int fd, const std::string &name) {
+    NamedStream stream(fd, name);  // owns fd
+    if (!stream.isOpen()) return {};
+    stream.seek(0);
+    TagLib::FileRef ref(&stream, false);
+    if (ref.isNull() || !ref.file()->isValid()) return {};
+    TagLib::ByteVector best;
+    for (const auto &map : ref.complexProperties("PICTURE")) {
+        const auto data = map.value("data").toByteVector();
+        const bool front = map.value("pictureType").toString() == "Front Cover";
+        if (!data.isEmpty() && (best.isEmpty() || front)) best = data;
+        if (front && !best.isEmpty()) break;
+    }
+    return best;
+}
+
+std::string utf8(JNIEnv *env, jstring s) {
+    const char *chars = env->GetStringUTFChars(s, nullptr);
+    std::string out = chars ? chars : "";
+    if (chars) env->ReleaseStringUTFChars(s, chars);
     return out;
 }
 
@@ -140,9 +164,7 @@ jstring to_java(JNIEnv *env, const String &s) {
 // Returns key, value, key, value... or null if TagLib does not know the file. The descriptor stays open.
 extern "C" JNIEXPORT jobjectArray JNICALL Java_io_github_abdelrahmanmahmoud237_nourman_library_TagLib_read(
     JNIEnv *env, jclass, jint fd, jstring name) {
-    const char *chars = env->GetStringUTFChars(name, nullptr);
-    std::string file_name = chars ? chars : "";
-    if (chars) env->ReleaseStringUTFChars(name, chars);
+    const std::string file_name = utf8(env, name);
     int own = dup(fd);
     if (own < 0) return nullptr;
     Pairs pairs;
@@ -159,4 +181,22 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_io_github_abdelrahmanmahmoud237_n
         env->DeleteLocalRef(s);
     }
     return out;
+}
+
+// Returns the picture's file content, or null. The descriptor stays open.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_abdelrahmanmahmoud237_nourman_library_TagLib_picture(
+    JNIEnv *env, jclass, jint fd, jstring name) {
+    const std::string file_name = utf8(env, name);
+    int own = dup(fd);
+    if (own < 0) return nullptr;
+    try {
+        const auto data = picture(own, file_name);
+        if (data.isEmpty()) return nullptr;
+        const auto size = static_cast<jsize>(data.size());
+        jbyteArray out = env->NewByteArray(size);
+        if (out) env->SetByteArrayRegion(out, 0, size, reinterpret_cast<const jbyte *>(data.data()));
+        return out;
+    } catch (const std::exception &) {
+        return nullptr;
+    }
 }
