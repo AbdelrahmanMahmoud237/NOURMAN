@@ -88,7 +88,15 @@ What you hear adds up to statistics that never leave the phone, except in a back
 Player (from a strip to a large card with the next songs), Eclipse (the cover as a moon on your wallpaper; a tap plays or pauses), Tonight's moon, Listening this week, and Jump back in. They use the colors of the app, and you choose how much of your wallpaper shines through. Add them on your home screen, or under More, Home screen widgets.
 
 ## Together
-<!-- pictures -->
+<p>
+  <img src="docs/media/outputs.jpg" width="24%" alt="Outputs as moons that circle the cover, each on an orbit of its own">
+  <img src="docs/media/finding.jpg" width="24%" alt="Phones nearby as moons around this phone, the closer the fuller">
+  <img src="docs/media/together.jpg" width="24%" alt="Two phones in step: a total eclipse with its corona, 3 ms apart">
+  <img src="docs/media/sending.jpg" width="24%" alt="Songs travel in an arc from one phone to the other">
+</p>
+
+The app's own pages, drawn on a computer with made-up phones and songs.
+
 ### Several outputs at once
 Under More, Outputs, or with the button at the top of the player. What can play now circles the cover as moons: tap one to switch it on. The speaker, headphones with a cable, USB, HDMI and one Bluetooth device can play at the same time.
 
