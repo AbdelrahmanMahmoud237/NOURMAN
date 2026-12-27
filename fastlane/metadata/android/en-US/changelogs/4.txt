@@ -1,0 +1,4 @@
+• Outputs: speaker, cable, USB and a Bluetooth device play at the same time, each with its own volume and timing, if the phone allows it
+• Phones nearby: two phones with NOURMAN play the same song in step, connected over Bluetooth
+• Send many songs at once to a phone nearby, or pass them on with another app
+• None of it needs the internet. New is the permission for nearby devices, and only that page asks for it

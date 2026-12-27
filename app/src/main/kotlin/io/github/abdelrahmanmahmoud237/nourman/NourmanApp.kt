@@ -4,12 +4,20 @@ package io.github.abdelrahmanmahmoud237.nourman
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.work.Configuration
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.library.ScanState
+import io.github.abdelrahmanmahmoud237.nourman.near.BluetoothRadio
+import io.github.abdelrahmanmahmoud237.nourman.near.LastPhone
+import io.github.abdelrahmanmahmoud237.nourman.near.MusicShelf
+import io.github.abdelrahmanmahmoud237.nourman.near.Near
+import io.github.abdelrahmanmahmoud237.nourman.near.NearHost
+import io.github.abdelrahmanmahmoud237.nourman.near.NearService
+import io.github.abdelrahmanmahmoud237.nourman.player.Ensemble
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackHost
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.player.Storage
@@ -17,6 +25,7 @@ import io.github.abdelrahmanmahmoud237.nourman.ui.Appearance
 import io.github.abdelrahmanmahmoud237.nourman.ui.AppearanceHost
 import io.github.abdelrahmanmahmoud237.nourman.ui.Backup
 import io.github.abdelrahmanmahmoud237.nourman.ui.Covers
+import io.github.abdelrahmanmahmoud237.nourman.ui.NearMusic
 import io.github.abdelrahmanmahmoud237.nourman.ui.WidgetHost
 import io.github.abdelrahmanmahmoud237.nourman.ui.Widgets
 import io.github.abdelrahmanmahmoud237.nourman.ui.toMediaItem
@@ -28,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Creates what lives as long as the process. Everything here must be cheap: it runs before the first frame. */
-class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, WidgetHost, Configuration.Provider {
+class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, WidgetHost, NearHost, Configuration.Provider {
     override val library by lazy { Library(this) }
     val covers by lazy { Covers(this, library::artwork) }
     override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
@@ -66,6 +75,11 @@ class NourmanApp : Application(), LibraryHost, AppearanceHost, PlaybackHost, Wid
     override val appearance by lazy { Appearance(this, library) }
     override val widgets by lazy { Widgets(this, library, covers, appearance) }
     override fun onPlayer(player: Player?) = widgets.setPlayer(player)
+    override val near by lazy {
+        val main = CoroutineScope(SupervisorJob() + Dispatchers.Main + Storage.handler)
+        Near(BluetoothRadio(this), NearMusic(this, library), MusicShelf(this), LastPhone(this, background), main, Dispatchers.IO, SystemClock::elapsedRealtimeNanos, { NearService.start(this) })
+    }
+    override fun onEnsemble(ensemble: Ensemble?) { near.ensemble = ensemble }
     val backup by lazy { Backup(this, library, playerSettings, appearance) }
 
     override fun onLeftAt(mediaId: String, positionMs: Long) { mediaId.toLongOrNull()?.let { library.setLeftAt(it, positionMs) } }

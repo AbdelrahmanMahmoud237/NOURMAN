@@ -25,8 +25,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerState(
     val count: Int = 0,
@@ -42,6 +44,8 @@ data class PlayerState(
     val queueVersion: Int = 0,
     /** Goes up when the position jumps, so that a paused screen reads it again. */
     val positionVersion: Int = 0,
+    /** Another phone decides what plays here. It can be asked to go on or jump, but not to change its queue. */
+    val follows: Boolean = false,
 ) {
     /** The queue is kept in play order, shuffled or not. */
     val nextIndex: Int? get() = when {
@@ -95,6 +99,10 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
     private val mutableRemoved = MutableStateFlow<Removed?>(null)
     val removed: StateFlow<Removed?> = mutableRemoved
 
+    private val mutableDeclined = MutableStateFlow(0)
+    /** Goes up when something was wanted that only the phone this one follows can do. */
+    val declined: StateFlow<Int> = mutableDeclined
+
     private val future = MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java)))
         .buildAsync()
     private var controller: MediaController? = null
@@ -142,15 +150,10 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
     fun send(action: PlayerAction) {
         // Connecting takes a moment after the app starts. The last tap in that time must not get lost.
         val c = controller ?: run { early = action; return }
+        if (state.value.follows && changesQueue(action)) { mutableDeclined.value++; return }
         when (action) {
-            is PlayerAction.PlaySongs -> scope.launch {
-                if (action.inOrder) c.shuffleModeEnabled = false
-                play(c, action.songs, action.index, action.positionMs)
-            }
-            is PlayerAction.ShuffleSongs -> scope.launch {
-                c.shuffleModeEnabled = true
-                play(c, action.songs, action.songs.indices.random())
-            }
+            is PlayerAction.PlaySongs -> scope.launch { play(c, action.songs, action.index, action.positionMs, if (action.inOrder) false else null) }
+            is PlayerAction.ShuffleSongs -> scope.launch { play(c, action.songs, action.songs.indices.random(), shuffled = true) }
             is PlayerAction.QueueSongs -> scope.launch {
                 val items = withContext(Dispatchers.Default) { action.songs.map(Song::toMediaItem) }
                 c.addMediaItems(if (action.next && c.mediaItemCount > 0) c.currentMediaItemIndex + 1 else c.mediaItemCount, items)
@@ -201,12 +204,30 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
 
     private fun skip(c: MediaController, index: Int) { c.seekToDefaultPosition(index); c.prepare() }
 
-    private suspend fun play(c: MediaController, songs: List<Song>, index: Int, positionMs: Long = 0) {
+    /** What the player of this phone does with its own queue. Playing other songs is not one of these, because that ends following. */
+    private fun changesQueue(action: PlayerAction) = when (action) {
+        is PlayerAction.QueueSongs, is PlayerAction.AddFiles, is PlayerAction.Move, is PlayerAction.Remove, PlayerAction.Clear, PlayerAction.ToggleShuffle, PlayerAction.ChangeRepeat -> true
+        PlayerAction.Undo -> removed.value?.title != null
+        else -> false
+    }
+
+    /** The ids of the songs in the queue, in its order. */
+    fun songIds(): List<Long> = controller?.run { List(mediaItemCount) { getMediaItemAt(it).mediaId.toLongOrNull() } }.orEmpty().filterNotNull().distinct()
+
+    /** [shuffled] turns that on or off. Null leaves it as it is. */
+    private suspend fun play(c: MediaController, songs: List<Song>, index: Int, positionMs: Long = 0, shuffled: Boolean? = null) {
+        val followed = state.value.follows
+        if (shuffled != null && !followed) c.shuffleModeEnabled = shuffled
         val items = withContext(Dispatchers.Default) { songs.map(Song::toMediaItem) }
         c.setMediaItems(items, index, if (positionMs > 0) positionMs else C.TIME_UNSET)
         c.prepare()
         c.play()
         mutableRemoved.value = null
+        // A phone that followed another one gets its own player back with this. Only that one can shuffle.
+        if (shuffled != null && followed) {
+            withTimeoutOrNull(BACK_MS) { state.first { !it.follows } }
+            c.shuffleModeEnabled = shuffled
+        }
     }
 
     private suspend fun add(c: MediaController, uris: List<Uri>) {
@@ -255,10 +276,14 @@ class PlayerConnection(context: Context, private val scope: CoroutineScope) {
             error = p.playerError?.message,
             queueVersion = old.queueVersion + if (queue) 1 else 0,
             positionVersion = old.positionVersion + if (position) 1 else 0,
+            follows = !p.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE),
         )
     }
 
-    private companion object { const val RESTART_MS = 3000L }
+    private companion object {
+        const val RESTART_MS = 3000L
+        const val BACK_MS = 3000L
+    }
 }
 
 private const val KEY = "key"

@@ -40,6 +40,8 @@ import io.github.abdelrahmanmahmoud237.nourman.library.Scope
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -181,6 +183,21 @@ class HomeScreenTest {
         list().performScrollToNode(hasAnyDescendant(hasText(text(R.string.mix_unheard))))
         rule.picture("home-new-1")
         for (part in listOf(R.string.jump_back_in, R.string.this_week)) assertTrue(text(part), rule.onAllNodesWithText(text(part)).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** The first thing that anybody sees of the app. The moon needs no music. */
+    @Test fun withoutMusicThereIsTheMoon() {
+        BundledSQLiteDriver().open(context.getDatabasePath("library.db").path).use { db -> for (table in listOf("tracks", "recents", "listens")) db.execSQL("DELETE FROM $table") }
+        show()
+        untilWhole()
+        val lit = text(R.string.moon_lit, NumberFormat.getPercentInstance().format(((Dial.light(Dial.of(Home.sky(Home.night(LocalDateTime.now()).first))) * 100).roundToInt() / 100f).toDouble()))
+        for (now in Form.entries) {
+            form = now
+            until("the moon in $now") { rule.onAllNodesWithContentDescription(lit).fetchSemanticsNodes().isNotEmpty() }
+            rule.audit("no music in $now", rule.densityOf(now))
+            rule.picture("home-none-${now.name.lowercase()}")
+        }
+        assertTrue(rule.onAllNodesWithContentDescription(text(R.string.play_tonight)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun aFewSongsAreNotPromisedToTheMoon() {

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 12 and 13 open their own list of outputs through this part of the system. -->
+    <queries>
+        <package android:name="com.android.systemui" />
+    </queries>
+
     <application>
         <!-- Lets the app the user shares a picture with read this picture, and nothing else. -->
         <provider

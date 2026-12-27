@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: native/prebuilt/${{ matrix.abi }}
-          key: native-${{ matrix.abi }}-${{ hashFiles('native/build.sh', 'native/versions.sh') }}
+          key: native-${{ matrix.abi }}-${{ hashFiles('native/build.sh', 'native/versions.sh', 'native/patches/*') }}
       - name: Install build tools
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -94,8 +94,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, target: default }
-          - { api: 36, target: google_apis }
+          - { api: 26, target: default, gpu: swiftshader_indirect }
+          # With the older renderer this emulator dies now and then when only the edge of a large glow is in view.
+          - { api: 36, target: google_apis, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-java@v6.3.0
@@ -115,7 +116,8 @@ jobs:
           arch: x86_64
           ram-size: 2048M
           disable-animations: true
-          script: ./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :ui:connectedDebugAndroidTest --continue -Pnourman.abis=x86_64
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
+          script: ./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :near:connectedDebugAndroidTest :ui:connectedDebugAndroidTest --continue -Pnourman.abis=x86_64
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -163,7 +165,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: another/place/nourman/native-checked
-          key: native-checked-${{ hashFiles('another/place/nourman/native/build.sh', 'another/place/nourman/native/versions.sh') }}
+          key: native-checked-${{ hashFiles('another/place/nourman/native/build.sh', 'another/place/nourman/native/versions.sh', 'another/place/nourman/native/patches/*') }}
       - name: Build libmpv and FFmpeg again and compare
         if: steps.checked.outputs.cache-hit != 'true'
         run: |

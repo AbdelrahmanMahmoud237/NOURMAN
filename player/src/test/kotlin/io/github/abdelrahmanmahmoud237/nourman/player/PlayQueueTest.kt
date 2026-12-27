@@ -32,6 +32,17 @@ class PlayQueueTest {
         assertEquals(2, q.previousIndex())
     }
 
+    @Test fun `tells what follows by itself`() {
+        val q = queue("a", "b", "c", start = 1)
+        assertEquals(listOf("b", "c"), q.ahead(5))
+        assertEquals(listOf("b"), q.ahead(1))
+        q.repeat = RepeatMode.ALL
+        assertEquals(listOf("b", "c", "a", "b"), q.ahead(4))
+        q.repeat = RepeatMode.ONE
+        assertEquals(listOf("b", "b", "b"), q.ahead(3))
+        assertEquals(emptyList<String>(), PlayQueue<String>().ahead(3))
+    }
+
     @Test fun `shuffle plays every item once and keeps the current one`() {
         val q = queue(*Array(20) { "$it" }, start = 5)
         q.setShuffled(true)

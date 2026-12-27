@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
+    abstract fun twins(): TwinsDao
     abstract fun scan(): ScanDao
     abstract fun lyrics(): LyricsDao
     abstract fun playlists(): PlaylistDao
@@ -221,6 +222,20 @@ internal interface BrowseDao {
 
     @Sql("SELECT f.uri, f.location, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
     suspend fun artSource(song: Long): ArtSource?
+}
+
+/** For recognizing the songs of another phone. */
+@Dao
+internal interface TwinsDao {
+    @Sql(
+        "SELECT t.id, f.hash, f.size, t.startMs, t.title, t.artist, a.name AS album, t.durationMs, f.name, f.uri, f.cue IS NOT NULL AS shared " +
+            "FROM tracks t JOIN files f ON f.id = t.fileId LEFT JOIN albums a ON a.id = t.albumId WHERE t.available AND t.id IN (:songs)",
+    )
+    suspend fun files(songs: List<Long>): List<FiledSong>
+    @Sql("SELECT t.id, f.hash, f.size, t.startMs FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.available AND f.hash IN (:hashes)")
+    suspend fun byHash(hashes: List<String>): List<FileMark>
+    @Sql("SELECT t.id, t.titleKey, t.artistKey, a.name AS album, t.durationMs FROM tracks t LEFT JOIN albums a ON a.id = t.albumId WHERE t.available AND t.titleKey IN (:titles)")
+    suspend fun byTitle(titles: List<String>): List<NameMark>
 }
 
 internal data class KeyedId(val id: Long, val key: String)

@@ -88,20 +88,21 @@ fun SignButton(
     Alignment.Center,
 ) { sign() }
 
-/** [active] marks a choice that is on; leave it null for a plain action. */
+/** [active] marks a choice that is on; leave it null for a plain action. The [main] one of several actions stands out. */
 @Composable
-fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, active: Boolean? = null, onClick: () -> Unit) {
+fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, active: Boolean? = null, main: Boolean = false, onClick: () -> Unit) {
     val colors = Nour.colors
     Row(
         modifier.clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
-            .border(1.dp, if (active == true) colors.accent else colors.line, Nour.shape)
+            .border(1.dp, if (active == true || main) colors.accent else colors.line, Nour.shape)
             .semantics { if (active != null) toggleableState = ToggleableState(active) }
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp),
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp, vertical = 4.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
-        val tint = when (active) { true -> colors.accent; false -> colors.muted; null -> colors.text }
+        val tint = when (active) { true -> colors.accent; false -> colors.muted; null -> if (main) colors.accent else colors.text }
         if (icon != null) Icon(icon, tint, 18.dp)
-        Text(label, style = Nour.type.small, color = tint)
+        // Large text may need a second line, but words stay whole.
+        Text(label, style = Nour.type.small, color = tint, lines = if (' ' in label) 2 else 1)
     }
 }
 

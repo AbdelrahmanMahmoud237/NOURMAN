@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +64,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -144,6 +148,35 @@ class SheetState internal constructor(private val scope: CoroutineScope, open: B
             return available
         }
     }
+}
+
+/**
+ * Lets [follower] have what is left when the lists inside have come to their end, but only while a finger moves them. Screen readers,
+ * the wheel of a mouse and the keys of a keyboard scroll as well, but they never let go: what they pulled would stay halfway.
+ */
+@Composable
+internal fun Modifier.followsLists(follower: NestedScrollConnection): Modifier {
+    val hand = remember(follower) { Hand(follower) }
+    return pointerInput(hand) { hand.watch(this) }.nestedScroll(hand)
+}
+
+private class Hand(private val follower: NestedScrollConnection) : NestedScrollConnection by follower {
+    private var isThere = false
+
+    suspend fun watch(input: PointerInputScope) = coroutineScope {
+        var leaving: Job? = null
+        input.awaitPointerEventScope {
+            while (true) {
+                if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) { leaving?.cancel(); isThere = true }
+                // A list hears of the last movement a little later than this.
+                else if (isThere && leaving?.isActive != true) leaving = launch { delay(100); isThere = false }
+            }
+        }
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (isThere) follower.onPreScroll(available, source) else Offset.Zero
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        if (isThere) follower.onPostScroll(consumed, available, source) else Offset.Zero
 }
 
 @Composable

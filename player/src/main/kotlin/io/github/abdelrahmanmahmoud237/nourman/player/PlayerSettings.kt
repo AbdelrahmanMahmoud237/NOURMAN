@@ -40,6 +40,8 @@ class PlayerSettings(context: Context) {
     /** The user's own equalizer settings. */
     val presets: StateFlow<List<Preset>> = mutablePresets
     val sleep: StateFlow<Sleep?> = mutableSleep
+    /** Where the music comes out. */
+    val outputs = Outputs(context, scope)
 
     init {
         scope.launch {

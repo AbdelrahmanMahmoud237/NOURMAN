@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.abdelrahmanmahmoud237.nourman.near.NearService
 import io.github.abdelrahmanmahmoud237.nourman.player.PlaybackService
 import io.github.abdelrahmanmahmoud237.nourman.ui.Arrival
 import io.github.abdelrahmanmahmoud237.nourman.ui.Entry
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
         connection = PlayerConnection(this, lifecycleScope)
         if (savedInstanceState == null) arrive(intent)
         moonrise.take(this, back = savedInstanceState != null)
-        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, app.appearance, app.backup, arrival, moonrise) }
+        setContent { NourmanUi(library, lyrics, connection, app.covers, app.playerSettings, app.appearance, app.backup, arrival, moonrise, app.near) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Permissions can change in the system settings while the app is in the background.
@@ -58,12 +59,13 @@ class MainActivity : ComponentActivity() {
         arrive(intent)
     }
 
-    /** The notification leads to the player, a widget or shortcut perhaps to a list, and the launcher icon to wherever the user was. */
+    /** The notification leads to the player, the one of the phones nearby to their page, a widget or shortcut perhaps to a list, and the launcher icon to wherever the user was. */
     private fun arrive(intent: Intent) {
         val list = intent.getStringExtra(Entry.LIST)
         if (intent.getBooleanExtra(Entry.TONIGHT, false)) (application as NourmanApp).widgets.playTonight()
         if (list != null) library.send(LibraryAction.OpenList(list))
-        if (list != null || intent.getBooleanExtra(PlaybackService.EXTRA_OPEN_PLAYER, false)) arrival = Arrival(toPlayer = list == null)
+        if (intent.getBooleanExtra(NearService.EXTRA_OPEN_NEAR, false)) arrival = Arrival(toPlayer = false, toNear = true)
+        else if (list != null || intent.getBooleanExtra(PlaybackService.EXTRA_OPEN_PLAYER, false)) arrival = Arrival(toPlayer = list == null)
     }
 
     override fun onDestroy() {

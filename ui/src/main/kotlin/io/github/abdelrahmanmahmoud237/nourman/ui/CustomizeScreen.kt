@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -190,7 +189,7 @@ internal fun CustomizeScreen(appearance: Appearance, backup: Backup, connection:
                 key(part, page) {
                     val list = rememberLazyListState()
                     val entrance = rememberEntrance(sheet.hasCome())
-                    LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), list, WindowInsets.ime.asPaddingValues()) {
+                    LazyColumn(Modifier.weight(1f).followsLists(sheet.listConnection), list, WindowInsets.ime.asPaddingValues()) {
                         if (part == Part.LOOK && height < 480.dp) item { top() }
                         when (part) {
                             Part.LOOK -> arriving(entrance) {

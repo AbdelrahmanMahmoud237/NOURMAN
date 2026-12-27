@@ -90,6 +90,8 @@ sealed interface ListNotice {
     data object StartedOver : ListNotice
     /** Too little is known about a song to find others like it. */
     data object NothingSimilar : ListNotice
+    /** Another app gets so many songs in one go and not more. */
+    data class SharedSome(val songs: Int) : ListNotice
 }
 
 /** A playlist that is being made or renamed. [songs] go into it at once. A smart one also has [rules], and so does a [vibe]. */
@@ -137,6 +139,8 @@ data class LibraryUi(
     val options: Playlist? = null,
     /** The songs that wait for the user to choose a playlist or vibes. */
     val adding: List<Long> = emptyList(),
+    /** Songs are being picked for a phone nearby. A tap selects them and does not play them. */
+    val picking: Boolean = false,
     /** Grows each time a list should go back to its beginning. */
     val rewinds: Int = 0,
 ) {
@@ -169,6 +173,7 @@ data class LibraryUi(
         selected.isNotEmpty() -> copy(selected = emptySet())
         filtering -> copy(filters = filters - list)
         trail.isNotEmpty() -> copy(trail = trail.dropLast(1), search = if (screen == Screen.SEARCH) "" else search)
+        picking -> copy(picking = false)
         tab != bar.first() -> copy(tab = bar.first())
         else -> null
     }
@@ -244,6 +249,9 @@ sealed interface LibraryAction {
     data class ToggleSelected(val row: Long) : LibraryAction
     data object SelectAll : LibraryAction
     data object ClearSelection : LibraryAction
+    /** Begins to pick songs for a phone nearby, or ends that. */
+    data class PickSongs(val on: Boolean) : LibraryAction
+    data class Tell(val notice: ListNotice) : LibraryAction
     data class SortSongs(val by: SongSort) : LibraryAction
     data class SortGroups(val by: GroupSort) : LibraryAction
     data class AddFolder(val tree: Uri) : LibraryAction
@@ -564,6 +572,11 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
                 mutableState.update { it.copy(selected = all) }
             }
             LibraryAction.ClearSelection -> mutableState.update { it.copy(selected = emptySet()) }
+            is LibraryAction.PickSongs -> {
+                mutableState.update { it.copy(picking = action.on, selected = emptySet(), panel = null) }
+                if (action.on) send(LibraryAction.OpenTab(Tab.SONGS))
+            }
+            is LibraryAction.Tell -> mutableState.update { it.copy(notice = action.notice) }
             is LibraryAction.SortSongs -> launch {
                 val scope = state.value.songs ?: return@launch
                 library.setSongOrders(scope, next(library.songOrders(scope).first(), action.by))
@@ -583,6 +596,9 @@ class LibraryViewModel(application: Application, saved: SavedStateHandle) : Andr
             LibraryAction.Back -> mutableState.update { it.back() ?: it }
         }
     }
+
+    /** Where the files of these songs are, for other apps. Songs from one long file have the same. */
+    suspend fun files(songs: List<Long>): List<Uri> = library.songsById(songs).mapNotNull { it?.uri }.distinct().map(Uri::parse)
 
     /** All songs of the list on screen, in its order. */
     suspend fun currentSongs(): List<Song> {

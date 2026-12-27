@@ -98,11 +98,11 @@ class VibeScreenTest {
         }
         rule.setContent {
             CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {
-                NourTheme {
+                Keyless { NourTheme {
                     val state by connection.state.collectAsState()
                     LibraryScreen(model, connection, state, {}, {}, {})
                     Drawer(model, rememberSheetState(), onTop = true)
-                }
+                } }
             }
         }
         until("the songs are there") { rule.onAllNodesWithText("Song A").fetchSemanticsNodes().isNotEmpty() }
@@ -164,7 +164,7 @@ class VibeScreenTest {
         assertEquals("AB", songs("Calm"))
         rule.onNodeWithText("Song C").performTouchInput { longClick() }
         tap("Song D")
-        rule.onNodeWithContentDescription(text(R.string.add_to_playlist)).performClick()
+        rule.onNodeWithContentDescription(text(R.string.add_or_send)).performClick()
         until("the vibes are offered") { shown(text(R.string.tab_vibes)) }
         tap(text(R.string.tab_vibes))
         until("Calm is offered") { shown(text(R.string.always)) }

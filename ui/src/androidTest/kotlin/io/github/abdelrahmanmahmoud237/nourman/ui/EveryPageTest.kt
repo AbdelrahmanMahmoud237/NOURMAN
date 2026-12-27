@@ -9,137 +9,35 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.FrameLayout
-import androidx.activity.ComponentActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.core.view.doOnLayout
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewModelScope
-import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.GroupKind
-import io.github.abdelrahmanmahmoud237.nourman.library.Library
 import io.github.abdelrahmanmahmoud237.nourman.library.MixKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
-import io.github.abdelrahmanmahmoud237.nourman.library.Rule
-import io.github.abdelrahmanmahmoud237.nourman.library.Rules
-import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
-import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
-import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** The whole app with music in it, page by page. Each must fit every kind of screen, and all of its controls must have a name and room for a finger. */
 @RunWith(AndroidJUnit4::class)
-class EveryPageTest {
-    @get:org.junit.Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val library = Library(context)
-    private val host = Host(context, library)
-    private val settings = PlayerSettings(context)
-    private val scope = CoroutineScope(Dispatchers.Main)
-    private lateinit var model: LibraryViewModel
-    private lateinit var words: LyricsViewModel
-    private lateinit var connection: PlayerConnection
-    private var form by mutableStateOf(Form.USUAL)
-    private var keyboard by mutableStateOf(false)
-    private var arrival by mutableStateOf<Arrival?>(null)
-    private var moonrise by mutableStateOf<Moonrise?>(null)
-
-    @Before fun fill() {
-        runBlocking { library.playlists.first().forEach { library.deletePlaylist(it.id) } }
-        val sound = silence(context)
-        fillShelves(context) { db ->
-            db.execSQL("UPDATE files SET uri = '$sound'")
-            db.execSQL("UPDATE tracks SET durationMs = 60000, year = 1970 + id, favorite = id % 4 = 0, plays = id")
-            db.execSQL("UPDATE tracks SET title = 'A song whose name is much too long for one line on any phone' WHERE id = 7")
-            db.execSQL("DELETE FROM song_search")
-            db.execSQL("INSERT INTO song_search (rowid, title, artist, album) SELECT t.id, t.title, 'Artist', a.name FROM tracks t JOIN albums a ON a.id = t.albumId")
-            db.execSQL("UPDATE files SET missing = 1 WHERE id = 5")
-            db.execSQL("UPDATE files SET problem = 'DRM' WHERE id = 4")
-        }
-        runBlocking {
-            val folder = library.createPlaylist("Out and about", PlaylistKind.FOLDER, null)
-            library.addToPlaylist(library.createPlaylist("Long drives", PlaylistKind.SONGS, folder), (6L..30).toList())
-            library.addToPlaylist(library.createPlaylist("Rain", PlaylistKind.SONGS, null), (7L..18).toList())
-            library.createPlaylist("Lively and not heard for long", PlaylistKind.SMART, null, Rules(rules = listOf(Rule(Field.ENERGY, Check.AT_LEAST, "40"))))
-            library.saveLyrics(7, Lrc.parse((0..20).joinToString("\n") { "[00:%02d.00]Line $it of the song, ${if (it % 3 == 0) "longer than the others so that it needs two lines" else "short"}".format(it * 2) }))
-            library.addDefaultVibes()
-        }
-        // A run that was cut off may have left its look behind.
-        host.appearance.update { Custom() }
-        rule.runOnUiThread {
-            model = LibraryViewModel(host, SavedStateHandle())
-            words = LyricsViewModel(host)
-            connection = PlayerConnection(context, scope)
-        }
-        // The real keyboard of a small test device would push the page away. How a keyboard covers a page is made up, too: see Formed.
-        rule.runOnUiThread { rule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING) }
-        val covers = drawnCovers(context)
-        val backup = Backup(context, library, settings, host.appearance)
-        rule.setContent { Formed(form, keyboard) { NourmanUi(model, words, connection, covers, settings, host.appearance, backup, arrival, moonrise) } }
-    }
-
-    @After fun end() {
-        host.appearance.update { Custom() }
-        rule.runOnUiThread { connection.send(PlayerAction.Clear); model.viewModelScope.cancel(); words.viewModelScope.cancel(); connection.release(); scope.cancel() }
-        runBlocking { library.listening.clear(); library.playlists.first().forEach { library.deletePlaylist(it.id) }; library.vibes.first().forEach { library.deleteVibe(it.id) } }
-    }
-
-    private fun until(what: String, check: () -> Boolean) = try { rule.waitUntil(10_000, check) } catch (e: Throwable) { throw AssertionError("Never happened: $what", e) }
-    private fun send(action: LibraryAction) = rule.runOnUiThread { model.send(action) }
-    private fun text(id: Int, vararg values: Any) = context.getString(id, *values)
-    private fun nodes(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
-    /** What was opened last is also the last in the tree. It may lie further down on its page. */
-    private fun tap(text: String) {
-        val lists = rule.onAllNodes(hasScrollToNodeAction())
-        if (nodes(text).fetchSemanticsNodes().isEmpty()) lists.fetchSemanticsNodes().indices.first { runCatching { lists[it].performScrollToNode(hasText(text, substring = true)) }.isSuccess }
-        nodes(text).onLast().performClick()
-        rule.waitForIdle()
-    }
-
-    /** Looks at the page in every form, once [sign] can be seen. */
-    private fun look(name: String, sign: String) {
-        for (now in Form.entries) {
-            form = now
-            until("$sign on $name in $now") { nodes(sign).fetchSemanticsNodes().isNotEmpty() }
-            rule.audit("$name in $now", rule.densityOf(now))
-            rule.picture("page-$name-${now.ordinal}-${now.name.lowercase()}")
-        }
-        form = Form.USUAL
-        rule.waitForIdle()
-    }
-
+class EveryPageTest : WholeApp() {
     /** Shows what Android shows while an app starts: the icon in the middle of everything. */
     private fun start(gone: () -> Unit): Moonrise {
         val rise = Moonrise()
@@ -354,18 +252,14 @@ class EveryPageTest {
         }
     }
 
-    private fun play() {
-        rule.runOnUiThread { connection.send(PlayerAction.PlaySongs(runBlocking { library.songsById((6L..40).toList()).filterNotNull() }, 1)) }
-        until("the song plays") { connection.state.value.isPlaying }
-        rule.runOnUiThread { connection.send(PlayerAction.SeekTo(24_000)); connection.send(PlayerAction.PlayPause) }
-        until("the song pauses") { !connection.state.value.isPlaying }
-    }
-
     @Test fun player() {
         play()
         look("player-mini", text(R.string.moon_of_mix))
         arrival = Arrival(true)
         look("player-full", text(R.string.close_player))
+        tap(text(R.string.outputs))
+        look("player-outputs", text(R.string.two_pairs))
+        tap(text(R.string.close))
         tap(text(R.string.queue))
         look("player-queue", text(R.string.close_queue))
         tap(text(R.string.close_queue))

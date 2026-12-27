@@ -24,6 +24,9 @@ Gapless playback, crossfade, equalizer with ten bands plus free bands, ReplayGai
 <b>Playlists and vibes</b>
 Playlists by hand or by rules, in folders, with M3U import and export. The app can estimate tempo and energy on the phone and sort songs into vibes. These are estimates and can be wrong.
 
+<b>Together</b>
+Two phones that lie next to each other play the same song in step, each from its own files, or send songs to each other over Bluetooth. The speaker, a cable, USB and a Bluetooth device can play at the same time, as far as your phone allows it.
+
 <b>Your look</b>
 Colors, gradients, pictures, fonts, corners, layout and gestures. A warning appears when text gets hard to read. Five home screen widgets use the same colors.
 

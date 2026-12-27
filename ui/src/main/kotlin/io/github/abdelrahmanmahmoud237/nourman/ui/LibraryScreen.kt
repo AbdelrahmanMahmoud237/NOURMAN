@@ -98,7 +98,9 @@ import kotlinx.coroutines.launch
 @Stable
 internal class Desk(
     val model: LibraryViewModel, val connection: PlayerConnection, private val scope: CoroutineScope,
-    val openSound: () -> Unit, val openDesign: (Target) -> Unit, val openLyrics: () -> Unit, val openOrbit: (Int) -> Unit,
+    val openSound: () -> Unit, val openDesign: (Target) -> Unit, val openLyrics: () -> Unit, val openOrbit: (Int) -> Unit, val openOutputs: () -> Unit,
+    /** Opens the page of the phones nearby, perhaps with songs to send. Null where there is no such page. */
+    val openNear: ((List<Long>?) -> Unit)?,
 ) {
     fun send(action: LibraryAction) = model.send(action)
 
@@ -109,6 +111,16 @@ internal class Desk(
             val songs = model.currentSongs().filter { !selectedOnly || it.key in selected }
             if (songs.isNotEmpty()) connection.send(action(songs))
             if (selectedOnly) send(LibraryAction.ClearSelection)
+        }
+    }
+
+    /** Puts the songs of the list on screen, or the selected ones, on the tray for a phone nearby. */
+    fun passOn(selectedOnly: Boolean) {
+        scope.launch {
+            val selected = model.state.value.selected
+            val songs = model.currentSongs().filter { !selectedOnly || it.key in selected }.map { it.id }.distinct()
+            if (selectedOnly) send(LibraryAction.PickSongs(false))
+            if (songs.isNotEmpty()) openNear?.invoke(songs)
         }
     }
 
@@ -161,14 +173,15 @@ internal class Desk(
 
 /** The library. Leaves room at the bottom for the closed player. */
 @Composable
-fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onDesign: (Target) -> Unit, onOpenLyrics: () -> Unit, onOpenOrbit: (Int) -> Unit = {}) {
+fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player: PlayerState, onOpenSound: () -> Unit, onDesign: (Target) -> Unit, onOpenLyrics: () -> Unit, onOpenOrbit: (Int) -> Unit = {}, onOpenOutputs: () -> Unit = {}, onNear: ((List<Long>?) -> Unit)? = null) {
     val ui by model.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val sound by rememberUpdatedState(onOpenSound)
     val design by rememberUpdatedState(onDesign)
     val lyrics by rememberUpdatedState(onOpenLyrics)
     val orbit by rememberUpdatedState(onOpenOrbit)
-    val desk = remember(model, connection) { Desk(model, connection, scope, { sound() }, { design(it) }, { lyrics() }, { orbit(it) }) }
+    val outputs by rememberUpdatedState(onOpenOutputs)
+    val desk = remember(model, connection, onNear) { Desk(model, connection, scope, { sound() }, { design(it) }, { lyrics() }, { orbit(it) }, { outputs() }, onNear) }
     val deck = rememberDeckState(ui.bar.indexOf(ui.tab).coerceAtLeast(0), ui.bar)
     val atRoot = ui.trail.isEmpty()
     var wasAtRoot by remember { mutableStateOf(atRoot) }
@@ -178,7 +191,9 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
         if (to >= 0) if (atRoot && wasAtRoot) deck.go(to) else deck.put(to)
     }
     LaunchedEffect(atRoot) { wasAtRoot = atRoot }
-    val within = ui.selected.isNotEmpty() || ui.filtering
+    val within = ui.selected.isNotEmpty() || ui.filtering || atRoot && ui.picking
+    // Whoever picks songs for a phone nearby came from its page, and goes back there.
+    val stopPicking = { model.send(LibraryAction.PickSongs(false)); onNear?.invoke(null) ?: Unit }
     // On a turned phone the closed player stands beside the bar, because there is no room for both on top of each other.
     val beside = isWide()
     val mini by animateDpAsState(if (player.count > 0 && !beside) MiniHeight else 0.dp, Nour.settle(), label = "mini")
@@ -191,7 +206,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
             ) { page ->
                 Box(Modifier.fillMaxSize().sidesPadding()) { if (page.top == null) Lists(desk, page, player, deck) else Opened(desk, page, player) }
             }
-            BackHandler(within) { model.send(LibraryAction.Back) }
+            BackHandler(within) { if (ui.selected.isEmpty() && !ui.filtering) stopPicking() else model.send(LibraryAction.Back) }
             // From another list the way out leads over the first one, as in other apps.
             PredictiveBackHandler(atRoot && !within && ui.tab != ui.bar.first()) { events ->
                 try {
@@ -202,7 +217,7 @@ fun LibraryScreen(model: LibraryViewModel, connection: PlayerConnection, player:
                     throw e
                 }
             }
-            Notices(ui, model::send)
+            Notices(ui, stopPicking, model::send)
             Spacer(Modifier.height(mini))
             Row {
                 Spacer(Modifier.fillMaxWidth(part))
@@ -370,11 +385,13 @@ private fun List<Playlist>.inside(folder: Playlist): List<Playlist> = listOf(fol
 
 /** What can be done with an opened group or playlist. */
 @Composable
-private fun Buttons(desk: Desk, ui: LibraryUi, vibe: String?) = PlayRow(desk::playAll, crowded = ui.place?.kind == PlaylistKind.FOLDER) {
+private fun Buttons(desk: Desk, ui: LibraryUi, vibe: String?) = PlayRow(desk::playAll, crowded = ui.place?.kind == PlaylistKind.FOLDER || !vibe.isNullOrEmpty()) {
     FilterButton(ui, desk::send)
     // A smart playlist has its order in its rules.
     if (ui.place?.kind != PlaylistKind.SMART) SortButton(desk::send)
     if (!vibe.isNullOrEmpty()) EditVibe(desk.model, vibe)
+    // A playlist has this among its options.
+    if (ui.place == null && desk.openNear != null) IconButton(Icons.Near, stringResource(R.string.near_pass_on)) { desk.passOn(false) }
     ui.place?.let { place ->
         if (place.kind == PlaylistKind.FOLDER) IconButton(Icons.Add, stringResource(R.string.new_here)) { desk.send(LibraryAction.Show(Panel.NEW)) }
         IconButton(Icons.More, stringResource(R.string.playlist_options)) { desk.send(LibraryAction.ShowOptions(place)) }
@@ -424,9 +441,10 @@ private fun FilterBar(ui: LibraryUi, send: (LibraryAction) -> Unit) = Column {
 
 @Composable
 private fun SelectionBar(desk: Desk, ui: LibraryUi) {
-    // While the bar rolls away nothing is selected any more, but the number must not change to 0.
+    // While the bar rolls away nothing is selected any more, but the number must not change to 0, nor the buttons to others.
     var count by remember { mutableIntStateOf(ui.selected.size) }
-    if (ui.selected.isNotEmpty()) count = ui.selected.size
+    var picking by remember { mutableStateOf(ui.picking) }
+    if (ui.selected.isNotEmpty()) { count = ui.selected.size; picking = ui.picking }
     Row(
         Modifier.fillMaxWidth().barGround().statusBarsPadding().height(BarHeight).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -434,10 +452,15 @@ private fun SelectionBar(desk: Desk, ui: LibraryUi) {
         IconButton(Icons.Close, stringResource(R.string.clear_selection), Modifier.weight(1f)) { desk.send(LibraryAction.ClearSelection) }
         val spoken = pluralStringResource(R.plurals.selected, count, count)
         Box(Modifier.weight(1f)) { Text("$count", Modifier.semantics { contentDescription = spoken }, Nour.type.mono) }
+        if (picking) {
+            IconButton(Icons.SelectAll, stringResource(R.string.select_all)) { desk.send(LibraryAction.SelectAll) }
+            TextButton(stringResource(R.string.near_pass), Modifier.padding(horizontal = 8.dp), Icons.Near, main = true) { desk.passOn(true) }
+            return@Row
+        }
         IconButton(Icons.Play, stringResource(R.string.play), Modifier.weight(1f)) { desk.queueSelected(null) }
         IconButton(Icons.PlayNext, stringResource(R.string.play_next), Modifier.weight(1f)) { desk.queueSelected(true) }
         IconButton(Icons.AddToQueue, stringResource(R.string.add_to_queue), Modifier.weight(1f)) { desk.queueSelected(false) }
-        IconButton(Icons.Playlist, stringResource(R.string.add_to_playlist), Modifier.weight(1f)) { desk.send(LibraryAction.AddSelected) }
+        IconButton(Icons.Playlist, stringResource(R.string.add_or_send), Modifier.weight(1f)) { desk.send(LibraryAction.AddSelected) }
         if (ui.place != null && ui.place?.kind != PlaylistKind.SMART)
             IconButton(Icons.Remove, stringResource(R.string.remove_from_playlist), Modifier.weight(1f)) { desk.send(LibraryAction.RemoveEntries(ui.selected)) }
         IconButton(Icons.SelectAll, stringResource(R.string.select_all), Modifier.weight(1f)) { desk.send(LibraryAction.SelectAll) }

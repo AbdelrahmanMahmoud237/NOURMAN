@@ -83,18 +83,24 @@ internal fun MorePage(desk: Desk, ui: LibraryUi) {
     val others = LocalCustom.current.tabs.shown - ui.bar.toSet()
     val whole = AppFile.isWhole(LocalContext.current)
     PlainPage(desk, ui, R.string.more) { entrance ->
-        items(others.size, { others[it].name }) { MoreRow(others[it].icon, stringResource(others[it].label), entrance, 1 + it) { desk.send(LibraryAction.OpenTab(others[it])) } }
-        item { Text("", Modifier.padding(top = 8.dp)) }
-        item { MoreRow(Icons.Sound, stringResource(R.string.sound_and_sleep), entrance, 2 + others.size, onClick = desk.openSound) }
-        item { MoreRow(Icons.Appearance, stringResource(R.string.customize), entrance, 3 + others.size) { desk.openDesign(Target()) } }
-        if (desk.model.widgets != null) item { MoreRow(Icons.Home, stringResource(R.string.widgets), entrance, 4 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.WIDGETS)) } }
-        item { MoreRow(Icons.Folder, stringResource(R.string.sources), entrance, 5 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) } }
-        item {
-            MoreRow(
-                Icons.Lyrics, stringResource(R.string.import_lyrics), entrance, 6 + others.size, if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null,
-            ) { desk.send(LibraryAction.OpenScreen(Screen.LYRICS)) }
+        var rows = 0
+        fun row(icon: Glyph, label: Int, detail: (@Composable () -> String?)? = null, onClick: () -> Unit) {
+            val place = ++rows
+            item(label) { MoreRow(icon, stringResource(label), entrance, place, detail?.invoke(), onClick) }
         }
-        if (whole) item { MoreRow(Icons.Share, stringResource(R.string.send_app), entrance, 7 + others.size) { desk.send(LibraryAction.OpenScreen(Screen.SEND)) } }
+        fun gap() = item { Text("", Modifier.padding(top = 8.dp)) }
+        // Who hears the music comes first, because that is about now.
+        row(Icons.Outputs, R.string.outputs, onClick = desk.openOutputs)
+        desk.openNear?.let { open -> row(Icons.Near, R.string.near) { open(null) } }
+        gap()
+        for (tab in others) row(tab.icon, tab.label) { desk.send(LibraryAction.OpenTab(tab)) }
+        gap()
+        row(Icons.Sound, R.string.sound_and_sleep, onClick = desk.openSound)
+        row(Icons.Appearance, R.string.customize) { desk.openDesign(Target()) }
+        if (desk.model.widgets != null) row(Icons.Home, R.string.widgets) { desk.send(LibraryAction.OpenScreen(Screen.WIDGETS)) }
+        row(Icons.Folder, R.string.sources) { desk.send(LibraryAction.OpenScreen(Screen.SOURCES)) }
+        row(Icons.Lyrics, R.string.import_lyrics, { if (open > 0) pluralStringResource(R.plurals.import_open, open, open) else null }) { desk.send(LibraryAction.OpenScreen(Screen.LYRICS)) }
+        if (whole) row(Icons.Share, R.string.send_app) { desk.send(LibraryAction.OpenScreen(Screen.SEND)) }
     }
 }
 

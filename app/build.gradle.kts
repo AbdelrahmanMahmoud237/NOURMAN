@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.abdelrahmanmahmoud237.nourman"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.10.1"
+        versionCode = 4
+        versionName = "0.11.0"
         // Other libraries ship more ABIs than libmpv is built for.
         ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
     }
@@ -50,6 +50,7 @@ android {
 
 dependencies {
     implementation(project(":library"))
+    implementation(project(":near"))
     implementation(project(":player"))
     implementation(project(":ui"))
     implementation(platform(libs.compose.bom))
@@ -98,8 +99,8 @@ abstract class CheckPermissions : DefaultTask() {
     @TaskAction fun check() {
         val used = Regex("uses-permission[^>]*android:name=\"([^\"]+)\"")
             .findAll(manifest.get().asFile.readText()).map { it.groupValues[1] }.toList()
-        val banned = used.filter { "INTERNET" in it || "NETWORK" in it || "WIFI" in it }
-        if (banned.isNotEmpty()) throw GradleException("Network permissions are not allowed: $banned")
+        val banned = used.filter { name -> listOf("INTERNET", "NETWORK", "WIFI", "LOCATION").any { it in name } }
+        if (banned.isNotEmpty()) throw GradleException("The app promises to do without these permissions: $banned")
         marker.get().asFile.writeText(used.joinToString("\n"))
     }
 }

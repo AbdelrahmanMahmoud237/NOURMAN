@@ -40,6 +40,9 @@ internal class PlaybackEngine(
     /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
 
+    /** What is heard [at] a time of [SystemClock.elapsedRealtimeNanos]. Just after a change of songs the position can lie before the beginning. */
+    class Heard(val id: Long, val positionMs: Double, val at: Long)
+
     interface Listener {
         /** [entry] identifies this one playing of the source, for [setNext]. */
         fun onStarted(id: Long, entry: Long)
@@ -73,6 +76,7 @@ internal class PlaybackEngine(
     private var volume = 1f
     private var mix = 1f
     private var fading: Runnable? = null
+    private var starting: Runnable? = null
 
     /** Where the last seek goes, in the file, and when it was sent. */
     private class Target(val positionMs: Long, val at: Long)
@@ -107,6 +111,7 @@ internal class PlaybackEngine(
     fun load(current: Source, next: Source?, startMs: Long, paused: Boolean) {
         val gen = ++generation
         onControl {
+            forgetStart()
             Mpv.setProperty(handle, "pause", if (paused) "yes" else "no")
             forgetPending()
             successor = Successor(append(current, gen, "replace", startMs), next?.id)
@@ -134,6 +139,7 @@ internal class PlaybackEngine(
     fun stop() {
         generation++
         onControl {
+            forgetStart()
             Mpv.command(handle, arrayOf("stop"))
             forgetPending()
         }
@@ -142,8 +148,31 @@ internal class PlaybackEngine(
     /** True if the source is being read from the storage that Android calls [volume], such as 1A2B-3C4D. */
     fun reads(id: Long, volume: String) = paths[id]?.contains("/$volume/") == true
 
-    fun setPaused(paused: Boolean) = property("pause", if (paused) "yes" else "no")
+    fun setPaused(paused: Boolean) = onControl { forgetStart(); Mpv.setProperty(handle, "pause", if (paused) "yes" else "no") }
+
+    /** Goes on [at] a time of [SystemClock.elapsedRealtimeNanos], or at once if that has passed. [done] learns when that was. */
+    fun startAt(at: Long, done: (Long) -> Unit) {
+        val gen = generation
+        onControl {
+            forgetStart()
+            val start = Runnable {
+                starting = null
+                if (handle == 0L) return@Runnable
+                Mpv.setProperty(handle, "pause", "no")
+                val now = SystemClock.elapsedRealtimeNanos()
+                publish(gen) { done(now) }
+            }
+            starting = start
+            control.postDelayed(start, ((at - SystemClock.elapsedRealtimeNanos()) / 1_000_000).coerceAtLeast(0))
+        }
+    }
+
+    private fun forgetStart() { starting?.let(control::removeCallbacks); starting = null }
+
     fun setSpeed(speed: Float) = property("speed", speed.toString())
+    fun setSpeed(speed: Double) = property("speed", speed.toString())
+    /** Without it a change of the speed also changes the pitch. Tiny changes are smoother that way. */
+    fun setPitchCorrection(on: Boolean) = property("audio-pitch-correction", if (on) "yes" else "no")
     fun setPitch(pitch: Float) = property("pitch", pitch.toString())
     fun setVolume(volume: Float) = onControl { this.volume = volume; applyVolume() }
 
@@ -178,6 +207,11 @@ internal class PlaybackEngine(
         Mpv.setProperty(handle, "replaygain-fallback", if (leveling == Leveling.OFF) "0" else "$untagged")
     }
 
+    fun adjust(sound: Sound) {
+        setLeveling(sound.leveling, sound.levelingGain, sound.untaggedGain)
+        setEqualizer(sound.equalizer)
+    }
+
     /** Adjusts the filters that run already where possible, because new ones interrupt the sound for a moment. */
     fun setEqualizer(equalizer: Equalizer) = onControl {
         val new = equalizer.filters()
@@ -208,6 +242,34 @@ internal class PlaybackEngine(
     fun property(name: String): String? = if (handle == 0L) null else Mpv.getProperty(handle, name)
 
     fun requestAnchor() = onControl(::publishAnchor)
+
+    /** Tells what is heard right now, or null if mpv does not know that at the moment. */
+    fun measure(done: (Heard?) -> Unit) {
+        val gen = generation
+        onControl {
+            val heard = playing?.takeIf { it.generation == gen }?.let { heard(it.source) }
+            main { if (gen == generation) done(heard) }
+        }
+    }
+
+    private fun heard(source: Source): Heard? {
+        if (Mpv.getProperty(handle, "seeking") == "yes") return null
+        val before = SystemClock.elapsedRealtimeNanos()
+        val position = Mpv.getProperty(handle, "audio-pts")?.toDoubleOrNull() ?: return null
+        val at = SystemClock.elapsedRealtimeNanos()
+        // mpv was busy with something else, so the moment is not certain. The next one will do.
+        if (at - before > MEASURE_NANOS || isBeforeSeek(position)) return null
+        return Heard(source.id, position * 1000 - source.startMs, at)
+    }
+
+    /** mpv only notes a seek at first and still says it is not seeking. Then [position], in seconds, is the one from before. */
+    private fun isBeforeSeek(position: Double): Boolean {
+        val target = target ?: return false
+        val passed = SystemClock.elapsedRealtime() - target.at
+        if (passed <= SEEK_WAIT_MS) return abs(position * 1000 - target.positionMs) > SEEK_NEAR_MS + 2 * passed
+        this.target = null
+        return false
+    }
 
     fun release() {
         generation++
@@ -302,15 +364,10 @@ internal class PlaybackEngine(
         val seek = seeksSent
         val position = Mpv.getProperty(handle, "time-pos")?.toDoubleOrNull() ?: return
         val moving = Mpv.getProperty(handle, "core-idle") == "no"
-        // mpv only notes a seek at first and still says it is not seeking. Then this is the position of the seek before.
-        target?.let {
-            val passed = SystemClock.elapsedRealtime() - it.at
-            if (passed > SEEK_WAIT_MS) target = null
-            else if (abs(position * 1000 - it.positionMs) > SEEK_NEAR_MS + 2 * passed) {
-                control.removeCallbacks(askAgain)
-                control.postDelayed(askAgain, SEEK_RETRY_MS)
-                return
-            }
+        if (isBeforeSeek(position)) {
+            control.removeCallbacks(askAgain)
+            control.postDelayed(askAgain, SEEK_RETRY_MS)
+            return
         }
         val speed = Mpv.getProperty(handle, "speed")?.toFloatOrNull() ?: 1f
         val anchor = Anchor(((position * 1000).toLong() - entry.source.startMs).coerceAtLeast(0), SystemClock.elapsedRealtime(), if (moving) speed else 0f)
@@ -352,6 +409,7 @@ internal class PlaybackEngine(
         private const val SEEK_NEAR_MS = 300
         private const val SEEK_WAIT_MS = 1000L
         private const val SEEK_RETRY_MS = 50L
+        private const val MEASURE_NANOS = 6_000_000L
         val DEFAULT_OPTIONS = mapOf(
             "config" to "no",
             "terminal" to "no",

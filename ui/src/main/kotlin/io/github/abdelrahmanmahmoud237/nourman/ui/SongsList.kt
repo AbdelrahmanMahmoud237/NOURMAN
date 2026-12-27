@@ -193,7 +193,7 @@ internal fun Songs(
                                 ) { Icon(Icons.Handle, Nour.colors.muted) }
                             }
                         },
-                    ) { if (ui.selected.isEmpty()) desk.play(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
+                    ) { if (ui.selected.isEmpty() && !ui.picking) desk.play(song) else model.send(LibraryAction.ToggleSelected(song.key)) }
                 }
                 // The same things as buttons, for those who cannot drag.
                 if (movable && opened == song.key) Row(
@@ -288,7 +288,7 @@ internal fun SongRow(
 private fun Number(song: Song) = Text(song.track?.toString().orEmpty(), Modifier.widthIn(min = 28.dp), Nour.type.mono, Nour.colors.muted)
 
 @Composable
-internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
+internal fun Empty(model: LibraryViewModel, ui: LibraryUi, modifier: Modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
     val scan by model.scan.collectAsStateWithLifecycle()
     val text = when {
         ui.filter.text.isNotEmpty() || ui.filter.losslessOnly -> R.string.nothing_matches
@@ -298,11 +298,18 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.shown == Tab.PLAYLISTS -> R.string.no_playlists
         ui.shown == Tab.MOST_PLAYED || ui.shown == Tab.RECENTLY_PLAYED -> R.string.nothing_played
         ui.kind == GroupKind.VIBE || ui.shown == Tab.VIBES -> R.string.vibe_empty
+        !ui.hasPermission -> return
         // Whether there are songs on the device is only known after looking.
-        scan is ScanState.Running || !ui.hasPermission || (scan as? ScanState.Idle)?.last == null -> return
-        else -> R.string.nothing_found
+        else -> when (val now = scan) {
+            is ScanState.Running -> if (now.total > 0) return else R.string.looking
+            is ScanState.Idle -> if (now.failed) return else if (now.last == null) R.string.looking else R.string.nothing_found
+        }
     }
-    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
+    Column(modifier, Arrangement.spacedBy(12.dp)) {
+        BasicText(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
+        // Android does not list all formats and folders.
+        if (text == R.string.nothing_found) TextButton(stringResource(R.string.sources)) { model.send(LibraryAction.OpenScreen(Screen.SOURCES)) }
+    }
 }
 
 /** What can be done with the song of a row. All of it is offered to screen readers, whatever the swipes do. */

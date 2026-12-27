@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,12 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -68,7 +69,7 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
  * behind goes dark, and goes away when it is pulled down, when the page behind is tapped, or with the back key.
  */
 @Composable
-internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) {
+internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean, onNear: ((List<Long>?) -> Unit)? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val open = state.panel != null
     // What it showed stays on it while it goes down.
@@ -78,15 +79,24 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) 
     LaunchedEffect(sheet.isOpen) { if (!sheet.isOpen && model.state.value.panel != null) model.send(LibraryAction.ClosePanel) }
     if (!open && sheet.restsClosed) return
     val panel = shown.panel ?: return
+    Risen(title(shown), sheet, onTop, onClose = { model.send(LibraryAction.ClosePanel) }) {
+        key(panel, shown.draft?.kind, shown.options?.id) {
+            val entrance = rememberEntrance()
+            Box(Modifier.followsLists(sheet.listConnection).arrives(entrance, 0, Arrivals.Rise)) { Content(model, shown, panel, onNear) }
+        }
+    }
+}
+
+/** What came up from below, over a page that went dark. A tap beside it closes it, unless it is a question that wants an answer. */
+@Composable
+internal fun Risen(name: String, sheet: SheetState, onTop: Boolean, onClose: () -> Unit, asks: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = Nour.colors
-    val name = title(shown)
     val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     // On a turned phone a keyboard leaves so little that nothing may be given away.
     val most = if (isWide()) height - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else height * 0.88f
-    val close = stringResource(R.string.close)
+    val close by rememberUpdatedState(onClose)
     Box(
-        Modifier.fillMaxSize().drawBehind { drawRect(colors.shadow, alpha = 0.72f * sheet.fraction) }
-            .pointerInput(Unit) { detectTapGestures { model.send(LibraryAction.ClosePanel) } },
+        Modifier.fillMaxSize().drawBehind { drawRect(colors.shadow, alpha = 0.72f * sheet.fraction) }.pointerInput(asks) { detectTapGestures { if (!asks) close() } },
         Alignment.BottomCenter,
     ) {
         Column(
@@ -96,13 +106,10 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) 
                 .heightIn(max = most).animateContentSize(Nour.settle()).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(Modifier.fillMaxWidth().dragsSheet(sheet).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f).semantics { heading() }, Nour.type.large.copy(fontSize = Nour.type.large.fontSize * 1.18f))
-                IconButton(Icons.Close, close) { model.send(LibraryAction.ClosePanel) }
+                Text(name, Modifier.weight(1f).semantics { heading() }, Nour.type.large.copy(fontSize = Nour.type.large.fontSize * 1.18f), lines = if (asks) 5 else 1)
+                IconButton(Icons.Close, stringResource(R.string.close), onClick = onClose)
             }
-            key(panel, shown.draft?.kind, shown.options?.id) {
-                val entrance = rememberEntrance()
-                Box(Modifier.nestedScroll(sheet.listConnection).arrives(entrance, 0, Arrivals.Rise)) { Content(model, shown, panel) }
-            }
+            content()
         }
     }
 }
@@ -111,7 +118,7 @@ internal fun Drawer(model: LibraryViewModel, sheet: SheetState, onTop: Boolean) 
 private fun title(ui: LibraryUi): String = when (ui.panel) {
     Panel.SORT, null -> stringResource(R.string.sort)
     Panel.NEW -> stringResource(R.string.new_here)
-    Panel.ADD_TO -> stringResource(R.string.add_to_playlist)
+    Panel.ADD_TO -> stringResource(R.string.add_or_send)
     Panel.NAME -> stringResource(if (ui.draft?.kind == PlaylistKind.FOLDER) R.string.new_folder else R.string.new_playlist)
     Panel.RULES -> stringResource(if (ui.draft?.vibe == true) R.string.vibe else R.string.smart_playlist)
     Panel.OPTIONS -> ui.options?.name.orEmpty()
@@ -119,7 +126,7 @@ private fun title(ui: LibraryUi): String = when (ui.panel) {
 }
 
 @Composable
-private fun Content(model: LibraryViewModel, ui: LibraryUi, panel: Panel) {
+private fun Content(model: LibraryViewModel, ui: LibraryUi, panel: Panel, onNear: ((List<Long>?) -> Unit)?) {
     val playlists by model.playlists.collectAsStateWithLifecycle()
     val vibes by model.vibes.collectAsState(emptyList())
     val songOrders by model.songOrders.collectAsStateWithLifecycle()
@@ -134,10 +141,10 @@ private fun Content(model: LibraryViewModel, ui: LibraryUi, panel: Panel) {
                 if (ui.songs == null && ui.shown?.kind == GroupKind.ALBUM) item { ColumnChoice(columns) { model.send(LibraryAction.SetColumns(it)) } }
             }
             Panel.NEW -> newPlaylists(ui, model::send)
-            Panel.ADD_TO -> addTo(model, ui, playlists.orEmpty())
+            Panel.ADD_TO -> addTo(model, ui, playlists.orEmpty(), onNear)
             Panel.NAME -> ui.draft?.let { item { DraftName(it, model::send) } }
             Panel.RULES -> ui.draft?.let { help(if (it.vibe) R.string.vibe_help else R.string.smart_help); rules(model, it) }
-            Panel.OPTIONS -> ui.options?.let { options(model, it, playlists.orEmpty()) }
+            Panel.OPTIONS -> ui.options?.let { options(model, it, playlists.orEmpty(), onNear) }
             Panel.VIBES -> vibesOf(model, ui.adding, vibes)
         }
         item { Spacer(Modifier.padding(bottom = 12.dp)) }

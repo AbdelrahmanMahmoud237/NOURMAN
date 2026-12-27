@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -41,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -169,8 +170,8 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, settings: Play
             IconButton(Icons.Down, stringResource(R.string.close_queue), onClick = sheet::close)
             Box(Modifier.weight(1f))
             // Many formats here have no registered MIME type, so the picker cannot filter by audio.
-            IconButton(Icons.Add, stringResource(R.string.add_files)) { picker.launch(arrayOf("*/*")) }
-            IconButton(Icons.Close, stringResource(R.string.clear_queue), enabled = state.count > 0) { connection.send(PlayerAction.Clear) }
+            IconButton(Icons.Add, stringResource(R.string.add_files), enabled = !state.follows) { picker.launch(arrayOf("*/*")) }
+            IconButton(Icons.Close, stringResource(R.string.clear_queue), enabled = state.count > 0 && !state.follows) { connection.send(PlayerAction.Clear) }
         }
         Row(
             Modifier.fillMaxWidth().dragsSheet(sheet).lineBelow().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -182,9 +183,10 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, settings: Play
                 Nour.colors.muted,
             )
         }
+        if (state.follows) Help(stringResource(R.string.near_queue_help), Modifier.fillMaxWidth().lineBelow().padding(horizontal = 20.dp, vertical = 12.dp))
         if (state.count == 0) BasicText(
             stringResource(R.string.queue_empty), Modifier.weight(1f).padding(20.dp), Nour.type.body.copy(color = Nour.colors.muted),
-        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).nestedScroll(sheet.listConnection))
+        ) else Entries(connection, state, settings, list, entrance, Modifier.weight(1f).followsLists(sheet.listConnection))
         UndoBar(connection)
     }
 }
@@ -204,10 +206,10 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, settings: 
             val item = remember(index, state.queueVersion) { connection.itemAt(index) } ?: return@items
             val now by rememberUpdatedState(index)
             val dragged = reorder.key == item.key
-            val up = RowAction(stringResource(R.string.move_up), Icons.Up) { connection.send(PlayerAction.Move(now, now - 1)) }.takeIf { index > 0 }
+            val up = RowAction(stringResource(R.string.move_up), Icons.Up) { connection.send(PlayerAction.Move(now, now - 1)) }.takeIf { index > 0 && !state.follows }
             val down = RowAction(stringResource(R.string.move_down), Icons.Down) { connection.send(PlayerAction.Move(now, now + 1)) }
-                .takeIf { index < state.count - 1 }
-            val remove = RowAction(stringResource(R.string.remove), Icons.Remove, removesRow = true) { connection.send(PlayerAction.Remove(now)) }
+                .takeIf { index < state.count - 1 && !state.follows }
+            val remove = RowAction(stringResource(R.string.remove), Icons.Remove, removesRow = true) { connection.send(PlayerAction.Remove(now)) }.takeIf { !state.follows }
             Column(
                 if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift() }.background(Nour.colors.raised)
                 else Modifier.animateItem(fadeInSpec = null, placementSpec = Nour.settle(), fadeOutSpec = null).arrives(entrance, 2 + (position - top).coerceAtLeast(0), Arrivals.Swing),
@@ -216,7 +218,7 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, settings: 
                     Entry(
                         item, state, index == state.currentIndex,
                         Modifier.rowActions(up, down, remove),
-                        handle = Modifier.pointerInput(item.key) {
+                        handle = if (state.follows) null else Modifier.pointerInput(item.key) {
                             detectDragGestures(
                                 onDragStart = {
                                     opened = null
@@ -231,19 +233,19 @@ private fun Entries(connection: PlayerConnection, state: PlayerState, settings: 
                     ) { connection.send(PlayerAction.PlayItem(now)) }
                 }
                 // The same things as buttons, for those who cannot drag or swipe.
-                if (opened == item.key) Row(
+                if (opened == item.key && !state.follows) Row(
                     Modifier.fillMaxWidth().background(Nour.colors.raised).padding(horizontal = 20.dp, vertical = 8.dp),
                     Arrangement.spacedBy(8.dp),
                 ) { listOfNotNull(up, down, remove).forEach { TextButton(it.label, icon = it.icon, onClick = it.run) } }
             }
         }
-        item("end") { Box(Modifier.padding(bottom = 24.dp)) { KeepGoing(settings) } }
+        item("end") { Box(Modifier.padding(bottom = 24.dp)) { if (!state.follows) KeepGoing(settings) } }
     }
 }
 
 @Composable
 private fun Entry(
-    item: QueueItem, state: PlayerState, current: Boolean, modifier: Modifier, handle: Modifier, onHandle: () -> Unit, onClick: () -> Unit,
+    item: QueueItem, state: PlayerState, current: Boolean, modifier: Modifier, handle: Modifier?, onHandle: () -> Unit, onClick: () -> Unit,
 ) {
     val colors = Nour.colors
     val nowPlaying = stringResource(if (state.isPlaying) R.string.now_playing else R.string.paused)
@@ -261,6 +263,7 @@ private fun Entry(
             Text(item.artist ?: stringResource(R.string.unknown_artist), style = Nour.type.small, color = colors.muted)
         }
         item.durationMs?.let { Text(time(it), Modifier.padding(start = 12.dp), Nour.type.mono, colors.muted) }
+        if (handle == null) return@Row Spacer(Modifier.width(16.dp))
         val label = stringResource(R.string.move_entry, item.title.orEmpty())
         Box(handle.size(48.dp).clickable(onClick = onHandle).semantics { contentDescription = label }, Alignment.Center) {
             Icon(Icons.Handle, colors.muted)

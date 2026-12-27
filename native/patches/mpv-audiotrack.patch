@@ -1,0 +1,104 @@
+Three small changes to the AudioTrack output of mpv 0.42.0, made for NOURMAN.
+Under the licence of the file (LGPL-2.1-or-later).
+
+1. The app can hand over a subclass of android.media.AudioTrack. NOURMAN uses it
+   to play on several devices at once.
+2. A pause keeps what is in the buffers instead of throwing it away.
+3. After the audio service of Android has crashed, the new track is also started.
+
+--- a/audio/out/ao_audiotrack.c
++++ b/audio/out/ao_audiotrack.c
+@@ -279,6 +279,20 @@
+ };
+ #undef ENTRY
+ 
++// NOURMAN: the app may hand over a subclass of android.media.AudioTrack, for
++// example one that passes the sound on to more devices. Only the constructor is
++// looked up in it, everything else reaches it through the methods of its parent.
++// Must be called before the first player is made.
++__attribute__((visibility("default")))
++void nourman_set_audiotrack(JNIEnv *env, jclass clazz);
++
++static jclass app_audiotrack;
++
++void nourman_set_audiotrack(JNIEnv *env, jclass clazz)
++{
++    app_audiotrack = (*env)->NewGlobalRef(env, clazz);
++}
++
+ static int AudioTrack_New(struct ao *ao)
+ {
+     struct priv *p = ao->priv;
+@@ -313,9 +327,19 @@
+         jobject attr = MP_JNI_CALL_OBJECT(attr_builder, AudioAttributesBuilder.build);
+         MP_JNI_LOCAL_FREEP(&attr_builder);
+ 
++        jclass clazz = AudioTrack.clazz;
++        jmethodID ctor = AudioTrack.ctorV21;
++        if (app_audiotrack) {
++            jmethodID own = (*env)->GetMethodID(env, app_audiotrack, "<init>",
++                "(Landroid/media/AudioAttributes;Landroid/media/AudioFormat;III)V");
++            if (MP_JNI_EXCEPTION_LOG(ao) >= 0 && own) {
++                clazz = app_audiotrack;
++                ctor = own;
++            }
++        }
+         audiotrack = MP_JNI_NEW(
+-            AudioTrack.clazz,
+-            AudioTrack.ctorV21,
++            clazz,
++            ctor,
+             attr,
+             format,
+             p->size,
+@@ -591,7 +615,16 @@
+                 MP_WARN(ao, "AudioTrack.write failed with ERROR_DEAD_OBJECT. Recreating AudioTrack...\n");
+                 if (AudioTrack_Recreate(ao) < 0) {
+                     MP_ERR(ao, "AudioTrack_Recreate failed\n");
++                } else {
++                    // NOURMAN: the new track has played nothing yet, and nobody
++                    // else would start it.
++                    p->written_frames = 0;
++                    p->timestamp_fetched = 0;
++                    p->timestamp_set = false;
++                    MP_JNI_CALL_VOID(p->audiotrack, AudioTrack.play);
++                    MP_JNI_EXCEPTION_LOG(ao);
+                 }
++                mp_cond_timedwait(&p->wakeup, &p->lock, MP_TIME_MS_TO_NS(100));
+             } else {
+                 MP_ERR(ao, "AudioTrack.write failed with %d\n", ret);
+             }
+@@ -834,6 +867,25 @@
+     mp_cond_signal(&p->wakeup);
+ }
+ 
++// NOURMAN: keeps what was not heard yet. Without this, every pause skips the
++// content of the buffers. The class of the app takes care of a write() that is
++// interrupted by the pause.
++static bool set_pause(struct ao *ao, bool paused)
++{
++    struct priv *p = ao->priv;
++    if (!p->audiotrack)
++        return false;
++
++    JNIEnv *env = MP_JNI_GET_ENV(ao);
++    // A timestamp from before the pause says nothing about the time after it.
++    p->timestamp_fetched = 0;
++    p->timestamp_set = false;
++    MP_JNI_CALL_VOID(p->audiotrack, paused ? AudioTrack.pause : AudioTrack.play);
++    bool done = MP_JNI_EXCEPTION_LOG(ao) >= 0;
++    mp_cond_signal(&p->wakeup);
++    return done;
++}
++
+ #define OPT_BASE_STRUCT struct priv
+ 
+ const struct ao_driver audio_out_audiotrack = {
+@@ -843,6 +895,7 @@
+     .uninit    = uninit,
+     .reset     = stop,
+     .start     = start,
++    .set_pause = set_pause,
+     .priv_size = sizeof(struct priv),
+     .priv_defaults = &(const OPT_BASE_STRUCT) {
+         .cfg_pcm_float = 1,

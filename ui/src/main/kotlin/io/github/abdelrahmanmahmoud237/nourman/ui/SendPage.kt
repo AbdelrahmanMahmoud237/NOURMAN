@@ -80,6 +80,22 @@ internal fun Context.handOver(uri: Uri, type: String, name: String) {
     startActivity(Intent.createChooser(send, null))
 }
 
+/** Lets the user choose an app that gets the files of these songs. More than [MOST_FILES] do not fit through Android in one go. */
+internal suspend fun Context.handOver(model: LibraryViewModel, songs: List<Long>) {
+    val all = model.files(songs)
+    val files = all.take(MOST_FILES)
+    if (files.isEmpty()) return
+    if (all.size > files.size) model.send(LibraryAction.Tell(ListNotice.SharedSome(files.size)))
+    val send = if (files.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, files[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files))
+    send.setType(MUSIC).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData("", arrayOf(MUSIC), ClipData.Item(files[0])).apply { for (file in files.drop(1)) addItem(ClipData.Item(file)) }
+    startActivity(Intent.createChooser(send, null))
+}
+
+private const val MUSIC = "audio/*"
+/** All that apps give each other has to fit into one megabyte, and these are only the addresses. */
+private const val MOST_FILES = 500
+
 /**
  * Gives the app itself, as the file it was installed from, to the app the user chose. Nothing has to be copied for that.
  * Whatever an address says, there is only this one file, and nobody can change it.

@@ -216,6 +216,8 @@ class Widgets(context: Context, private val library: Library, private val covers
         if (player == null) return now.update { it?.paused() }
         knowsNow = false
         player.addListener(listener)
+        // Only a player that has just started is empty. One that was put aside for a while has its queue.
+        Now.of(player)?.let { knowsNow = true; now.value = it }
         for (kind in listOf(WidgetKind.PLAYER, WidgetKind.ECLIPSE)) if (jobs[kind]?.isActive != true) launch { show(kind) }
     }
 

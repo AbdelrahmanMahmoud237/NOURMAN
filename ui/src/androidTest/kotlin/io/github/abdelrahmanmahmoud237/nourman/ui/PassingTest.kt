@@ -4,13 +4,20 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
 import org.junit.Assert.assertEquals
@@ -71,5 +78,27 @@ class PassingTest {
         assertEquals(1f, deck.offset)
         assertEquals(1, deck.page)
         assertEquals(0, green())
+    }
+
+    /** A row of covers that has come to its end takes the page along. A screen reader scrolls as well, but would leave the page halfway. */
+    @Test fun onlyAFingerPullsThePageByItsRow() {
+        rule.setContent {
+            NourTheme {
+                deck = rememberDeckState(0, Unit)
+                Ground {
+                    Deck(deck, listOf(0, 1), true, {}, Modifier.fillMaxSize()) { page, _ ->
+                        if (page == 0) LazyRow(Modifier.fillMaxSize().testTag("row")) { items(8) { Box(Modifier.size(200.dp)) } }
+                    }
+                }
+            }
+        }
+        val row = rule.onNodeWithTag("row")
+        row.performSemanticsAction(SemanticsActions.ScrollBy) { it(9000f, 0f) }
+        rule.waitForIdle()
+        assertEquals("a screen reader pulled the page", 0f, deck.offset)
+        assertEquals(0, deck.page)
+        row.performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertEquals("a finger did not pull the page", 1, deck.page)
     }
 }

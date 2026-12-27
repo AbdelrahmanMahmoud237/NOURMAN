@@ -161,6 +161,7 @@ internal val Control.label get() = when (this) {
 
 internal val Tool.label get() = when (this) {
     Tool.SOUND -> R.string.sound_and_sleep
+    Tool.OUTPUTS -> R.string.outputs
     Tool.LOOK -> R.string.look_of_song
     Tool.VIBES -> R.string.vibes_of_song
     Tool.SIMILAR -> R.string.similar_songs

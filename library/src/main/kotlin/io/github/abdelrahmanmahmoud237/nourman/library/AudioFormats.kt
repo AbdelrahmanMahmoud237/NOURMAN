@@ -14,7 +14,7 @@ object AudioFormats {
     private val MODULES = setOf("mod", "xm", "s3m", "it")
 
     internal fun extension(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    internal fun isAudio(name: String) = extension(name) in EXTENSIONS
+    fun isAudio(name: String) = extension(name) in EXTENSIONS
     internal fun isModule(name: String) = extension(name) in MODULES
     private val COVER = Regex("(cover|folder|front|album)\\.(jpe?g|png|webp)")
     private val COVER_ORDER = listOf("cover", "folder", "front", "album")

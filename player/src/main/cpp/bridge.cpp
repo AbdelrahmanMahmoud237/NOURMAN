@@ -18,6 +18,9 @@ extern "C" {
 }
 #include "jni_strings.h"
 
+// In libmpv, added by native/patches/mpv-audiotrack.patch.
+extern "C" void nourman_set_audiotrack(JNIEnv *env, jclass clazz);
+
 namespace {
 JavaVM *g_vm;
 jmethodID g_open, g_event, g_property;
@@ -189,6 +192,9 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *) {
     JNIEnv *env;
     if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
     av_jni_set_java_vm(vm, nullptr);
+    jclass track = env->FindClass("io/github/abdelrahmanmahmoud237/nourman/player/SplitTrack");
+    if (!track) return JNI_ERR;
+    nourman_set_audiotrack(env, track);
 #define PKG "io/github/abdelrahmanmahmoud237/nourman/player/Mpv"
     jclass opener = env->FindClass(PKG "$Opener");
     jclass sink = env->FindClass(PKG "$Sink");
