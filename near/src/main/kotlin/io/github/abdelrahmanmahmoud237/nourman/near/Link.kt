@@ -95,12 +95,11 @@ internal class Link(private val pipe: Pipe, private val now: () -> Long, private
                     is Message.Echo -> message.copy(answered = now())
                     else -> message
                 }
+                // Before it is written, because it can be confirmed before this thread gets on.
+                if (message is Message.Chunk) lock.withLock { underway += message.size }
                 Wire.write(out, timed)
                 out.flush()
-                lock.withLock {
-                    if (message is Message.Chunk) underway += message.size
-                    if (bulk === message) { bulk = null; changed.signalAll() }
-                }
+                lock.withLock { if (bulk === message) { bulk = null; changed.signalAll() } }
             }
             // The other side reads until the end. Hanging up at once could swallow the last words.
             if (!closed) Thread.sleep(LAST_WORDS_MS)

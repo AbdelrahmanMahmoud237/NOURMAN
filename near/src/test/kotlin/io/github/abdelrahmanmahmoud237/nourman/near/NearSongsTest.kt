@@ -134,6 +134,22 @@ internal class NearSongsTest : TwoPhones() {
         assertNotNull("still together", b.state.together)
     }
 
+    @Test fun `songs that were asked for may be gone`() {
+        val song = tune(1, "missing.mp3")
+        a.music += song
+        link(); together()
+        a.on { a.player.audience!!.onProgram(listOf(song.upcoming(10))) }
+        b.await("the program") { b.player.programs.size == 1 }
+        b.on { b.player.guide!!.onProgress(Phase.MISSING, null, listOf(10)) }
+        b.on { b.near.askForMissing() }
+        a.await("the question") { question is Question.Wants }
+        a.music.clear()
+        a.on { a.near.answer(true) }
+        a.await("the notice") { notice?.what == Notice.What.NOTHING_TO_SEND }
+        b.await("the answer") { notice?.what == Notice.What.SONGS_DECLINED }
+        assertFalse("it can ask again", b.state.together!!.asked)
+    }
+
     // Trouble.
 
     @Test fun `two phones find each other again and go on`() {

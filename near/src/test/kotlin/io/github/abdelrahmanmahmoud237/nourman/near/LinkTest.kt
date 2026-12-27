@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.near
 
+import java.io.OutputStream
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -85,6 +86,23 @@ class LinkTest {
         val seconds = (System.nanoTime() - start) / 1e9
         assertTrue("$seconds s for 0.8 s of radio", seconds < 1.4)
         b.await("nothing more") { a.link.unconfirmed < 12 * 1024 }
+    }
+
+    /** Handing a piece to the radio can take longer than the answer of the other phone. */
+    @Test fun `pieces that were confirmed early do not take up the window`() {
+        val air = Air(delayMs = 0)
+        val slow = object : OutputStream() {
+            override fun write(b: Int) = air.here.output.write(b)
+            override fun write(b: ByteArray, off: Int, len: Int) = air.here.output.write(b, off, len)
+            override fun flush() = Thread.sleep(3)
+        }
+        val a = Side(Pipe(air.here.input, slow, null, air.here.close))
+        val b = Side(air.far)
+        val sender = thread { repeat(120) { a.link.sendSlowly(Message.Chunk(ByteArray(Wire.CHUNK))) } }
+        sender.join(5000)
+        assertFalse("stuck after ${b.heard.size} pieces", sender.isAlive)
+        b.await("all pieces") { it.size == 120 }
+        b.await("nothing more on the way") { a.link.unconfirmed == 0 }
     }
 
     @Test fun `quiet questions hold files back`() {

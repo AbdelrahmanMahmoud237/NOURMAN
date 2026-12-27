@@ -456,7 +456,12 @@ class Near(
         when (question) {
             is Question.Join -> follow(session, question.number)
             is Question.Songs -> take(session, question.id, question.offered, question.here)
-            is Question.Wants -> scope.launch { offer(music.files(music.find(question.songs).mapNotNull { it?.toLongOrNull() })) }
+            is Question.Wants -> scope.launch {
+                val files = music.files(music.find(question.songs).mapNotNull { it?.toLongOrNull() })
+                // The songs may be gone, or something else is on its way by now. The other phone waits for an answer in any case.
+                if (files.isEmpty() || state.value.sending?.isActive == true) refuse(question)
+                offer(files)
+            }
         }
     }
 
