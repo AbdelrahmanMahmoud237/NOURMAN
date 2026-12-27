@@ -96,12 +96,13 @@ fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null
         modifier.clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
             .border(1.dp, if (active == true || main) colors.accent else colors.line, Nour.shape)
             .semantics { if (active != null) toggleableState = ToggleableState(active) }
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp),
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp, vertical = 4.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         val tint = when (active) { true -> colors.accent; false -> colors.muted; null -> if (main) colors.accent else colors.text }
         if (icon != null) Icon(icon, tint, 18.dp)
-        Text(label, style = Nour.type.small, color = tint)
+        // Large text may need a second line, but words stay whole.
+        Text(label, style = Nour.type.small, color = tint, lines = if (' ' in label) 2 else 1)
     }
 }
 
