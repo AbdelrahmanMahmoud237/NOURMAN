@@ -95,7 +95,7 @@ internal fun rememberLyricsPosition(
                     val now = if (scrubbing) progress.positionMs else connection.positionMs() - delayMs
                     position.longValue = now
                     when {
-                        scrubbing || state.isPlaying && lyrics.fillsWordsAt(now) -> withFrameNanos { }
+                        scrubbing || state.isPlaying && lyrics.fillsWordsAt(now) -> if (Nour.calm) delay(100) else withFrameNanos { }
                         state.isPlaying -> delay(((lyrics.nextStart(now) ?: Long.MAX_VALUE) - now).coerceIn(8, 500))
                         else -> awaitCancellation()
                     }
@@ -136,7 +136,7 @@ internal fun LyricsLines(
         if (synced) LaunchedEffect(list, lyrics, height, look) {
             snapshotFlow { if (following) target else -1 }.collectLatest { index ->
                 if (index < 0) return@collectLatest
-                list.center(index, smooth = !first && motion == Motion.GLIDE)
+                list.center(index, smooth = !first && motion == Motion.GLIDE && !Nour.calm)
                 first = false
             }
         }

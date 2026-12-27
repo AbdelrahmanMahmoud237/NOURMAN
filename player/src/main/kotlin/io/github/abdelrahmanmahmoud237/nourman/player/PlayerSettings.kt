@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private val Context.soundSettings by preferencesDataStore("sound")
+private val Context.soundSettings by preferencesDataStore("sound", Storage.startOver)
 
 /** When music stops by itself. */
 sealed interface Sleep {
@@ -56,9 +56,11 @@ class PlayerSettings(context: Context) {
         combine(mutableSound, mutablePresets) { s, p -> (s ?: return@combine last) to p }.debounce(400).collect { now ->
             if (now == last) return@collect
             last = now
-            store.edit { settings ->
-                now.first.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value }
-                settings[stringPreferencesKey(PRESETS)] = Sound.encode(now.second)
+            Storage.attempt {
+                store.edit { settings ->
+                    now.first.encode().forEach { (name, value) -> settings[stringPreferencesKey(name)] = value }
+                    settings[stringPreferencesKey(PRESETS)] = Sound.encode(now.second)
+                }
             }
         }
     }

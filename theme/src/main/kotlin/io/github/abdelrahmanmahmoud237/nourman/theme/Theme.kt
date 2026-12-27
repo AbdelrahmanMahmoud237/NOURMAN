@@ -10,7 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -91,8 +94,11 @@ object Nour {
     val colors: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
     val type: Typography @Composable @ReadOnlyComposable get() = LocalTypography.current
 
+    /** Low-power mode, for the whole process: everything is at its place at once, and nothing is drawn for every frame. */
+    var calm by mutableStateOf(false)
+
     /** For anything that settles after a gesture. It slows down and stops; it never bounces. */
-    fun <T> settle(): TweenSpec<T> = tween(280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+    fun <T> settle(): TweenSpec<T> = tween(if (calm) 0 else 280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
 }
 
 @Composable

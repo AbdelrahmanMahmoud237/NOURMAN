@@ -83,4 +83,14 @@ class LookTest {
         assertEquals(emptyList<Contrast.Problem>(), Contrast.check(light))
         assertEquals(Look().text, light.text)
     }
+
+    @Test fun calmLooksLeaveOutOnlyWhatNobodyNeeds() {
+        val plain = Look().calm()
+        assertEquals(Look().copy(noise = 0, fog = 0), plain)
+        val picture = Look().copy(backdrop = Backdrop.IMAGE, image = "a")
+        assertEquals(Backdrop.PLAIN, picture.calm().backdrop)
+        // Dark text on a light picture: on the dark surface below nobody could read it.
+        assertEquals(Backdrop.IMAGE, picture.copy(text = 0xFF101010.toInt()).calm().backdrop)
+        assertEquals(Backdrop.GRADIENT, Look().copy(backdrop = Backdrop.GRADIENT).calm().backdrop)
+    }
 }

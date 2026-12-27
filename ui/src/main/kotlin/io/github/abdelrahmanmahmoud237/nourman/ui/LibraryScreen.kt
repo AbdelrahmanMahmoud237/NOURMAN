@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,16 +51,23 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -202,10 +210,13 @@ internal fun Title(model: LibraryViewModel, ui: LibraryUi, count: Int, onPlayAll
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (group?.art != null) Box(Modifier.padding(end = 16.dp).size(104.dp)) { Cover(group.art, Covers.Size.SMALL) }
             Column(Modifier.weight(1f)) {
-                Text(
-                    if (group == null) ui.place?.name ?: stringResource(ui.tab.label) else group.name ?: stringResource(ui.tab.kind!!.unknown),
-                    Modifier.semantics { heading() }, if (!inside) Nour.type.display else Nour.type.display.copy(fontSize = Nour.type.display.fontSize * 0.66f, lineHeight = Nour.type.display.lineHeight * 0.7f),
-                    lines = if (inside) 3 else 1,
+                val display = Nour.type.display
+                if (inside) Text(
+                    if (group == null) ui.place?.name.orEmpty() else group.name ?: stringResource(ui.tab.kind!!.unknown),
+                    Modifier.semantics { heading() }, display.copy(fontSize = display.fontSize * 0.66f, lineHeight = display.lineHeight * 0.7f), lines = 3,
+                ) else BasicText(
+                    stringResource(ui.tab.label), Modifier.semantics { heading() }, display.copy(Nour.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(16.sp, display.fontSize, 1.sp),
                 )
                 if (group != null && ui.tab.kind == GroupKind.ALBUM)
                     Text(group.detail ?: stringResource(R.string.various_artists), Modifier.padding(top = 4.dp), color = Nour.colors.muted)
@@ -369,7 +380,7 @@ internal fun Empty(model: LibraryViewModel, ui: LibraryUi) {
         ui.tab == Tab.PLAYLISTS -> R.string.no_playlists
         else -> R.string.nothing_found
     }
-    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp), Nour.type.body.copy(color = Nour.colors.muted))
+    BasicText(stringResource(text), Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, Nour.type.body.copy(color = Nour.colors.muted))
 }
 
 /** [queue] gets null to play now, true for next and false for last. */
@@ -398,21 +409,27 @@ private fun Navigation(ui: LibraryUi, send: (LibraryAction) -> Unit) {
     val raised = Nour.colors.raised
     // On a turned phone the bar goes on under the keys at the side.
     Row(Modifier.fillMaxWidth().drawBehind { drawRect(raised, Offset(-size.width, 0f), Size(3 * size.width, size.height)) }.lineAbove().navigationBarsPadding().height(NavHeight)) {
+        // All names get smaller together until the longest one fits.
+        val names = ui.bar.map { stringResource(it.label) } + stringResource(R.string.more)
+        val style = Nour.type.small.copy(fontWeight = FontWeight(600))
+        val measurer = rememberTextMeasurer()
+        val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width / names.size - 4.dp.toPx() }
+        val fit = remember(names, style, room, measurer) { (room / names.maxOf { measurer.measure(it, style, maxLines = 1).size.width }).coerceIn(0.5f, 1f) }
         ui.bar.forEach { tab ->
-            NavTab(stringResource(tab.label), ui.tab == tab && ui.panel != Panel.MORE && ui.panel != Panel.LYRICS, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
+            NavTab(stringResource(tab.label), fit, ui.tab == tab && ui.panel != Panel.MORE && ui.panel != Panel.LYRICS, Modifier.weight(1f)) { send(LibraryAction.OpenTab(tab)) }
         }
-        NavTab(stringResource(R.string.more), ui.panel == Panel.MORE || ui.panel == Panel.LYRICS || ui.tab !in ui.bar, Modifier.weight(1f)) {
+        NavTab(stringResource(R.string.more), fit, ui.panel == Panel.MORE || ui.panel == Panel.LYRICS || ui.tab !in ui.bar, Modifier.weight(1f)) {
             send(LibraryAction.Show(if (ui.panel == Panel.MORE) null else Panel.MORE))
         }
     }
 }
 
 @Composable
-private fun NavTab(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
+private fun NavTab(label: String, fit: Float, active: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
     modifier.fillMaxHeight().clickable(role = Role.Tab, onClick = onClick).semantics { selected = active }, Alignment.Center,
 ) {
     Text(
-        label, style = Nour.type.small.copy(fontWeight = FontWeight(if (active) 600 else 400)),
+        label, style = Nour.type.small.copy(fontSize = Nour.type.small.fontSize * fit, fontWeight = FontWeight(if (active) 600 else 400)),
         color = if (active) Nour.colors.text else Nour.colors.muted,
     )
 }

@@ -27,6 +27,12 @@ internal val Tab.label get() = when (this) {
     Tab.PLAYLISTS -> R.string.tab_playlists
 }
 
+internal val LowPower.label get() = when (this) {
+    LowPower.AUTO -> R.string.low_power_auto
+    LowPower.ON -> R.string.on
+    LowPower.OFF -> R.string.off
+}
+
 internal val GroupKind.unknown get() = when (this) {
     GroupKind.ALBUM -> R.string.unknown_album
     GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> R.string.unknown_artist

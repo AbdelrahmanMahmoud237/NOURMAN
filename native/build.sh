@@ -88,6 +88,8 @@ endian = 'little'
 EOF
 
 log() { printf '\n=== [%s] %s\n' "$abi" "$*"; }
+# FFmpeg and mpv write the options they were built with into the libraries. The folders in them differ on every machine.
+hide_paths() { sed -i -e "s#$work#/nourman#g" -e "s#$ndk#/ndk#g" "$@"; }
 # Meson must not see the cross compiler as the build machine's compiler.
 meson_lib() { # name, extra options...
   local name=$1; shift
@@ -96,6 +98,8 @@ meson_lib() { # name, extra options...
     meson setup "$work/build-$name" "$src/$name" --cross-file "$work/cross.txt" \
       --prefix "$prefix" --libdir lib --buildtype release --wrap-mode nofallback \
       --auto-features disabled "$@"
+  # Only a text about the build. mpv is the one that also keeps it.
+  [ "$name" != mpv ] || hide_paths "$work/build-mpv/config.h"
   env -u CC -u CXX -u AR -u RANLIB -u STRIP -u NM ninja -C "$work/build-$name" -j"$jobs" install
 }
 
@@ -138,6 +142,7 @@ mkdir "$work/build-ffmpeg"
     --disable-parsers --enable-parser="$parsers" \
     --disable-filters --enable-filter="$filters" \
     || { tail -60 ffbuild/config.log; exit 1; }
+  hide_paths config.h
   make -j"$jobs" install)
 
 meson_lib mpv -Ddefault_library=shared -Dcplayer=false -Dlibmpv=true -Dbuild-date=false \
@@ -148,6 +153,11 @@ log "collect"
 for lib in avutil swresample swscale avcodec avformat avfilter mpv; do
   "$STRIP" --strip-unneeded -o "$out/lib/lib$lib.so" "$prefix/lib/lib$lib.so"
 done
+if grep -l -e "$here" -e "$ndk" "$out"/lib/*.so; then
+  echo "These libraries contain folders of this machine, so nobody else could build the same ones." >&2
+  for lib in "$out"/lib/*.so; do strings "$lib" | grep -e "$here" -e "$ndk" | sort -u | head -5; done >&2
+  exit 1
+fi
 cp -r "$prefix/include" "$out/include"
 rm -rf "$out"/include/{ass,freetype2,fribidi,harfbuzz,libopenmpt,libplacebo}
 

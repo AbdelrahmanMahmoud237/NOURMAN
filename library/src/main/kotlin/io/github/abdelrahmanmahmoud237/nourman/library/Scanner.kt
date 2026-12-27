@@ -3,6 +3,7 @@ package io.github.abdelrahmanmahmoud237.nourman.library
 
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.util.Log
 import io.github.abdelrahmanmahmoud237.nourman.library.LyricsStore.Companion.isBinary
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
@@ -13,8 +14,11 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.chunked
 import kotlinx.coroutines.flow.flatMapMerge
@@ -35,7 +39,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
 
     /** Safe to cancel: finished batches stay, and the next scan continues from there. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun scan(progress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
+    suspend fun scan(progress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScanResult = withContext(modest) {
         val listed = source.list()
         val covers = findCovers(listed)
         val texts = findLyrics(listed)
@@ -72,7 +76,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         jobs.asFlow()
             .flatMapMerge(READERS) { job -> flow { emit(read(job)) } }
             .chunked(BATCH)
-            .flowOn(Dispatchers.IO)
+            .flowOn(modest)
             .collect { batch ->
                 dao.batch { batch.forEach { if (it != null) writer.write(it) } }
                 done += batch.size
@@ -113,7 +117,7 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
     private suspend fun changeLyrics(changes: List<Pair<FileRow, FoundFile?>>) = changes.asFlow()
         .flatMapMerge(READERS) { (row, file) -> flow { emit(Triple(row, file, file?.let(::readLyrics))) } }
         .chunked(BATCH)
-        .flowOn(Dispatchers.IO)
+        .flowOn(modest)
         .collect { batch ->
             // Every transaction makes the lists on screen look again, so there must be few.
             dao.batch {
@@ -311,6 +315,14 @@ internal class Scanner(private val db: LibraryDatabase, private val source: File
         private const val MAX_CUE = 512 * 1024L
         private const val CHUNK = 16 * 1024
         private val READERS = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+
+        /**
+         * Threads that step back while the screen or a search needs the processor. One step below what Android calls
+         * "background", because that would keep the first scan on the slow cores even when nothing else runs.
+         */
+        private val modest = ThreadPoolExecutor(READERS + 1, READERS + 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
+            Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND - 1); work.run() }, "nourman-scan").apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }.asCoroutineDispatcher()
 
         private fun sha() = MessageDigest.getInstance("SHA-256")
         private fun hex(bytes: ByteArray) = bytes.take(16).joinToString("") { "%02x".format(Locale.ROOT, it) }

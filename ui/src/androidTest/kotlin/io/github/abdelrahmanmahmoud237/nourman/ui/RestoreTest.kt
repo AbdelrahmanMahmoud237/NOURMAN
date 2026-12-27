@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.abdelrahmanmahmoud237.nourman.ui
+
+import android.os.Bundle
+import android.os.Parcel
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.abdelrahmanmahmoud237.nourman.library.Field
+import io.github.abdelrahmanmahmoud237.nourman.library.Group
+import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
+import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
+import io.github.abdelrahmanmahmoud237.nourman.library.Rule
+import io.github.abdelrahmanmahmoud237.nourman.library.Rules
+import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Draft as LyricsDraft
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.History
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** What comes back after Android ended the app in the background. */
+@RunWith(AndroidJUnit4::class)
+class RestoreTest {
+    /** Android writes the bundle to another process and back. */
+    private fun again(ui: LibraryUi): Pair<LibraryUi, Long?> {
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(ui.toBundle())
+        parcel.setDataPosition(0)
+        return LibraryUi().restored(parcel.readBundle(javaClass.classLoader)!!).also { parcel.recycle() }
+    }
+
+    @Test fun theOpenListComesBack() {
+        val album = LibraryUi(tab = Tab.ALBUMS, opened = Group("7", "Qamar", null, 12, 3000, "9-1"), search = "qam")
+        assertEquals(album to null, again(album))
+        assertEquals(LibraryUi(tab = Tab.GENRES, panel = Panel.SEARCH, search = "x") to null, again(LibraryUi(tab = Tab.GENRES, panel = Panel.SEARCH, search = "x")))
+        val lists = LibraryUi(tab = Tab.PLAYLISTS, trail = listOf(Playlist(3, null, PlaylistKind.FOLDER, "a", null, 0, 0), Playlist(4, 3, PlaylistKind.SONGS, "b", null, 0, 0)))
+        assertEquals(LibraryUi(tab = Tab.PLAYLISTS) to 4L, again(lists))
+        // Nonsense from an older version does no harm.
+        assertEquals(LibraryUi() to null, LibraryUi().restored(Bundle().apply { putString("tab", "GONE") }))
+    }
+
+    @Test fun unsavedPlaylistsAndVibesComeBack() {
+        val named = LibraryUi(tab = Tab.PLAYLISTS, panel = Panel.NAME, draft = Draft(PlaylistKind.SONGS, name = "Nachts", parent = 3, songs = listOf(5, 9)))
+        assertEquals(named to null, again(named))
+        val vibe = LibraryUi(panel = Panel.RULES, draft = Draft(PlaylistKind.SMART, 8, "Calm", rules = Rules(rules = listOf(Rule(Field.TEMPO, Check.AT_MOST, "90"))), vibe = true))
+        assertEquals(vibe to null, again(vibe))
+    }
+
+    @Test fun unsavedLyricsComeBack() {
+        val file = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "unsaved.json").also { it.delete() }
+        val store = UnsavedLyrics(file)
+        assertNull(store.read())
+        val draft = LyricsDraft.of(Lrc.parse("[00:01.00]<00:01.00>One <00:02.00>two\n[00:03.00]قمر\nlast"))
+        val editor = Editor(7, Lyrics(emptyList()), History(draft), timing = true, byWord = true)
+        store.write(editor)
+        val back = store.read()!!
+        assertEquals(listOf(draft, 7L, true, true, editor.original), listOf(back.draft, back.songId, back.timing, back.byWord, back.original))
+        // Half a file is as good as none.
+        file.writeText(file.readText().take(60))
+        assertNull(store.read())
+        // Nothing stays behind once everything is saved.
+        store.write(editor)
+        store.write(null)
+        assertFalse(file.exists())
+    }
+}

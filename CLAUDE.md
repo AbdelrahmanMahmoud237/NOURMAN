@@ -14,7 +14,7 @@
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) exist; `:benchmark` is planned. The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. Plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) `:benchmark` (journeys, profile, measurements; not part of the app). The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
@@ -53,6 +53,7 @@
 native/build.sh arm64-v8a                       # Linux only
 tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
 ```
+- `:benchmark` needs a release build: `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest -Pnourman.abis=x86_64`. It uses the music on the device and only adds files if there is none.
 - On Windows, get `native-<abi>` and `fixtures` from a CI run: `gh run download <run> -n native-x86_64 -D native/prebuilt/x86_64`.
 - On this PC Java cannot open sockets under the shortened temp path (`ABDELR~1`). Run `. .cache/env.sh` first; it sets `-Djdk.net.unixdomain.tmpdir`.
 - Test device: AVD `nourman26` (Android 8, 2 GB RAM). Emulator numbers catch regressions; they do not prove real phone speed.
@@ -117,8 +118,29 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - Write lyrics in batches: each transaction makes the lists on screen look again.
 - `Editor.songId` is fixed when the editor opens, because another song can begin meanwhile.
 - To close the keyboard, move the focus somewhere else. Android 8 gives a cleared focus straight back to the first text field.
-- Measured on the emulator with 10,000 songs that all have lyrics (release build): search 29 to 92 ms (median), but 200 to 320 ms for the first searches after a cold start. Look at that again with Baseline Profiles in Phase 8.
+- Measured in Phase 8 on the Android 8 emulator, 10,000 songs that all have lyrics, release build, with other programs running: search 60 ms (median, 3 of 43 above 150), the first searches after a cold start 116 ms (54 to 229).
+- `SearchText.find(text)` leaves out lines before their times are read. A test with random texts compares it with the search in all lines.
 - To test right-to-left on the emulator, set both `persist.sys.locale` and the system setting `system_locales` to `ar-EG`, wait 5 seconds, then `stop; start`.
+
+## When things fail
+- Every write goes through `Storage` (`:player`): `Storage.handler` for coroutines, `Storage.attempt` for single calls. A full or broken disk is counted and shown; other errors still crash, so bugs stay visible.
+- `Damage` (`:library`) looks at the database header before opening. A crash from a damaged page is noted by `NourmanApp`, and the next start sets the file aside, together with the saved queue, because song IDs begin again.
+- A MediaStore query that fails or gives null fails the scan. It must never look like an empty library.
+- Android gives the files of a memory card new MediaStore IDs when the card returns. `MpvPlayer.relocate` asks `PlaybackHost.findItems` for the address just before a file is opened. Files on a removed card must be closed within seconds (`onEject`), or Android kills the process.
+- What the user typed survives process death: `LibraryUi.toBundle` for lists and drafts, `UnsavedLyrics` for lyrics, because a bundle is too small for them.
+
+## Low-power mode and accessibility
+- `Nour.calm` is true in low-power mode. New motion must ask it (`Nour.settle()` does) and new textures belong into `Look.calm()`.
+- `Audit.kt` in the tests of `:ui` checks names and real sizes of all controls. Call it for every new screen. It must use `node.size`: `touchBoundsInRoot` is enlarged by Compose, also over neighbors.
+- Scans run on threads of their own with a lower priority, so that they never slow the screen. The first search of a process happens when the panel opens, before anybody types.
+- Look at new screens with `wm size 640x1136`, `wm density 320` and `font_scale 2.0`.
+
+## Release
+- See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.
+- The Baseline Profile in `app/src/main/generated/baselineProfiles` is source. CI makes a new one per pull request (artifact `baseline-profile`), because it needs Android 13. Look at it before committing it.
+- After installing, Android compiles by the profile only later (at night, on the charger). To measure what it does: start once, wait, stop, then `cmd package compile -m speed-profile -f <app>`.
+- When comparing two builds, install them in turns and look at medians: other programs on the PC change the numbers more than most code does.
+- CI builds the release twice in different folders and compares the APKs. No dates, random values or paths may get in; own native libraries have no build ID for that reason.
 
 ## Workflow
 - One branch and pull request per phase, small commits, docs updated with the code. Each phase compiles, runs and passes tests before the next.

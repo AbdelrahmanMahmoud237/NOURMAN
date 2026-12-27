@@ -1,0 +1,33 @@
+# Draft for https://gitlab.com/fdroid/fdroiddata, see docs/RELEASE.md. Fill in the commit of the tag.
+Categories:
+  - Multimedia
+License: GPL-3.0-or-later
+AuthorName: AbdelrahmanMahmoud237
+SourceCode: https://github.com/AbdelrahmanMahmoud237/NOURMAN
+IssueTracker: https://github.com/AbdelrahmanMahmoud237/NOURMAN/issues
+
+AutoName: NOURMAN
+
+RepoType: git
+Repo: https://github.com/AbdelrahmanMahmoud237/NOURMAN.git
+
+Builds:
+  - versionName: 0.9.0
+    versionCode: 1
+    commit: FULL_COMMIT_HASH_OF_THE_TAG
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y make gcc curl xz-utils nasm ninja-build pkg-config python3-pip openjdk-21-jdk-headless
+      - update-alternatives --auto java
+      - pip install --break-system-packages meson==1.13.1
+    gradle:
+      - yes
+    build:
+      - for abi in arm64-v8a armeabi-v7a x86_64; do ANDROID_NDK_HOME=$$NDK$$ ../native/build.sh $abi; done
+    ndk: 30.0.16248370
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.9.0
+CurrentVersionCode: 1

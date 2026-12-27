@@ -8,6 +8,8 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -26,12 +28,14 @@ internal class PlaybackEngine(
     private val context: Context,
     private val listener: Listener,
     private val extraOptions: Map<String, String> = emptyMap(),
+    /** Looks up where a song lies now. A memory card that was put back gives its files new addresses. */
+    private val relocate: (mediaId: String) -> Uri? = { null },
 ) {
     /**
      * [startMs] and [endMs] pick one song out of a longer file. All other positions here count from [startMs].
      * [beginMs] is where to begin when this source follows another one.
      */
-    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null, val beginMs: Long = 0)
+    data class Source(val id: Long, val uri: Uri, val startMs: Long = 0, val endMs: Long? = null, val beginMs: Long = 0, val mediaId: String = "")
 
     /** Where playback was at a moment in time, so the position can be calculated without asking mpv. */
     data class Anchor(val positionMs: Long, val atRealtimeMs: Long, val rate: Float)
@@ -53,6 +57,8 @@ internal class PlaybackEngine(
     private val controlThread = HandlerThread("nourman-control").apply { start() }
     private val control = Handler(controlThread.looper)
     private val sources = ConcurrentHashMap<Long, Uri>()
+    /** Where the files that mpv has open lie. */
+    private val paths = ConcurrentHashMap<Long, String>()
 
     // Control thread only.
     @Volatile private var handle = 0L
@@ -132,6 +138,9 @@ internal class PlaybackEngine(
             forgetPending()
         }
     }
+
+    /** True if the source is being read from the storage that Android calls [volume], such as 1A2B-3C4D. */
+    fun reads(id: Long, volume: String) = paths[id]?.contains("/$volume/") == true
 
     fun setPaused(paused: Boolean) = property("pause", if (paused) "yes" else "no")
     fun setSpeed(speed: Float) = property("speed", speed.toString())
@@ -221,11 +230,14 @@ internal class PlaybackEngine(
     private fun forgetSources() {
         val used = entries.values.mapTo(HashSet()) { it.source.id }
         sources.keys.retainAll(used)
+        paths.keys.retainAll(used)
     }
 
     private fun append(source: Source, gen: Int, flag: String, startMs: Long): Long {
-        sources[source.id] = source.uri
-        val url = "nourman://${source.id}/${Uri.encode(displayName(source.uri))}"
+        var uri = source.uri
+        val name = displayName(uri) ?: relocate(source.mediaId)?.let { uri = it; displayName(it) }
+        sources[source.id] = uri
+        val url = "nourman://${source.id}/${Uri.encode(name ?: uri.lastPathSegment ?: "audio")}"
         val start = "start=${(source.startMs + startMs) / 1000.0}" + source.endMs?.let { ",end=${it / 1000.0}" }.orEmpty()
         val id = Mpv.command(handle, arrayOf("loadfile", url, flag, "-1", start))
         if (id > 0) entries[id] = Entry(source, gen)
@@ -307,22 +319,25 @@ internal class PlaybackEngine(
     }
 
     private fun openDescriptor(id: Long): Int = try {
-        sources[id]?.let { context.contentResolver.openFileDescriptor(it, "r")?.detachFd() } ?: -1
+        sources[id]?.let { context.contentResolver.openFileDescriptor(it, "r")?.detachFd() }?.also { fd ->
+            try { paths[id] = Os.readlink("/proc/self/fd/$fd") } catch (_: ErrnoException) { }
+        } ?: -1
     } catch (e: Exception) { // missing file, revoked permission or a misbehaving provider
         Log.w(TAG, "Cannot open source $id: ${e.javaClass.simpleName}")
         -1
     }
 
-    /** Some formats are recognized by extension, which content URIs do not carry. */
-    private fun displayName(uri: Uri): String {
-        if (uri.scheme == "content") try {
+    /** Some formats are recognized by extension, which content URIs do not carry. Null if there is nothing at this address. */
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme != "content") return uri.lastPathSegment
+        try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0)?.let { name -> return name }
             }
         } catch (e: Exception) {
             Log.w(TAG, "No display name: ${e.javaClass.simpleName}")
         }
-        return uri.lastPathSegment ?: "audio"
+        return null
     }
 
     private fun property(name: String, value: String) = onControl { Mpv.setProperty(handle, name, value) }

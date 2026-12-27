@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.theme
 
-import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** One line of text, cut off with dots. Set [lines] for more. */
@@ -62,7 +64,7 @@ fun Wordmark(gray: String, white: String, modifier: Modifier = Modifier) = Basic
         withStyle(SpanStyle(color = Nour.colors.brandGray)) { append(gray) }
         withStyle(SpanStyle(color = Nour.colors.text)) { append(white) }
     },
-    modifier, style = Nour.type.brand,
+    modifier, style = Nour.type.brand, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, Nour.type.brand.fontSize, 0.5.sp),
 )
 
 @Composable
@@ -89,7 +91,7 @@ fun TextButton(label: String, modifier: Modifier = Modifier, icon: Glyph? = null
         modifier.border(1.dp, if (active == true) colors.accent else colors.line, Nour.shape)
             .clickable(role = if (active == null) Role.Button else Role.Checkbox, onClick = onClick)
             .semantics { if (active != null) toggleableState = ToggleableState(active) }
-            .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 14.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         val tint = when (active) { true -> colors.accent; false -> colors.muted; null -> colors.text }

@@ -2,6 +2,7 @@
 package io.github.abdelrahmanmahmoud237.nourman.library
 
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Line
+import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.isUnspaced
 
 /**
@@ -34,12 +35,25 @@ class SearchText private constructor(private val terms: List<Term>) {
     /** A line of lyrics that answers the search. A higher [score] is a better answer. */
     internal class Found(val line: Line, val score: Int)
 
+    /**
+     * The best line of a whole text. Reading the times of a line takes longer than looking for the words,
+     * so lines that cannot answer are left out before.
+     */
+    internal fun find(text: String): Found? = find(Lrc.parse(text.lineSequence().filter { raw ->
+        keys.any { it in plain(raw) } ||
+            // Times inside of a line can cut its words, and lines such as [offset:300] move all others.
+            '<' in raw || raw.trimEnd().endsWith(']') || raw.lastIndexOf('[').let { it > 0 && raw.substring(0, it).trimEnd().lastOrNull() != ']' && raw.substring(0, it).isNotBlank() }
+    }.joinToString("\n")).lines)
+
+    private val keys = terms.flatMap { it.keys + listOfNotNull(it.other) }
+
+    private fun plain(text: String) = TextKey.fold(text).let { if ('\'' in it || '\u2019' in it) it.replace("'", "").replace("\u2019", "") else it }
+
     internal fun find(lines: List<Line>): Found? {
         var best: Found? = null
-        val keys = terms.flatMap { it.keys + listOfNotNull(it.other) }
         for (line in lines) {
             // Cutting a line into words is the slow part, and most lines have none of them.
-            val folded = TextKey.fold(line.text).let { if ('\'' in it || '\u2019' in it) it.replace("'", "").replace("\u2019", "") else it }
+            val folded = plain(line.text)
             if (keys.none { it in folded }) continue
             val tokens = tokens(line.text)
             val hits = terms.map { ranges(tokens, it) }

@@ -97,7 +97,7 @@
     <string name="close_queue">Close queue</string>
     <string name="up_next">Up next</string>
     <string name="queue_ends">The queue ends here</string>
-    <string name="number_of">%1$d/%2$d</string>
+    <string name="number_of">\u200E%1$s/%2$s</string>
     <string name="now_playing">Playing</string>
     <string name="paused">Paused</string>
     <string name="clear_queue">Clear queue</string>
@@ -267,6 +267,8 @@
     <string name="delete_folder">Delete %1$s with all folders and playlists in it? The songs stay in your library.</string>
     <string name="show">Show</string>
     <string name="import_none">None of these songs are in your library, so no playlist was made.</string>
+    <string name="not_saved">The last change could not be saved. The phone may be full.</string>
+    <string name="started_over">The library was damaged and is being built again. Playlists, favorites and your own lyrics are lost.</string>
     <string name="playlist_unreadable">This file could not be read.</string>
     <string name="missing_songs">Songs not found</string>
     <string name="missing_help">These songs are in the playlist file, but not in your library.</string>
@@ -468,6 +470,9 @@
     <string name="add_color">Add a color</string>
     <string name="remove_color">Remove this color</string>
     <string name="picture_dim">Cover with the surface color</string>
+    <string name="low_power">Low-power mode</string>
+    <string name="low_power_auto">With battery saver</string>
+    <string name="low_power_help">Leaves out grain, fog, background pictures and movement, so that the phone has less to do. Automatically on while the battery saver of your phone is on, unless you choose otherwise.</string>
     <string name="noise">Film grain</string>
     <string name="fog">Fog</string>
     <string name="density">Rows</string>

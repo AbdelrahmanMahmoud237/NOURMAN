@@ -23,6 +23,7 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LrcInfo
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
+import io.github.abdelrahmanmahmoud237.nourman.player.Storage
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -63,18 +64,25 @@ sealed interface AnalysisState {
     data class Running(val byUser: Boolean) : AnalysisState
 }
 
-private val Context.listSettings by preferencesDataStore("lists")
+private val Context.listSettings by preferencesDataStore("lists", Storage.startOver)
 
 /** The music on this device: finds it, keeps it up to date and lists it. One per process. */
 class Library(context: Context) {
     private val app = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val db by lazy { LibraryDatabase.open(app) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + Storage.handler)
+    private val damage = Damage(app)
+    private val db by lazy { if (damage.repair()) mutableStartedOver.value = true; LibraryDatabase.open(app) }
     private val scanner by lazy { Scanner(db, AllSources(app)) }
     private val lyrics by lazy { LyricsStore(db) }
     private val lists by lazy { PlaylistStore(db) }
     private val vibeStore by lazy { VibeStore(db) }
     private val styles by lazy { PageStore(db, vibeStore) }
+    private val mutableStartedOver = MutableStateFlow(false)
+    /** True if the database was broken and everything in it is gone. */
+    val startedOver: StateFlow<Boolean> = mutableStartedOver
+    /** Looks at an error that ends the app, to do better at the next start. */
+    fun noteCrash(e: Throwable) = damage.note(e)
+
     /** Pictures the user chose for songs, albums, artists, folders and backgrounds. */
     val pictures = Pictures(File(app.filesDir, "pictures"))
     private val scanning = Mutex()
@@ -122,6 +130,7 @@ class Library(context: Context) {
             throw e
         } catch (e: Exception) {
             Log.e("nourman", "Scan failed", e)
+            damage.note(e)
             mutableScanState.value = ScanState.Idle(last, failed = true)
             false
         }

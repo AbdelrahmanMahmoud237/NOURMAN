@@ -2,12 +2,17 @@
 package io.github.abdelrahmanmahmoud237.nourman.player
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -22,6 +27,7 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
 
 /**
  * Presents [PlaybackEngine] as a Media3 player. Main thread only.
@@ -31,8 +37,10 @@ import kotlin.math.roundToInt
  * is then without a gap as usual.
  */
 @OptIn(UnstableApi::class)
-class MpvPlayer internal constructor(private val context: Context, private val engineOptions: Map<String, String>) :
-    SimpleBasePlayer(Looper.getMainLooper()) {
+class MpvPlayer internal constructor(
+    private val context: Context, private val engineOptions: Map<String, String>,
+    private val host: PlaybackHost? = context.applicationContext as? PlaybackHost,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     constructor(context: Context) : this(context, emptyMap())
 
@@ -57,6 +65,8 @@ class MpvPlayer internal constructor(private val context: Context, private val e
     private var suspended = false
     private var error: PlaybackException? = null
     private var failures = 0
+    /** The first of the songs that failed in a row. */
+    private var firstFailed = 0L
     private var parameters = PlaybackParameters.DEFAULT
     private var volume = 1f
     private var autoAdvanced = false
@@ -76,9 +86,35 @@ class MpvPlayer internal constructor(private val context: Context, private val e
         override fun onBecomingNoisy() = pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
     })
 
+    /**
+     * A memory card is about to go. Android ends apps that keep a file on it open, so everything there is closed first.
+     * The place in the song stays, for when the card is back.
+     */
+    private val ejection = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { onEject(intent.data?.lastPathSegment ?: return) }
+    }
+
+    internal fun onEject(volume: String) {
+        val coming = (mix as? Mix.Coming)?.item
+        when {
+            current()?.let { active.engine.reads(it.id, volume) } == true -> {
+                pauseBecause(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                handleStop()
+                invalidateState()
+            }
+            coming != null && spare?.engine?.reads(coming.id, volume) == true || nextItem()?.let { active.engine.reads(it.id, volume) } == true -> {
+                cancelMix()
+                if (active.loaded) active.engine.setNext(active.entry, null)
+                handler.postDelayed({ pushNext() }, EJECT_MS)
+            }
+            // The end of the song before.
+            queue.items.any { spare?.engine?.reads(it.id, volume) == true } -> cancelMix()
+        }
+    }
+
     /** An engine and what it plays. */
     private inner class Deck : PlaybackEngine.Listener {
-        val engine = PlaybackEngine(context, this, engineOptions)
+        val engine = PlaybackEngine(context, this, engineOptions, ::relocate)
         /** False until the engine started what it was told to load. */
         var loaded = false
         var entry = 0L
@@ -140,10 +176,16 @@ class MpvPlayer internal constructor(private val context: Context, private val e
         override fun onError(id: Long, message: String) {
             // Without a mix the next song starts the usual way, which also deals with files that do not play.
             if (this !== active) { if (mix is Mix.Coming) { cancelMix(); pushNext() }; return }
-            failures++
+            if (failures++ == 0) firstFailed = id
             lastFailure = message
             // mpv moves on to the next track by itself. Stop once nothing in the queue plays.
-            if (failures >= queue.items.size) fail(message)
+            if (failures >= queue.items.size) return fail(message)
+            // So many in a row means that the storage is gone, not the songs. Wait where it began instead of running through the whole queue.
+            if (failures >= MAX_FAILURES) {
+                queue.items.indexOfFirst { it.id == firstFailed }.takeIf { it >= 0 }?.let(queue::moveTo)
+                anchor = PlaybackEngine.Anchor(current()?.beginMs() ?: 0, 0, 0f)
+                fail(message)
+            }
         }
 
         override fun onQueueFinished() {
@@ -171,16 +213,26 @@ class MpvPlayer internal constructor(private val context: Context, private val e
 
     private var lastFailure = ""
 
+    init {
+        ContextCompat.registerReceiver(
+            context, ejection, IntentFilter(Intent.ACTION_MEDIA_EJECT).apply { addDataScheme("file") }, ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
     /** What mpv says about the engine that is heard as the current one, and about the other. For tests. */
     internal fun engineProperty(name: String, ofSpare: Boolean = false) = (if (ofSpare) spare else active)?.engine?.property(name)
 
     /** Asks mpv for the exact position again. */
     internal fun resync() = active.engine.requestAnchor()
 
+    /** On the control thread of an engine. */
+    private fun relocate(mediaId: String): Uri? = runBlocking { host?.findItems(listOf(mediaId))?.firstOrNull() }
+        ?.let { it.requestMetadata.mediaUri ?: it.localConfiguration?.uri }
+
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
     private fun Item.source() = PlaybackEngine.Source(
         id, requireNotNull(media.localConfiguration).uri, media.clippingConfiguration.startPositionMs,
-        media.clippingConfiguration.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE }, beginMs(),
+        media.clippingConfiguration.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE }, beginMs(), media.mediaId,
     )
 
     // Where long recordings were left.
@@ -519,6 +571,7 @@ class MpvPlayer internal constructor(private val context: Context, private val e
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        context.unregisterReceiver(ejection)
         rememberCurrent()
         status = Player.STATE_IDLE
         updateResources()
@@ -655,6 +708,9 @@ class MpvPlayer internal constructor(private val context: Context, private val e
         /** From this length on, a recording is one that people listen to in parts. */
         const val LONG_MS = 15 * 60_000L
 
+        private const val MAX_FAILURES = 20
+        /** Until then a card that is taken out is gone. */
+        private const val EJECT_MS = 3000L
         private const val RESTART_THRESHOLD_MS = 3000L
         /** The time an engine gets to open a file and make its first sound. */
         private const val GET_READY_MS = 300L

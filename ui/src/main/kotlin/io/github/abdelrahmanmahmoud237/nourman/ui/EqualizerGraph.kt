@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -125,7 +126,7 @@ internal fun EqualizerGraph(equalizer: Equalizer, chosen: Int, onChoose: (Int) -
                 Equalizer.CENTERS.forEachIndexed { i, center ->
                     Box(Modifier.weight(1f), Alignment.Center) {
                         Text(
-                            if (center >= 1000) "${(center / 1000).roundToInt()}k" else "${center.toInt()}", style = Nour.type.mono.copy(fontSize = 10.sp),
+                            if (center >= 1000) "${(center / 1000).roundToInt()}k" else "${center.toInt()}", style = Nour.type.mono.copy(fontSize = 10.sp / (LocalDensity.current.fontScale / 1.4f).coerceAtLeast(1f)),
                             color = if (chosen == i) colors.text else colors.muted,
                         )
                     }

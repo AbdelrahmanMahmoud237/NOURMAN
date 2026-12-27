@@ -170,7 +170,7 @@ fun QueueScreen(connection: PlayerConnection, state: PlayerState, sheet: SheetSt
         ) {
             Text(stringResource(R.string.queue), Modifier.semantics { heading() }, Nour.type.display)
             if (state.count > 0) Text(
-                stringResource(R.string.number_of, state.currentIndex + 1, state.count), Modifier.padding(bottom = 8.dp), Nour.type.mono,
+                stringResource(R.string.number_of, "${state.currentIndex + 1}", "${state.count}"), Modifier.padding(bottom = 8.dp), Nour.type.mono,
                 Nour.colors.muted,
             )
         }
@@ -266,9 +266,9 @@ private fun UndoBar(connection: PlayerConnection) {
 
 /** Tells what happened and goes away by itself. A new [event] starts the time again. */
 @Composable
-internal fun NoticeBar(text: String, event: Any, onGone: () -> Unit, action: String? = null, onAction: () -> Unit = {}) {
+internal fun NoticeBar(text: String, event: Any, onGone: () -> Unit, action: String? = null, stays: Boolean = false, onAction: () -> Unit = {}) {
     val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(event) {
+    if (!stays) LaunchedEffect(event) {
         delay(accessibility?.calculateRecommendedTimeoutMillis(8000, containsText = true, containsControls = action != null) ?: 8000)
         onGone()
     }

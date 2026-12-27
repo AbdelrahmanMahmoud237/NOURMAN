@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import android.util.Log
 import java.io.File
+import java.io.IOException
 
 /** A file some source reported. [location] is the same whichever source found it. */
 internal data class FoundFile(
@@ -39,7 +40,8 @@ internal class MediaStoreSource(private val context: Context) : ResolverSource(c
         val columns = arrayOf(FileColumns._ID, FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED, FileColumns.MEDIA_TYPE)
         val found = ArrayList<FoundFile>()
         // Android does not know many formats as audio, so all files are read and matched by extension.
-        resolver.query(files, columns, null, null, null)?.use { c ->
+        // Without an answer the songs are not gone. Better no scan than an empty library.
+        (resolver.query(files, columns, null, null, null) ?: throw IOException("No media index")).use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(1) ?: continue
                 val name = path.substringAfterLast('/')
@@ -117,7 +119,7 @@ internal class FolderSource(resolver: ContentResolver, private val tree: Uri) : 
     }
 }
 
-/** All places music comes from right now. A place that fails counts as empty, for example a removed card. */
+/** All places music comes from right now. A folder that fails counts as empty, for example on a removed card. */
 internal class AllSources(private val context: Context) : FileSource {
     private val store = MediaStoreSource(context)
 
@@ -125,7 +127,8 @@ internal class AllSources(private val context: Context) : FileSource {
         val folders = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }
             .map { FolderSource(context.contentResolver, it.uri) }
         val found = LinkedHashMap<String, FoundFile>()
-        for (source in listOf(store) + folders) try {
+        store.list().associateByTo(found) { it.location }
+        for (source in folders) try {
             source.list().forEach { found.putIfAbsent(it.location, it) }
         } catch (e: Exception) { // storage providers of other apps can throw anything
             Log.w("nourman", "Cannot list a music source: ${e.javaClass.simpleName}")
