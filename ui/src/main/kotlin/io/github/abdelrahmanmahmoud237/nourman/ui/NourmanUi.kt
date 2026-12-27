@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +58,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdelrahmanmahmoud237.nourman.library.Page
 import io.github.abdelrahmanmahmoud237.nourman.near.Near
+import io.github.abdelrahmanmahmoud237.nourman.near.NearState
 import io.github.abdelrahmanmahmoud237.nourman.player.PlayerSettings
 import io.github.abdelrahmanmahmoud237.nourman.theme.Contrast
 import io.github.abdelrahmanmahmoud237.nourman.theme.LocalVeil
@@ -161,7 +163,7 @@ fun NourmanUi(
                 Sheet(sound, R.string.sound_and_sleep, onTop(sound)) { SoundScreen(settings, sound, state.follows) }
                 Sheet(design, R.string.customize, onTop(design)) { CustomizeScreen(appearance, backup, connection, target, design) }
                 if (near != null) {
-                    Questions(company.near.value, near.shelfPermission, asks, onTop(asks), near::send)
+                    Asks(near, company.near, asks, onTop(asks))
                     // It stands above the closed player and the names of the lists, if these can be seen.
                     val free = sheets.none { it.isOpen }
                     val above = if (!free) 0.dp else if (isWide()) MiniHeight else NavHeight + if (state.count > 0) MiniHeight else 0.dp
@@ -184,6 +186,10 @@ fun NourmanUi(
         }
     }
 }
+
+/** Apart from the rest, because the state of the other phone changes many times per second while songs are on their way. */
+@Composable
+private fun Asks(near: Near, state: State<NearState>, sheet: SheetState, onTop: Boolean) = Questions(state.value, near.shelfPermission, sheet, onTop, near::send)
 
 /** A sheet over the whole screen. It is only built while it can be seen. */
 @Composable

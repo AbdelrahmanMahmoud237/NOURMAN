@@ -265,7 +265,7 @@ internal fun NowPlaying(
         val width = if (split) size.maxWidth / 2 else size.maxWidth
         val all = parts.mapIndexed { i, part -> if (i == coverAt) null else part.measure(Constraints(minWidth = width, maxWidth = width)) }
         // Where not everything fits, the strip about another phone is the first to go. A button leads to its page as well.
-        val others = if (all.sumOf { it?.height ?: 0 } > size.maxHeight) all.dropLast(1) else all
+        val others = if (all.size > first + modules.size && all.sumOf { it?.height ?: 0 } > size.maxHeight) all.dropLast(1) else all
         val used = others.sumOf { it?.height ?: 0 }
         // The proportions of the design, or less on short screens: everything else always fits.
         val coverHeight = when {
