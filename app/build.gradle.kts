@@ -34,11 +34,14 @@ android {
 }
 
 dependencies {
+    implementation(project(":library"))
     implementation(project(":player"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.paging.compose)
+    implementation(libs.work.runtime)
 }
 
 // Fails the build if any dependency brings a network permission back in.

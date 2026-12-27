@@ -6,7 +6,7 @@ set(PREBUILT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/prebuilt/${ANDROID_A
 if(NOT EXISTS ${PREBUILT}/lib/libmpv.so)
   message(FATAL_ERROR "Missing native libraries for ${ANDROID_ABI}. See native/README.md.")
 endif()
-add_library(nourman_player SHARED bridge.cpp)
+add_library(nourman_player SHARED bridge.cpp probe.cpp)
 target_compile_options(nourman_player PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 target_include_directories(nourman_player PRIVATE ${PREBUILT}/include)
 # All libraries are listed so the Android plugin packages the indirect ones too.

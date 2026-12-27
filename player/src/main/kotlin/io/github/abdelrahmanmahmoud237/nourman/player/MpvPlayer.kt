@@ -17,6 +17,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.abs
 
 /** Presents [PlaybackEngine] as a Media3 player. Main thread only. */
 @OptIn(UnstableApi::class)
@@ -70,7 +71,13 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
             invalidateState()
         }
         override fun onLoaded(id: Long, durationMs: Long?) {
-            queue.items.firstOrNull { it.id == id }?.durationMs = durationMs
+            val item = queue.items.firstOrNull { it.id == id } ?: return
+            // A length from the library is close enough. Changing it would resend the whole queue to every controller.
+            val known = item.durationMs
+            if (durationMs != null && (known == null || abs(known - durationMs) > 1000)) {
+                item.durationMs = durationMs
+                queueChanged()
+            }
             invalidateState()
         }
         override fun onReady() {
@@ -109,7 +116,26 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     internal fun resync() = engine.requestAnchor()
 
     private fun current(): Item? = queue.items.getOrNull(queue.currentIndex)
-    private fun Item.source() = PlaybackEngine.Source(id, requireNotNull(media.localConfiguration).uri)
+    private fun Item.source() = PlaybackEngine.Source(
+        id, requireNotNull(media.localConfiguration).uri, media.clippingConfiguration.startPositionMs,
+        media.clippingConfiguration.endPositionMs.takeIf { it != C.TIME_END_OF_SOURCE },
+    )
+
+    /** The part of the state that holds the queue. Kept, because building it for 10,000 songs takes long. */
+    private var queueState: State? = null
+    private fun queueChanged() { queueState = null }
+
+    private fun queueState(): State = queueState ?: State.Builder()
+        .setAvailableCommands(COMMANDS)
+        .setPlaylist(
+            queue.items.map { item ->
+                MediaItemData.Builder(item.id)
+                    .setMediaItem(item.media)
+                    .setDurationUs(item.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
+                    .setIsSeekable(true)
+                    .build()
+            },
+        ).build().also { queueState = it }
 
     private fun position(): Long {
         val a = anchor
@@ -166,18 +192,9 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     private fun pushNext() { if (loadedInEngine) engine.setNext(engineEntry, nextItem()?.source()) }
 
     override fun getState(): State {
-        val items = queue.items.map { item ->
-            MediaItemData.Builder(item.id)
-                .setMediaItem(item.media)
-                .setDurationUs(item.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
-                .setIsSeekable(true)
-                .build()
-        }
-        return State.Builder()
-            .setAvailableCommands(COMMANDS)
-            .setPlaylist(items)
+        return queueState().buildUpon()
             .setCurrentMediaItemIndex(queue.currentIndex.takeIf { it >= 0 } ?: C.INDEX_UNSET)
-            .setPlaybackState(if (items.isEmpty() && status != Player.STATE_IDLE) Player.STATE_ENDED else status)
+            .setPlaybackState(if (queue.items.isEmpty() && status != Player.STATE_IDLE) Player.STATE_ENDED else status)
             .setPlayWhenReady(playWhenReady, playReason)
             .setPlaybackSuppressionReason(
                 if (suspended) Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
@@ -243,6 +260,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         queue.set(mediaItems.map(::item), if (startIndex == C.INDEX_UNSET) 0 else startIndex)
+        queueChanged()
         failures = 0
         if (queue.items.isEmpty()) clearPlayback() else loadCurrent(startPositionMs.orZero())
         return done()
@@ -251,12 +269,14 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
     override fun handleAddMediaItems(index: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
         val wasEmpty = queue.items.isEmpty()
         queue.add(index, mediaItems.map(::item))
+        queueChanged()
         if (wasEmpty) loadCurrent(0) else pushNext()
         return done()
     }
 
     override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
         val removedCurrent = queue.remove(fromIndex, toIndex)
+        queueChanged()
         when {
             queue.items.isEmpty() -> clearPlayback()
             removedCurrent -> loadCurrent(0)
@@ -267,6 +287,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
 
     override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
         queue.move(fromIndex, toIndex, newIndex)
+        queueChanged()
         pushNext()
         return done()
     }
@@ -332,7 +353,7 @@ class MpvPlayer internal constructor(context: Context, engineOptions: Map<String
         updateResources()
     }
 
-    private fun item(media: MediaItem) = Item(nextId++, media)
+    private fun item(media: MediaItem) = Item(nextId++, media, media.mediaMetadata.durationMs)
     private fun Long.orZero() = if (this == C.TIME_UNSET) 0 else this
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
