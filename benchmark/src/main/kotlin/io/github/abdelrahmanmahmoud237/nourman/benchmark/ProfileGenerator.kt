@@ -21,13 +21,13 @@ class ProfileGenerator {
     @Test fun start() = rule.collect(APP, ROUNDS, STABLE, includeInStartupProfile = true) {
         pressHome()
         startActivityAndWait()
-        waitForSongs()
+        waitForHome()
     }
 
     @Test fun use() = rule.collect(APP, ROUNDS, STABLE) {
         pressHome()
         startActivityAndWait()
-        waitForSongs()
+        waitForHome()
         lookAround()
     }
 

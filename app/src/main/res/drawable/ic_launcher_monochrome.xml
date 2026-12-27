@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For themed icons, which have one color: the lit part, and the dark side as a faint disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M49.335,27.406 A27,27 0 1 1 49.335,80.594 A29.75,29.75 0 0 0 49.335,27.406 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.42" android:pathData="M43.528,29.114 A27,27 0 0 0 43.528,78.886 A26,26 0 0 0 43.528,29.114 Z" />
+</vector>

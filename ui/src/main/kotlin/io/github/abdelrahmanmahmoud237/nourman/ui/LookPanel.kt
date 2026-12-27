@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,7 @@ import io.github.abdelrahmanmahmoud237.nourman.lyrics.Backdrop
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Highlight
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.LyricsStyle
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Motion
+import io.github.abdelrahmanmahmoud237.nourman.theme.Directed
 import io.github.abdelrahmanmahmoud237.nourman.theme.IconButton
 import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
@@ -251,7 +251,7 @@ internal fun Colors(title: Int, value: Int, choices: List<Int>, onChange: (Int) 
             Row(Modifier.border(1.dp, outline.line, Nour.shape).height(48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(16.dp).background(Color(value)))
                 // A color code reads from left to right in every language.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(verticalAlignment = Alignment.CenterVertically) {
+                Directed(LayoutDirection.Ltr) { Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("#", style = Nour.type.mono, color = outline.muted)
                     BasicTextField(
                         text, {

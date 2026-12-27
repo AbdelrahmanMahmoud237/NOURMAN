@@ -128,6 +128,26 @@ class GesturesTest {
         assertEquals(0f, sheet.fraction, 0f)
     }
 
+    /** A movement begins two frames late, when everything new was drawn. Until then somebody may have changed their mind. */
+    @Test fun theLastWordCountsForASheet() {
+        lateinit var sheet: SheetState
+        rule.setContent { NourTheme { sheet = rememberSheetState(); Box(Modifier.fillMaxSize().onSizeChanged { sheet.travel = 1000f }.dragsSheet(sheet)) } }
+        fun shortly(first: () -> Unit, then: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread(first)
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnUiThread(then)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+        shortly({ sheet.open() }, { sheet.close() })
+        assertTrue("open at ${sheet.fraction}", sheet.restsClosed)
+        shortly({ sheet.open() }, { })
+        assertTrue(sheet.restsOpen)
+        shortly({ sheet.close() }, { sheet.open() })
+        assertTrue("closed at ${sheet.fraction}", sheet.restsOpen)
+    }
+
     @Test fun pinchingChangesTheColumns() {
         var columns by mutableIntStateOf(3)
         rule.setContent {

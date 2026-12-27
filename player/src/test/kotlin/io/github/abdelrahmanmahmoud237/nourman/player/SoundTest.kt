@@ -10,7 +10,7 @@ class SoundTest {
     @Test fun everythingSurvivesSaving() {
         val sound = Sound(
             Equalizer(true, List(10) { it - 4.5f }, listOf(Band(Shape.LOW_SHELF, 90f, 3.5f, 0.7f), Band(Shape.PEAK, 3000f, -6f, 4f)), -2f, false),
-            7, false, Leveling.ALBUM, 3, -9, 125, -4, ShuffleStyle.FORGOTTEN, false,
+            7, false, Leveling.ALBUM, 3, -9, 125, -4, ShuffleStyle.FORGOTTEN, false, true,
         )
         assertEquals(sound, Sound.decode(sound.encode()))
         val presets = listOf(Preset("own:Car ;,: 1", "Car ;,: 1", sound.equalizer.gains, sound.equalizer.bands), Preset("own:نور", "نور", Equalizer.FLAT))

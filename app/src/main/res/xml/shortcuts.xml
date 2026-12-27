@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on the launcher icon offers. The extras are those of Entry in :ui and of PlaybackService. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="search" android:icon="@drawable/shortcut_search" android:shortcutShortLabel="@string/search">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.abdelrahmanmahmoud237.nourman" android:targetClass="io.github.abdelrahmanmahmoud237.nourman.MainActivity">
+            <extra android:name="io.github.abdelrahmanmahmoud237.nourman.LIST" android:value="screen:SEARCH" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="tonight" android:icon="@drawable/shortcut_tonight" android:shortcutShortLabel="@string/mix_tonight">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.abdelrahmanmahmoud237.nourman" android:targetClass="io.github.abdelrahmanmahmoud237.nourman.MainActivity">
+            <extra android:name="io.github.abdelrahmanmahmoud237.nourman.TONIGHT" android:value="true" />
+            <extra android:name="io.github.abdelrahmanmahmoud237.nourman.OPEN_PLAYER" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="listening" android:icon="@drawable/shortcut_listening" android:shortcutShortLabel="@string/tab_listening">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.abdelrahmanmahmoud237.nourman" android:targetClass="io.github.abdelrahmanmahmoud237.nourman.MainActivity">
+            <extra android:name="io.github.abdelrahmanmahmoud237.nourman.LIST" android:value="tab:LISTENING" />
+        </intent>
+    </shortcut>
+</shortcuts>

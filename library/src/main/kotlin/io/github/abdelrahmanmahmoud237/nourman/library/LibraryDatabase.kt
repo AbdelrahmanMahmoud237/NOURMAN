@@ -30,8 +30,9 @@ import kotlinx.coroutines.flow.Flow
         LyricsRow::class, LookRow::class, ImportRow::class, SongText::class, LyricsText::class,
         PlaylistRow::class, PlaylistEntry::class, LeftAt::class, PageRow::class,
         AnalysisRow::class, VibeRow::class, VibeSong::class, ChoiceRow::class,
+        ListenRow::class, WaitingListen::class, RecentRow::class,
     ],
-    version = 6,
+    version = 7,
 )
 internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun browse(): BrowseDao
@@ -40,13 +41,14 @@ internal abstract class LibraryDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun pages(): PageDao
     abstract fun vibes(): VibeDao
+    abstract fun listening(): ListeningDao
 
     companion object {
         fun open(context: Context) = build(Room.databaseBuilder<LibraryDatabase>(context, "library.db"))
         fun inMemory(context: Context) = build(Room.inMemoryDatabaseBuilder<LibraryDatabase>(context))
 
         private fun build(builder: Builder<LibraryDatabase>) =
-            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages, Vibes).build()
+            builder.setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).addMigrations(ArtAndFavorites, LyricsAndSearch, Playlists, Pages, Vibes, History).build()
     }
 }
 
@@ -142,8 +144,24 @@ internal object Vibes : Migration(5, 6) {
     }
 }
 
+/** Adds what was heard and when. Plays from before stay the numbers they are. */
+internal object History : Migration(6, 7) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `listens` (`startedAt` INTEGER NOT NULL, `trackId` INTEGER NOT NULL, `zone` INTEGER NOT NULL, `heardMs` INTEGER NOT NULL, " +
+                "`counted` INTEGER NOT NULL, PRIMARY KEY(`startedAt`, `trackId`), FOREIGN KEY(`trackId`) REFERENCES `tracks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_listens_trackId` ON `listens` (`trackId`)")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `listens_waiting` (`place` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `zone` INTEGER NOT NULL, `heardMs` INTEGER NOT NULL, " +
+                "`counted` INTEGER NOT NULL, PRIMARY KEY(`place`, `startedAt`))",
+        )
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `recents` (`scope` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`scope`))")
+    }
+}
+
 /** Where to look for a song's picture. */
-internal data class ArtSource(val uri: String, val name: String, val art: Boolean, val cover: String?)
+internal data class ArtSource(val uri: String, val location: String, val name: String, val art: Boolean, val cover: String?)
 
 internal fun Query.toRoom() = RoomRawQuery(sql) { statement ->
     args.forEachIndexed { i, arg ->
@@ -160,7 +178,18 @@ internal interface BrowseDao {
     @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, ArtistRow::class, GenreRow::class, PageRow::class, VibeRow::class, VibeSong::class])
     fun groups(query: RoomRawQuery): PagingSource<Int, Group>
 
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, PlaylistEntry::class, PageRow::class, VibeSong::class])
+    fun covers(query: RoomRawQuery): Flow<List<String>>
+    @RawQuery(observedEntities = [TrackRow::class, PlaylistEntry::class, VibeSong::class])
+    fun number(query: RoomRawQuery): Flow<Int>
+    @RawQuery(observedEntities = [TrackRow::class, FileRow::class, AlbumRow::class, PageRow::class])
+    fun groupsNow(query: RoomRawQuery): Flow<List<Group>>
+
     @RawQuery suspend fun ids(query: RoomRawQuery): List<Long>
+    @RawQuery suspend fun mixRows(query: RoomRawQuery): List<MixRow>
+    /** The albums whose songs came last. */
+    @Sql("SELECT albumId FROM tracks WHERE available AND albumId IS NOT NULL GROUP BY albumId ORDER BY MAX(added) DESC, albumId DESC LIMIT :limit")
+    fun newAlbums(limit: Int): Flow<List<Long>>
 
     @RawQuery suspend fun songList(query: RoomRawQuery): List<Song>
     @RawQuery suspend fun groupList(query: RoomRawQuery): List<Group>
@@ -170,6 +199,12 @@ internal interface BrowseDao {
 
     @Sql("SELECT COUNT(*) FROM tracks WHERE available")
     fun songCount(): Flow<Int>
+
+    @Sql("SELECT MAX(year) AS year, CASE WHEN COUNT(DISTINCT albumArtistId) = 1 THEN MIN(albumArtistId) END AS artist FROM tracks WHERE available AND albumId = :album")
+    fun albumFacts(album: Long): Flow<AlbumFacts>
+    /** The artists of a song in the order of their names in it. */
+    @Sql("SELECT x.artistId FROM track_artists x JOIN artists a ON a.id = x.artistId JOIN tracks t ON t.id = x.trackId WHERE x.trackId = :song ORDER BY INSTR(t.artist, a.name)")
+    suspend fun artistsOf(song: Long): List<Long>
 
     @Sql("UPDATE tracks SET plays = plays + 1, lastPlayed = :now WHERE id = :id")
     suspend fun countPlay(id: Long, now: Long)
@@ -184,7 +219,7 @@ internal interface BrowseDao {
     @Sql("INSERT OR REPLACE INTO left_at SELECT id, :positionMs FROM tracks WHERE id = :song") suspend fun setLeftAt(song: Long, positionMs: Long)
     @Sql("DELETE FROM left_at WHERE trackId = :song") suspend fun forgetLeftAt(song: Long)
 
-    @Sql("SELECT f.uri, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
+    @Sql("SELECT f.uri, f.location, f.name, f.art, f.cover FROM files f JOIN tracks t ON t.fileId = f.id WHERE t.id = :song")
     suspend fun artSource(song: Long): ArtSource?
 }
 

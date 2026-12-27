@@ -2,8 +2,6 @@
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,9 +50,9 @@ import io.github.abdelrahmanmahmoud237.nourman.theme.Icons
 import io.github.abdelrahmanmahmoud237.nourman.theme.Nour
 import io.github.abdelrahmanmahmoud237.nourman.theme.Text
 import io.github.abdelrahmanmahmoud237.nourman.theme.TextButton
-import io.github.abdelrahmanmahmoud237.nourman.theme.lineAbove
 import io.github.abdelrahmanmahmoud237.nourman.theme.lineBelow
 import io.github.abdelrahmanmahmoud237.nourman.theme.nightSky
+import io.github.abdelrahmanmahmoud237.nourman.theme.rememberEntrance
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -77,8 +75,9 @@ internal fun SoundScreen(settings: PlayerSettings, sheet: SheetState) {
         }
         val now = sound ?: return@Column
         key(equalizer) {
+            val entrance = rememberEntrance(sheet.hasCome())
             LazyColumn(Modifier.weight(1f).nestedScroll(sheet.listConnection), rememberLazyListState(), WindowInsets.ime.asPaddingValues()) {
-                if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now)
+                arriving(entrance) { if (equalizer) equalizer(settings, now.equalizer) else playback(settings, now) }
             }
         }
     }
@@ -206,7 +205,15 @@ private fun LazyListScope.playback(settings: PlayerSettings, sound: Sound) {
         Help(stringResource(if (sound.shuffle == ShuffleStyle.SMOOTH) R.string.shuffle_smooth_help else R.string.shuffle_help), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
     }
     item { Switch(R.string.continue_long, R.string.continue_long_help, sound.continueLong) { on -> settings.update { it.copy(continueLong = on) } } }
+    item { KeepGoing(settings) }
     item { Text("", Modifier.padding(12.dp)) }
+}
+
+/** Also at the end of the queue, because that is where one asks what comes next. */
+@Composable
+internal fun KeepGoing(settings: PlayerSettings) {
+    val sound by settings.sound.collectAsStateWithLifecycle()
+    Switch(R.string.keep_going, R.string.keep_going_help, sound?.keepGoing == true) { on -> settings.update { it.copy(keepGoing = on) } }
 }
 
 @Composable

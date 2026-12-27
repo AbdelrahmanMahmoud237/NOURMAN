@@ -3,6 +3,8 @@ package io.github.abdelrahmanmahmoud237.nourman.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +27,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc
 import io.github.abdelrahmanmahmoud237.nourman.lyrics.Lyrics
@@ -45,13 +49,13 @@ class LyricsLinesTest {
     private val seeks = mutableListOf<Long>()
     private var look by mutableStateOf<LyricsLook?>(null)
 
-    private fun show(lyrics: Lyrics, style: LyricsStyle = LyricsStyle(size = 24)) {
+    private fun show(lyrics: Lyrics, style: LyricsStyle = LyricsStyle(size = 24), height: Dp = Dp.Unspecified) {
         rule.setContent {
             val context = LocalContext.current
             LaunchedEffect(Unit) { look = LyricsLook.load(style, LyricsFonts(context)) }
             NourTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black).testTag("screen")) {
-                    look?.let { LyricsLines(lyrics, it, position, list, { ms -> seeks += ms; position.longValue = ms }, Modifier.fillMaxSize()) }
+                    look?.let { LyricsLines(lyrics, it, position, list, { ms -> seeks += ms; position.longValue = ms }, if (height == Dp.Unspecified) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(height)) }
                 }
             }
         }
@@ -77,6 +81,16 @@ class LyricsLinesTest {
             assertTrue("line $index is off by ${distance(index)}", abs(distance(index)) < 0.01f)
             rule.onNodeWithText("line number $index").assertIsSelected()
         }
+    }
+
+    @Test fun aLongLineCanBeReadFromItsBeginning() {
+        val long = "these are far more words than such a window has room for ".repeat(4).trim()
+        show(Lrc.parse("[00:01.00]first line\n[00:02.00]$long\n[00:09.00]last line"), height = 160.dp)
+        position.longValue = 2010
+        rule.waitForIdle()
+        val row = rule.onNodeWithText(long).assertIsSelected().fetchSemanticsNode()
+        val top = row.positionInRoot.y / row.layoutInfo.density.density
+        assertTrue("the line begins at $top dp", row.size.height / row.layoutInfo.density.density > 160 && top in 15f..30f)
     }
 
     @Test fun aFingerStopsTheLinesForAWhile() {

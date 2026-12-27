@@ -1,1 +1,1 @@
-Offline music player with synced lyrics, playlists, equalizer and deep theming
+Offline music player with mixes, synced lyrics, statistics and deep theming

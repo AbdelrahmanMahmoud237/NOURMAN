@@ -2,26 +2,34 @@
 package io.github.abdelrahmanmahmoud237.nourman.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.unit.dp
 
 /** A drawing that comes in every [IconStyle]. Each is made when it is first shown. */
-class Glyph internal constructor(private val path: String, private val mirror: Boolean, private val solid: Boolean) {
+class Glyph internal constructor(private val path: String, internal val mirror: Boolean, internal val solid: Boolean) {
     private val made = arrayOfNulls<ImageVector>(IconStyle.entries.size)
+
+    /** The same drawing as a path of 24 by 24, for icons that move. */
+    internal val outline: Path by lazy { addPathNodes(path).toPath() }
+
+    /** The width of its lines in [style]. 0 is a plain shape without lines around it. */
+    internal fun width(style: IconStyle) = when {
+        solid -> if (style == IconStyle.ROUND) 1.6f else 0f
+        style == IconStyle.FINE -> 1f
+        style == IconStyle.BOLD -> 2.4f
+        else -> 1.6f
+    }
 
     fun vector(style: IconStyle): ImageVector = made[style.ordinal] ?: ImageVector.Builder(path, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror).apply {
         val white = SolidColor(Color.White)
         val round = style == IconStyle.ROUND
-        val width = when {
-            solid -> if (round) 1.6f else 0f
-            style == IconStyle.FINE -> 1f
-            style == IconStyle.BOLD -> 2.4f
-            else -> 1.6f
-        }
+        val width = width(style)
         addPath(
             addPathNodes(path), fill = if (solid) white else null, stroke = if (width > 0) white else null, strokeLineWidth = width,
             strokeLineCap = if (round) StrokeCap.Round else StrokeCap.Square, strokeLineJoin = if (round) StrokeJoin.Round else StrokeJoin.Miter,
@@ -70,6 +78,15 @@ object Icons {
     val Playlist = line("M6 4h12M4 8h16v12H4zM10.5 11.5v5l4-2.5z")
     val Folder = line("M3 6h6l2 2h10v11H3z")
     val Smart = line("M4 6h16M4 12h6M4 18h6M16.5 10l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z")
+    val Home = line("M3 20h18M5 16a7 7 0 0 1 14 0M12 3v2.5M4.5 6.5l1.8 1.8M19.5 6.5l-1.8 1.8")
+    val Statistics = line("M4 20h16M6 16v-4M10 16V5M14 16v-7M18 16v-2")
+    val Orbit = line("M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0 -6zM19 5.5A9.5 9.5 0 1 0 21.3 14M20.5 7.5h.01")
+    val Clock = line("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0 -17zM12 7.5V12l3 2")
+    val Share = line("M12 15V4M8 8l4-4 4 4M5 12v8h14v-8")
+    val Radio = line("M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0 -2zM8.5 15.5a5 5 0 0 1 0 -7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0 -12.8M18.4 5.6a9 9 0 0 1 0 12.8")
+    val Album = line("M4 4h16v16H4zM12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0 -7z")
+    val Artist = line("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0 -8zM4.5 20a7.5 7.5 0 0 1 15 0")
+    val Song = line("M9 17.5a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0zM9 17.5V5l10-2v12M19 15.5a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0z")
     val Play = solid("M7 4v16l13-8z")
     val Pause = solid("M6 4h4v16H6zM14 4h4v16h-4z")
     val Previous = solid("M19 5v14L8 12zM5 5h2v14H5z")

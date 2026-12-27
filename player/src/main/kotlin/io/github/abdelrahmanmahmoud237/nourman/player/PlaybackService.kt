@@ -18,10 +18,10 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -29,6 +29,12 @@ import kotlinx.coroutines.launch
 interface PlaybackHost {
     /** Called once per playing, on the main thread, when half the song or four minutes were heard. */
     fun onPlayed(mediaId: String)
+
+    /**
+     * Called on the main thread with how long a song was heard so far, about once a minute and when it stops. [startedAt] is when that began
+     * and stays the same meanwhile. [counted] is true once it was enough for [onPlayed].
+     */
+    fun onHeard(mediaId: String, startedAt: Long, heardMs: Long, counted: Boolean)
 
     /** Loads the picture behind an artwork address for the notification and lock screen. May answer on any thread. */
     fun loadArtwork(uri: Uri, done: (Bitmap?) -> Unit)
@@ -40,7 +46,16 @@ interface PlaybackHost {
 
     /** Looks up the songs of a saved queue, null for those that are gone. */
     suspend fun findItems(mediaIds: List<String>): List<MediaItem?>
+
+    /** Songs to go on with after those of the queue, of which these are the last. */
+    suspend fun findMore(mediaIds: List<String>): List<MediaItem>
+
+    /** Called on the main thread with the player when one starts, and with null before it ends. Its queue is still empty then. */
+    fun onPlayer(player: Player?)
 }
+
+/** Items from outside of the player name their file only in the request. The player needs it as the address. */
+internal fun MediaItem.addressed(): MediaItem? = requestMetadata.mediaUri?.let { buildUpon().setUri(it).build() }
 
 /** Lets the application supply artwork, because only it can read pictures inside music files. */
 @OptIn(UnstableApi::class)
@@ -61,6 +76,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = MainScope()
     private var store: QueueStore? = null
+    private var counter: PlayCounter? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -76,7 +92,7 @@ class PlaybackService : MediaSessionService() {
         })
         val builder = MediaSession.Builder(this, player).setCallback(Callback())
         (application as? PlaybackHost)?.let {
-            player.addListener(PlayCounter(player, it))
+            counter = PlayCounter(player, it).also(player::addListener)
             builder.setBitmapLoader(CacheBitmapLoader(HostBitmapLoader(it)))
             connect(player, it)
         }
@@ -87,6 +103,7 @@ class PlaybackService : MediaSessionService() {
         session = builder.build()
     }
 
+    @OptIn(UnstableApi::class)
     private fun connect(player: MpvPlayer, host: PlaybackHost) {
         val settings = host.playerSettings
         player.onRemember = host::onLeftAt
@@ -96,7 +113,11 @@ class PlaybackService : MediaSessionService() {
         }
         scope.launch { settings.sound.filterNotNull().collect(player::apply) }
         scope.launch { settings.sleep.collect { player.sleep = it } }
-        store = QueueStore(File(noBackupFilesDir, "queue"), player, scope, host::findItems)
+        val going = KeepGoing(player, scope, host::findMore).also(player::addListener)
+        // Who wants silence after this song does not need more of them.
+        scope.launch { combine(settings.sound.filterNotNull(), settings.sleep) { sound, sleep -> sound.keepGoing && sleep != Sleep.AfterThisSong }.collect { going.on = it } }
+        store = QueueStore(QueueStore.file(this), player, scope, host::findItems)
+        host.onPlayer(player)
     }
 
     companion object {
@@ -118,7 +139,9 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        (application as? PlaybackHost)?.onPlayer(null)
         store?.close()
+        counter?.close()
         scope.cancel()
         session?.run { player.release(); release() }
         session = null
@@ -154,11 +177,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<List<MediaItem>> {
             if (controller.packageName != packageName)
                 return Futures.immediateFailedFuture(SecurityException("Only NOURMAN can open files"))
-            return Futures.immediateFuture(
-                mediaItems.mapNotNull { item ->
-                    item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() }
-                },
-            )
+            return Futures.immediateFuture(mediaItems.mapNotNull(MediaItem::addressed))
         }
     }
 }

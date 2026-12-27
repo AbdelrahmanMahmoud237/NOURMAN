@@ -46,7 +46,19 @@ private const val LYRICS = "lyrics."
 /** So does what the user said about the vibes of a song. */
 private const val VIBE = "vibe."
 
-internal data class SongPlace(val id: Long, val location: String, val segment: Int, val hash: String)
+internal data class SongPlace(val id: Long, val location: String, val segment: Int, val hash: String) {
+    /** Lets another phone find the song again. */
+    fun place() = listOf(location, segment.toString(), hash)
+}
+
+/** Finds songs by what [SongPlace.place] said about them: at the same place, or else the only one with the same content. */
+internal class SongFinder(songs: List<SongPlace>) {
+    private val byPlace = songs.associateBy { it.location to it.segment.toString() }
+    private val byContent = songs.groupBy { it.hash to it.segment.toString() }
+
+    fun find(place: List<String>): Long? =
+        if (place.size != 3) null else (byPlace[place[0] to place[1]] ?: byContent[place[2] to place[1]]?.singleOrNull())?.id
+}
 
 @Dao
 internal interface PageDao {
@@ -140,9 +152,7 @@ internal class PageStore(db: LibraryDatabase, private val vibes: VibeStore = Vib
     /** Gives styles that wait to pages that are here now. */
     suspend fun arrive() {
         val waiting = dao.all().first().filter { it.page.startsWith(WAITING) }.ifEmpty { return }
-        val songs = dao.songs()
-        val byPlace = songs.associateBy { it.location to it.segment.toString() }
-        val byContent = songs.groupBy { it.hash to it.segment.toString() }
+        val songs = SongFinder(dao.songs())
         val albums = dao.albums().associate { it.key to it.id }
         val artists = dao.artists().associate { it.key to it.id }
         val playlists = playlistPaths().entries.associate { it.value to it.key }
@@ -152,8 +162,7 @@ internal class PageStore(db: LibraryDatabase, private val vibes: VibeStore = Vib
                 val place = page?.place
                 val key = when (page?.kind) {
                     null -> { dao.delete(row.page); continue }
-                    PageKind.SONG -> if (place!!.size != 3) null else
-                        (byPlace[place[0] to place[1]] ?: byContent[place[2] to place[1]]?.singleOrNull())?.id?.toString()
+                    PageKind.SONG -> songs.find(place!!)?.toString()
                     PageKind.ALBUM -> albums[place!!.first()]?.toString()
                     PageKind.ARTIST -> artists[place!!.first()]?.toString()
                     PageKind.FOLDER -> place!!.first().takeIf { dao.songsInFolder(it) > 0 }
@@ -176,8 +185,6 @@ internal class PageStore(db: LibraryDatabase, private val vibes: VibeStore = Vib
         val place = try { JSONArray(page.key).let { all -> List(all.length(), all::getString) } } catch (e: JSONException) { return null }
         if (place.isEmpty()) null else PortablePage(page.kind, place, row.style())
     }
-
-    private fun SongPlace.place() = listOf(location, segment.toString(), hash)
 
     /** The names of the folders a playlist is in, and its own. */
     private suspend fun playlistPaths(): Map<Long, List<String>> {

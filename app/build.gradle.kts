@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.abdelrahmanmahmoud237.nourman"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.9.0"
+        versionCode = 3
+        versionName = "0.10.1"
         // Other libraries ship more ABIs than libmpv is built for.
         ndk { abiFilters += providers.gradleProperty("nourman.abis").get().split(',') }
     }
@@ -74,6 +74,21 @@ androidComponents.onVariants { variant ->
     }
     tasks.matching { it.name == "assemble${variant.name.replaceFirstChar(Char::uppercase)}" }
         .configureEach { dependsOn(check) }
+}
+
+// Phones pass the app on to each other, so its licence has to travel with it.
+androidComponents.onVariants { variant ->
+    val licenses = tasks.register<CopyLicenses>("copy${variant.name.replaceFirstChar(Char::uppercase)}Licenses") {
+        texts.from(rootProject.files("LICENSE", "THIRD_PARTY_NOTICES.md"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(licenses, CopyLicenses::assets)
+}
+
+abstract class CopyLicenses : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun copy() = texts.forEach { it.copyTo(assets.get().file("licenses/${it.name}").asFile, overwrite = true) }
 }
 
 abstract class CheckPermissions : DefaultTask() {

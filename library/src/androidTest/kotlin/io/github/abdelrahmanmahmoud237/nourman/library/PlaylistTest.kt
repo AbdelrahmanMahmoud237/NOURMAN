@@ -6,7 +6,11 @@ import androidx.paging.PagingSource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +73,18 @@ class PlaylistTest {
         assertEquals("ebda", titles(list))
         lists.putBack(removed)
         assertEquals("aebcda", titles(list))
+    }
+
+    /** Whoever looks while a list is made finds it with all of its songs, or not at all. */
+    @Test fun aNewListIsNeverSeenEmpty() = runBlocking {
+        val songs = "abc".map { add("$it") }
+        repeat(5) { round ->
+            val isWatched = CompletableDeferred<Unit>()
+            val seen = async(Dispatchers.Default) { lists.all.onEach { isWatched.complete(Unit) }.first { all -> all.size > round } }
+            isWatched.await()
+            lists.create("Mix $round", PlaylistKind.SONGS, null, songs = List(600) { songs[it % 3] })
+            assertEquals(600, seen.await().single { it.name == "Mix $round" }.songs)
+        }
     }
 
     @Test fun missingFilesKeepTheirPlace() = runBlocking {

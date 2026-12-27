@@ -68,12 +68,14 @@ data class Look(
     /** In dp. */
     val corner: Int = 4,
     val icons: IconStyle = IconStyle.SHARP,
+    /** The light takes the color of the cover where there is one, instead of [fogColor]. */
+    val lit: Boolean = true,
 ) {
     fun values(): Map<String, String> = linkedMapOf(
         "surface" to hex(surface), "raised" to hex(raised), "line" to hex(line), "text" to hex(text), "muted" to hex(muted),
         "accent" to hex(accent), "fogColor" to hex(fogColor), "backdrop" to backdrop.name, "gradient" to gradient.encode(),
         "image" to image.orEmpty(), "dim" to "$dim", "noise" to "$noise", "fog" to "$fog", "font" to font, "density" to density.name,
-        "corner" to "$corner", "icons" to icons.name,
+        "corner" to "$corner", "icons" to icons.name, "lit" to "$lit",
     )
 
     /** This look with [changes] on top. Values that make no sense are ignored, because they may come from a file. */
@@ -87,16 +89,19 @@ data class Look(
             changes["image"]?.let { name -> name.takeIf(PICTURE::matches) } ?: image.takeIf { "image" !in changes },
             int("dim", 0..100, dim), int("noise", 0..100, noise), int("fog", 0..100, fog),
             changes["font"]?.takeIf { it in FONTS || it.startsWith(FILE) } ?: font, enum(changes["density"], density),
-            int("corner", CORNERS, corner), enum(changes["icons"], icons),
+            int("corner", CORNERS, corner), enum(changes["icons"], icons), changes["lit"]?.toBooleanStrictOrNull() ?: lit,
         )
     }
+
+    /** This look in the light of a cover with this [tone]. */
+    fun under(tone: Int?): Look = if (tone == null || !lit) this else copy(fogColor = tone)
 
     /** What has to be put on top of [base] to get this look. */
     fun changesFrom(base: Look): Map<String, String> = base.values().let { old -> values().filter { (key, value) -> old[key] != value } }
 
     companion object {
         /** What a single page can change. Everything else is the same all over the app. */
-        val OF_PAGES = setOf("surface", "accent", "fogColor", "backdrop", "gradient", "image", "dim", "noise", "fog")
+        val OF_PAGES = setOf("surface", "accent", "fogColor", "backdrop", "gradient", "image", "dim", "noise", "fog", "lit")
         val FONTS = listOf("grotesk", "mono", "sans", "serif")
         const val FILE = "file:"
         /** Corners stay sharp: this is a console, not a candy box. */

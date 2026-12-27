@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.ui
 
-import android.app.Application
-import android.content.Context
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,7 +13,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,31 +24,28 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.abdelrahmanmahmoud237.nourman.library.Field
 import io.github.abdelrahmanmahmoud237.nourman.library.Library
-import io.github.abdelrahmanmahmoud237.nourman.library.LibraryHost
 import io.github.abdelrahmanmahmoud237.nourman.library.Playlist
 import io.github.abdelrahmanmahmoud237.nourman.library.PlaylistKind
 import io.github.abdelrahmanmahmoud237.nourman.library.Rule
 import io.github.abdelrahmanmahmoud237.nourman.library.Rules
 import io.github.abdelrahmanmahmoud237.nourman.library.Test as Check
 import io.github.abdelrahmanmahmoud237.nourman.theme.NourTheme
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Playlists from the finger down to the database and back. */
 @RunWith(AndroidJUnit4::class)
@@ -60,40 +57,20 @@ class PlaylistScreenTest {
     private lateinit var connection: PlayerConnection
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private inner class Host(base: Context) : Application(), LibraryHost, AppearanceHost {
-        init { attachBaseContext(base) }
-        override val library = this@PlaylistScreenTest.library
-        override val appearance by lazy { Appearance(context, library) }
-    }
-
-    /** Songs A to E, written into its database, because real files would need a permission. */
     @Before fun fill() {
         runBlocking { library.playlists.first().forEach { library.deletePlaylist(it.id) } }
-        BundledSQLiteDriver().open(context.getDatabasePath("library.db").path).use { db ->
-            db.execSQL("PRAGMA busy_timeout = 5000")
-            db.execSQL("PRAGMA foreign_keys = ON")
-            db.execSQL("DELETE FROM files")
-            "ABCDE".forEachIndexed { i, name ->
-                db.execSQL(
-                    "INSERT INTO files (id, location, uri, name, folder, size, modified, hash, missing, art, coverModified) VALUES " +
-                        "(${i + 1}, 'primary:Music/$name.mp3', 'file:///none/$name.mp3', '$name.mp3', 'Music', 1, 1, '', 0, 0, 0)",
-                )
-                db.execSQL(
-                    "INSERT INTO tracks (fileId, segment, startMs, title, titleKey, artistKey, durationMs, codec, lossless, sampleRate, channels, " +
-                        "bits, bitrate, available, added, plays, favorite) VALUES (${i + 1}, 0, 0, 'Song $name', 'song ${name.lowercaseChar()}', '', " +
-                        "60000, 'mp3', 0, 44100, 2, 0, 128, 1, 1, $i, 0)",
-                )
-            }
-        }
+        fillSongs(context)
         rule.runOnUiThread {
-            model = LibraryViewModel(Host(context), SavedStateHandle())
+            model = LibraryViewModel(Host(context, library), SavedStateHandle())
             connection = PlayerConnection(context, scope)
+            model.send(LibraryAction.OpenTab(Tab.SONGS))
         }
         rule.setContent {
             CompositionLocalProvider(LocalCovers provides Covers(context) { null }) {
                 NourTheme {
                     val state by connection.state.collectAsState()
                     LibraryScreen(model, connection, state, {}, {}, {})
+                    Drawer(model, rememberSheetState(), onTop = true)
                 }
             }
         }
@@ -110,7 +87,8 @@ class PlaylistScreenTest {
     private fun playlist(name: String): Playlist? = runBlocking { library.playlists.first().find { it.name == name } }
     private fun songs(name: String) = runBlocking { library.playlistSongs(playlist(name)!!.id).joinToString("") { it.title.takeLast(1) } }
     private fun tap(name: String) { rule.onAllNodesWithText(name)[0].performClick(); rule.waitForIdle() }
-    private fun scrollTo(name: String) = rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(name))
+    /** What was opened last is also the last in the tree. */
+    private fun scrollTo(name: String) = rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(name))
     private fun send(action: LibraryAction) { rule.runOnUiThread { model.send(action) }; rule.waitForIdle() }
 
     private fun make(name: String, songs: String): Long = runBlocking {
@@ -139,12 +117,19 @@ class PlaylistScreenTest {
         rule.onNodeWithText("Song B").performTouchInput { longClick() }
         rule.audit("selected songs")
         send(LibraryAction.ClearSelection)
-        for (panel in listOf(Panel.SORT, Panel.SOURCES, Panel.MORE, Panel.SEARCH, Panel.LYRICS, Panel.ADD_TO, Panel.VIBES)) {
+        for (panel in listOf(Panel.SORT, Panel.NEW, Panel.ADD_TO, Panel.VIBES)) {
             send(LibraryAction.Show(panel))
             rule.audit("panel $panel")
         }
+        send(LibraryAction.ClosePanel)
+        for (screen in Screen.entries) {
+            send(LibraryAction.OpenScreen(screen))
+            rule.audit("screen $screen")
+            send(LibraryAction.Back)
+        }
         send(LibraryAction.StartDraft(Draft(PlaylistKind.SMART, name = "x", rules = Rules(rules = listOf(Rule(Field.TITLE, Check.CONTAINS, "a"), Rule(Field.PLAYS, Check.AT_LEAST, "1"))))))
         rule.audit("rules")
+        send(LibraryAction.ClosePanel)
         for (tab in Tab.entries) {
             send(LibraryAction.OpenTab(tab))
             rule.audit("tab $tab")
@@ -157,7 +142,7 @@ class PlaylistScreenTest {
         until("listed") { rule.onAllNodesWithText("Mine").fetchSemanticsNodes().isNotEmpty() }
         tap("Mine")
         fun handle(name: String) = rule.onNodeWithContentDescription(context.getString(R.string.move_entry, name))
-        until("opened") { rule.onAllNodesWithText("Song A").fetchSemanticsNodes().isNotEmpty() && model.songOrders.value.isNotEmpty() }
+        until("opened") { rule.onAllNodesWithContentDescription(context.getString(R.string.move_entry, "Song A")).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         val row = handle("Song B").fetchSemanticsNode().positionInRoot.y - handle("Song A").fetchSemanticsNode().positionInRoot.y
         handle("Song A").performTouchInput {
@@ -189,18 +174,22 @@ class PlaylistScreenTest {
         send(LibraryAction.SaveDraft)
         until("made") { rule.onAllNodesWithText("Outer").fetchSemanticsNodes().isNotEmpty() }
         tap("Outer")
+        until("opened") { rule.onAllNodesWithContentDescription(text(R.string.new_here)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(text(R.string.new_here)).performClick()
         tap(text(R.string.new_folder))
         rule.onNode(hasSetTextAction()).performTextInput("Inner")
         tap(text(R.string.save))
         until("inside") { playlist("Inner")?.parentId == playlist("Outer")!!.id }
         until("shown") { rule.onAllNodesWithText("Inner").fetchSemanticsNodes().isNotEmpty() }
         tap("Inner")
-        assertEquals(listOf("Outer", "Inner"), model.state.value.trail.map { it.name })
+        assertEquals(listOf("Outer", "Inner"), model.state.value.trail.map { (it as Place.OfPlaylist).playlist.name })
         // Deleted from elsewhere while it is open.
         runBlocking { library.deletePlaylist(playlist("Inner")!!.id) }
-        until("one step back by itself") { model.state.value.trail.map { it.name } == listOf("Outer") }
+        until("one step back by itself") { model.state.value.trail.map { (it as Place.OfPlaylist).playlist.name } == listOf("Outer") }
         send(LibraryAction.Back)
         assertTrue(model.state.value.trail.isEmpty() && model.state.value.tab == Tab.PLAYLISTS)
+        send(LibraryAction.Back)
+        assertEquals("the first list comes before leaving", Tab.HOME, model.state.value.tab)
         assertEquals("nothing left but leaving", null, model.state.value.back())
     }
 

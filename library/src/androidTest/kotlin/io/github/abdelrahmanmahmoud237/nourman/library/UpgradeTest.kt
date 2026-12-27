@@ -26,6 +26,7 @@ class UpgradeTest {
     @Test fun fromVersion3() = upgrade(3)
     @Test fun fromVersion4() = upgrade(4)
     @Test fun fromVersion5() = upgrade(5)
+    @Test fun fromVersion6() = upgrade(6)
 
     private fun upgrade(version: Int, change: (SQLiteConnection) -> Unit = {}) = runBlocking {
         context.deleteDatabase("library.db")
@@ -68,6 +69,9 @@ class UpgradeTest {
             vibes.save(new.vibes().toHear(Estimates.VERSION).map { AnalysisRow(it.id, it.hash, Estimates.VERSION, 90, 30, -20, 40, 5) })
             vibes.choose(vibes.save(null, "Night", Rules()), listOf(41), VibeChoice.ALWAYS)
             assertEquals(1, new.browse().groupList(Query.groups(GroupKind.VIBE, emptyList(), Filter()).toRoom()).single().songs)
+            new.listening().note(41, 1_700_000_000_000, 60, 90_000, true)
+            assertEquals(90_000L, new.listening().days(0, 100_000).single().heardMs)
+            assertEquals("plays from before the history stay", 3, new.browse().songList(Query.songs(listOf(41L)).toRoom()).single().plays)
             val store = LyricsStore(new)
             store.save(41, io.github.abdelrahmanmahmoud237.nourman.lyrics.Lrc.parse("Still here"))
             assertEquals("Still here", store.search("here").lines.single().line)

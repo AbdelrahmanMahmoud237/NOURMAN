@@ -73,6 +73,11 @@ internal class MediaStoreSource(private val context: Context) : ResolverSource(c
         fun place(path: String): Pair<String, String>? =
             PATH.matchEntire(path)?.destructured?.let { (card, inside) -> card.ifEmpty { "primary" } to inside }
 
+        /** The [FoundFile.location] of the file that an address of Android's list leads to now. */
+        fun locate(resolver: ContentResolver, uri: Uri): String? =
+            resolver.query(uri, arrayOf(FileColumns.DATA), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                ?.let(::place)?.let { (volume, inside) -> "$volume:$inside" }
+
         /** The folder as shown to the user. */
         fun folder(volume: String, inside: String): String {
             val parent = inside.substringBeforeLast('/', "")

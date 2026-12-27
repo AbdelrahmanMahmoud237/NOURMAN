@@ -38,10 +38,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,6 +82,8 @@ class Library(context: Context) {
     private val lists by lazy { PlaylistStore(db) }
     private val vibeStore by lazy { VibeStore(db) }
     private val styles by lazy { PageStore(db, vibeStore) }
+    /** What was heard, and when. */
+    val listening by lazy { Listening(db, app.listSettings) }
     private val mutableStartedOver = MutableStateFlow(false)
     /** True if the database was broken and everything in it is gone. */
     val startedOver: StateFlow<Boolean> = mutableStartedOver
@@ -154,11 +161,32 @@ class Library(context: Context) {
     val permission get() = MediaStoreSource.permission
     fun hasPermission() = MediaStoreSource.hasPermission(app)
 
-    fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): Flow<PagingData<Song>> =
-        Pager(PAGES) { db.browse().songs(Query.songs(scope, orders, filter).toRoom()) }.flow
+    /** Page by page. [start] is where the list begins to load, if it is not at its top. */
+    fun songs(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter(), start: Int = 0): Flow<PagingData<Song>> =
+        Pager(PAGES, start.takeIf { it > 0 }) { db.browse().songs(Query.songs(scope, orders, filter).toRoom()) }.flow
 
-    fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter = Filter()): Flow<PagingData<Group>> =
-        Pager(PAGES) { db.browse().groups(Query.groups(kind, orders, filter).toRoom()) }.flow
+    fun groups(kind: GroupKind, orders: List<Order<GroupSort>>, filter: Filter = Filter(), start: Int = 0): Flow<PagingData<Group>> =
+        Pager(PAGES, start.takeIf { it > 0 }) { db.browse().groups(Query.groups(kind, orders, filter).toRoom()) }.flow
+
+    /** Pictures of up to [limit] different albums in [scope]. */
+    fun covers(scope: Scope, limit: Int = 4): Flow<List<String>> = db.browse().covers(Query.covers(scope, limit).toRoom()).distinctUntilChanged()
+
+    /** The albums with songs in [within], the newest first. */
+    fun albums(within: Scope.In): Flow<List<Group>> =
+        db.browse().groupsNow(Query.groups(GroupKind.ALBUM, listOf(Order(GroupSort.YEAR, true), Order(GroupSort.NAME)), Filter(), 60, within).toRoom()).distinctUntilChanged()
+
+    /** How many songs of [scope] were heard at least once. */
+    fun heard(scope: Scope): Flow<Int> = db.browse().number(Query.heard(scope).toRoom()).distinctUntilChanged()
+
+    fun albumFacts(album: Long): Flow<AlbumFacts> = db.browse().albumFacts(album).distinctUntilChanged()
+
+    /** One group, or null if it has no songs any more. */
+    suspend fun group(kind: GroupKind, key: String): Group? = withContext(Dispatchers.IO) {
+        db.browse().groupList(Query.groups(kind, emptyList(), Filter(), 1, key = key).toRoom()).firstOrNull()
+    }
+
+    /** The first artist of a song, as a group to open. */
+    suspend fun artistOf(song: Long): Group? = db.browse().artistsOf(song).firstOrNull()?.let { group(GroupKind.ARTIST, "$it") }
 
     /** The same songs in the same order as [songs], for playing them. */
     suspend fun songList(scope: Scope, orders: List<Order<SongSort>>, filter: Filter = Filter()): List<Song> =
@@ -234,8 +262,9 @@ class Library(context: Context) {
 
     /** All playlists and folders, folders first, by name. They form a tree through [Playlist.parentId]. */
     val playlists: Flow<List<Playlist>> get() = lists.all
-    /** [rules] are for smart playlists. Returns the id. */
-    suspend fun createPlaylist(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null): Long = lists.create(name, kind, parent, rules)
+    /** Makes a list with [songs] in it. [rules] are for smart playlists. Returns the id. */
+    suspend fun createPlaylist(name: String, kind: PlaylistKind, parent: Long?, rules: Rules? = null, songs: List<Long> = emptyList()): Long =
+        lists.create(name, kind, parent, rules, songs)
     suspend fun renamePlaylist(id: Long, name: String) = lists.rename(id, name)
     suspend fun setRules(id: Long, rules: Rules) = lists.setRules(id, rules)
     suspend fun movePlaylist(id: Long, parent: Long?) = lists.move(id, parent)
@@ -343,6 +372,42 @@ class Library(context: Context) {
     fun songCount(): Flow<Int> = db.browse().songCount()
     fun brokenFiles(): Flow<List<BrokenFile>> = db.browse().broken()
 
+    /** Notes how long a song was heard so far. [startedAt] tells the times apart. */
+    fun noteHeard(songId: Long, startedAt: Long, heardMs: Long, counted: Boolean) { scope.launch { listening.note(songId, startedAt, heardMs, counted) } }
+    /** Notes that the user played from a list. */
+    fun notePlayed(from: Scope) { scope.launch { listening.played(from) } }
+
+    /** The lists the user played from, the latest first. Those that are gone or empty are left out. */
+    fun recents(limit: Int): Flow<List<Recent>> = combine(listening.recents, lists.all) { scopes, playlists ->
+        scopes.asFlow().mapNotNull { recent(it, playlists) }.take(limit).toList()
+    }.distinctUntilChanged()
+
+    /** The list with this [Recent.id]. Null if it is gone. */
+    suspend fun recent(id: String): Recent? = scopeOf(id)?.let { recent(it, lists.all.first()) }
+
+    private suspend fun recent(scope: Scope, playlists: List<Playlist>): Recent? = when (scope) {
+        is Scope.In -> group(scope.kind, scope.key)?.let { Recent(scope, it, null) }
+        is Scope.Playlist -> playlists.find { it.id == scope.id }?.let { Recent(it.scope, null, it) }
+        else -> Recent(scope, null, null)
+    }
+
+    private val mixes by lazy { Mixes(db, listening) }
+    /** Songs for the night of [day], as lively as [light] (0 to 1) says, or by chance if that is null. */
+    suspend fun tonight(light: Float?, day: Long): Tonight = withContext(Dispatchers.IO) { mixes.tonight(light, day) }
+    /** The other lists that were put together for [day]. */
+    suspend fun mixes(day: Long): List<Mix> = withContext(Dispatchers.IO) { mixes.of(day) }
+    /** Songs that sound like this one, which comes first. Another choice each time. Null if too little is known about it. */
+    suspend fun similar(song: Song): Mix? = withContext(Dispatchers.Default) { mixes.similar(song, System.nanoTime() and 0xFFFF) }
+    /** Songs to go on with after [heard], which are the last ones in the order in which they were played. */
+    suspend fun following(heard: List<Long>): List<Song> = withContext(Dispatchers.Default) { mixes.following(heard, System.nanoTime() and 0xFFFF) }
+    /** The albums that were added last. */
+    fun newAlbums(limit: Int): Flow<List<Group>> = db.browse().newAlbums(limit).distinctUntilChanged().map { ids -> ids.mapNotNull { group(GroupKind.ALBUM, "$it") } }
+
+    /** The whole history, for a backup. */
+    suspend fun exportListens(): List<PortableListens> = withContext(Dispatchers.IO) { listening.export() }
+    /** Adds the history of a backup. Songs that are not in the library yet get theirs when a scan finds them. */
+    suspend fun importListens(all: List<PortableListens>) = withContext(Dispatchers.IO) { listening.import(all) }
+
     /** Notes that a song was listened to. */
     fun countPlay(songId: Long) { scope.launch { db.browse().countPlay(songId, System.currentTimeMillis()) } }
 
@@ -351,16 +416,17 @@ class Library(context: Context) {
     suspend fun setFavorite(songIds: Collection<Long>, favorite: Boolean) =
         songIds.chunked(500).forEach { db.browse().setFavorite(it, favorite) }
 
-    /** The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all. */
+    /**
+     * The file content of a picture, for the [Song.art] or [Group.art] of a list entry. Null if there is none after all.
+     * Fails with an [IOException] if it cannot be read now.
+     */
     suspend fun artwork(art: String): ByteArray? = withContext(Dispatchers.IO) {
-        if (Pictures.isName(art)) return@withContext try { pictures.file(art)?.readBytes() } catch (e: IOException) { null }
+        if (Pictures.isName(art)) return@withContext pictures.file(art)?.readBytes()
         val source = art.substringBefore('-').toLongOrNull()?.let { db.browse().artSource(it) } ?: return@withContext null
         try {
             Artwork.load(app, source)
-        } catch (e: IOException) {
-            null
         } catch (e: RuntimeException) { // storage providers of other apps can throw anything
-            null
+            throw IOException(e)
         }
     }
 
@@ -384,6 +450,7 @@ class Library(context: Context) {
             saved[GRID_COLUMNS.name]?.toIntOrNull()?.let { settings[GRID_COLUMNS] = it.coerceIn(2, 5) }
             saved[LYRICS_DELAY.name]?.toIntOrNull()?.let { settings[LYRICS_DELAY] = it.coerceIn(-5000, 5000) }
             saved[ON_CHARGER.name]?.toBooleanStrictOrNull()?.let { settings[ON_CHARGER] = it }
+            saved[Listening.ON.name]?.toBooleanStrictOrNull()?.let { settings[Listening.ON] = it }
             for ((name, value) in saved) {
                 val order = (name.startsWith("songs.") || name.startsWith("groups.")) && !name.startsWith(OF_PLAYLISTS)
                 if (order || name == LYRICS_LOOK.name) settings[stringPreferencesKey(name)] = value
@@ -396,9 +463,9 @@ class Library(context: Context) {
     suspend fun setGridColumns(columns: Int) { app.listSettings.edit { it[GRID_COLUMNS] = columns } }
 
     /** The order the user chose for this kind of list. All albums share one order, all artists another. */
-    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = if (scope is Scope.Smart) flowOf(PlaylistStore.order(scope)) else orders(name(scope), default(scope), SongSort::valueOf)
-    /** A smart playlist keeps its order with its rules instead. */
-    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) { if (scope !is Scope.Smart) save(name(scope), orders) }
+    fun songOrders(scope: Scope): Flow<List<Order<SongSort>>> = if (scope is Scope.Smart || scope is Scope.Mix) flowOf(default(scope)) else orders(name(scope), default(scope), SongSort::valueOf)
+    /** A smart playlist keeps its order with its rules instead, and a mix has only one. */
+    suspend fun setSongOrders(scope: Scope, orders: List<Order<SongSort>>) { if (scope !is Scope.Smart && scope !is Scope.Mix) save(name(scope), orders) }
     fun groupOrders(kind: GroupKind): Flow<List<Order<GroupSort>>> = orders("groups.$kind", listOf(Order(GroupSort.NAME)), GroupSort::valueOf)
     suspend fun setGroupOrders(kind: GroupKind, orders: List<Order<GroupSort>>) = save("groups.$kind", orders)
 
@@ -418,18 +485,22 @@ class Library(context: Context) {
     private fun name(scope: Scope) = when (scope) {
         Scope.All -> "songs.all"
         Scope.RecentlyAdded -> "songs.recent"
+        Scope.RecentlyPlayed -> "songs.recently_played"
         Scope.MostPlayed -> "songs.most_played"
         Scope.Favorites -> "songs.favorites"
         is Scope.In -> "songs.${scope.kind}"
         is Scope.Playlist -> "songs.playlist.${scope.id}"
         is Scope.Smart -> "songs.smart"
+        is Scope.Mix -> "songs.mix"
     }
 
     private fun default(scope: Scope): List<Order<SongSort>> = when (scope) {
         Scope.All, Scope.Favorites -> listOf(Order(SongSort.TITLE))
         Scope.RecentlyAdded -> listOf(Order(SongSort.ADDED, true), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
+        Scope.RecentlyPlayed -> listOf(Order(SongSort.LAST_PLAYED, true))
         Scope.MostPlayed -> listOf(Order(SongSort.PLAYS, true), Order(SongSort.TITLE))
         is Scope.Playlist, is Scope.Smart -> PlaylistStore.order(scope)
+        is Scope.Mix -> listOf(Order(SongSort.POSITION))
         is Scope.In -> when (scope.kind) {
             GroupKind.ALBUM -> listOf(Order(SongSort.TRACK_NUMBER), Order(SongSort.FILE_NAME))
             GroupKind.ARTIST, GroupKind.ALBUM_ARTIST -> listOf(Order(SongSort.YEAR), Order(SongSort.ALBUM), Order(SongSort.TRACK_NUMBER))
@@ -447,6 +518,7 @@ class Library(context: Context) {
         val ON_CHARGER = booleanPreferencesKey("analysis.charger")
         val VIBES_MADE = booleanPreferencesKey("vibes.made")
         val LYRICS_DELAY = intPreferencesKey("lyrics.delay")
-        val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420)
+        // A jump over more songs than that loads the new place at once, and not everything on the way.
+        val PAGES = PagingConfig(pageSize = 60, prefetchDistance = 60, initialLoadSize = 60, maxSize = 420, jumpThreshold = 300)
     }
 }
