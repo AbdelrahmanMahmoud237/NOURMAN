@@ -460,7 +460,7 @@ private fun SelectionBar(desk: Desk, ui: LibraryUi) {
         IconButton(Icons.Play, stringResource(R.string.play), Modifier.weight(1f)) { desk.queueSelected(null) }
         IconButton(Icons.PlayNext, stringResource(R.string.play_next), Modifier.weight(1f)) { desk.queueSelected(true) }
         IconButton(Icons.AddToQueue, stringResource(R.string.add_to_queue), Modifier.weight(1f)) { desk.queueSelected(false) }
-        IconButton(Icons.Playlist, stringResource(R.string.add_to_playlist), Modifier.weight(1f)) { desk.send(LibraryAction.AddSelected) }
+        IconButton(Icons.Playlist, stringResource(R.string.add_or_send), Modifier.weight(1f)) { desk.send(LibraryAction.AddSelected) }
         if (ui.place != null && ui.place?.kind != PlaylistKind.SMART)
             IconButton(Icons.Remove, stringResource(R.string.remove_from_playlist), Modifier.weight(1f)) { desk.send(LibraryAction.RemoveEntries(ui.selected)) }
         IconButton(Icons.SelectAll, stringResource(R.string.select_all), Modifier.weight(1f)) { desk.send(LibraryAction.SelectAll) }

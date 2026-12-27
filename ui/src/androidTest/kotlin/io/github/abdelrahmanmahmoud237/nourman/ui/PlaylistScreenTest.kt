@@ -101,7 +101,7 @@ class PlaylistScreenTest {
     @Test fun selectedSongsGoIntoANewPlaylist() {
         rule.onNodeWithText("Song B").performTouchInput { longClick() }
         tap("Song C")
-        rule.onNodeWithContentDescription(text(R.string.add_to_playlist)).performClick()
+        rule.onNodeWithContentDescription(text(R.string.add_or_send)).performClick()
         until("the playlists are shown") { rule.onAllNodesWithText(text(R.string.new_playlist)).fetchSemanticsNodes().isNotEmpty() }
         tap(text(R.string.new_playlist))
         rule.onNode(hasSetTextAction()).performTextInput("Evening")

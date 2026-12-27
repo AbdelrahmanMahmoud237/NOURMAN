@@ -118,7 +118,7 @@ internal fun Risen(name: String, sheet: SheetState, onTop: Boolean, onClose: () 
 private fun title(ui: LibraryUi): String = when (ui.panel) {
     Panel.SORT, null -> stringResource(R.string.sort)
     Panel.NEW -> stringResource(R.string.new_here)
-    Panel.ADD_TO -> stringResource(R.string.add_to_playlist)
+    Panel.ADD_TO -> stringResource(R.string.add_or_send)
     Panel.NAME -> stringResource(if (ui.draft?.kind == PlaylistKind.FOLDER) R.string.new_folder else R.string.new_playlist)
     Panel.RULES -> stringResource(if (ui.draft?.vibe == true) R.string.vibe else R.string.smart_playlist)
     Panel.OPTIONS -> ui.options?.name.orEmpty()
