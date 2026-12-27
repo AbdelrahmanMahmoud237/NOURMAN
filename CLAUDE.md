@@ -8,7 +8,7 @@
 - Pictures for README and stores show an invented collection: `tools/branding/demo.py music <folder>` makes songs and covers, `demo.py history <library.db>` a year of listening in a copy of the database. Never show anybody's real music.
 
 ## Decisions
-- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37, compileSdk 37.2 (required by Compose). No INTERNET or ACCESS_NETWORK_STATE in the merged manifest; CI enforces it.
+- Android only, GPL-3.0-or-later, minSdk 26, targetSdk 37, compileSdk 37.2 (required by Compose). No permission for the internet, networks, Wi-Fi or the location in the merged manifest; `CheckPermissions` in `app/build.gradle.kts` stops every build that has one.
 - Playback: libmpv behind a Media3 `SimpleBasePlayer` in a `MediaSessionService`. A second mpv instance runs only for crossfade.
 - Room 3 with bundled SQLite and FTS5. Tracks have permanent IDs separate from file locations.
 - TagLib for tags. Manual dependency wiring, no DI library.
@@ -16,7 +16,7 @@
 - MIDI is out of Phase 1; later via FluidSynth with a user-supplied soundfont. DRM files show a clear message.
 
 ## Modules
-`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:ui` (screens, view models, gestures) `:benchmark` (journeys, profile, measurements; not part of the app). The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. The home screen widgets have none either: they use the words, covers, looks, mixes and drawing code of `:ui`. Plus `native/` for build scripts. A module is added when it has real code.
+`:app` (activity, wiring) `:player` `:library` `:lyrics` (LRC, drafts and undo, styles, matching; no Android UI, no database) `:theme` (tokens, fonts, icons, basic parts) `:near` (two phones next to each other: radio, messages, files, playing together; no screens, only a notification) `:ui` (screens, view models, gestures) `:benchmark` (journeys, profile, measurements; not part of the app). The analysis of sound has no module of its own: the native part needs the FFmpeg libraries in `:player`, the rest is in `:library`. The home screen widgets have none either: they use the words, covers, looks, mixes and drawing code of `:ui`. Plus `native/` for build scripts. A module is added when it has real code.
 
 ## Design rules
 - Dark studio console: near-black layered surfaces, 1dp hairline borders, radius 0-4dp, dense grid, monospace numerals, one strong accent.
@@ -80,7 +80,7 @@
 ```
 ./gradlew assembleDebug                         # needs native/prebuilt, see native/README.md
 ./gradlew testDebugUnitTest lintDebug
-./gradlew :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :ui:connectedDebugAndroidTest -Pnourman.abis=x86_64
+./gradlew :near:connectedDebugAndroidTest :player:connectedDebugAndroidTest :library:connectedDebugAndroidTest :ui:connectedDebugAndroidTest -Pnourman.abis=x86_64
 native/build.sh arm64-v8a                       # Linux only
 tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpcenc, mac
 ```
@@ -111,6 +111,33 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `PlayerSettings` (one per process) holds sound, presets and sleep timer. Screens change it, `PlaybackService` passes it to the player.
 - `QueueStore` saves the queue half a second after a change and the position every 10 seconds, at pauses and jumps. It restores song IDs through `PlaybackHost.findItems`.
 - Facts for shuffling and where a long recording was left travel in the request extras of each entry (`EXTRA_FACTS`, `EXTRA_LEFT_AT`).
+
+## Several outputs at once
+- mpv makes its audio track itself. With our patch (`native/patches/mpv-audiotrack.patch`) it makes a `SplitTrack`, which is an `AudioTrack` that can pass the sound on. The bridge hands the class over by its name and mpv looks for its constructor, so both must stay (`consumer-rules.pro`).
+- With one output everything goes straight through. With more of them, the sound lies in a ring of 2.5 seconds (`Split`), and each output has a thread that reads it at a place of its own, because each needs a different time until something is heard. The first output is never moved: it is the clock for the others and for mpv.
+- An output that comes in is silent until it is in step. Then it is moved only by playing 0.4 % faster or slower, which nobody hears. What the user set (`trimMs`) and how long the output takes to start are remembered for each device.
+- mpv holds a lock of its own while it writes. `SplitTrack.write` must therefore never wait after `stop()`, or the next song never begins (`PlaybackEngineTest.closesSafelyAtAnyMoment`).
+- Another output is an `AudioTrack` of its own with `setPreferredDevice`. Android does not promise that this works: devices that share a path get the sound of the first one. So `Sink.arrived` looks where it really plays, and an output that is somewhere else ten times in a row is given up and marked as refused. `setPreferredDevice` on a track that plays makes a gap, so it is left out where Android chose the same device by itself.
+- Two Bluetooth devices at once are only for the system (`setPreferredDevicesForStrategy`), and Android lists only the one that is active. `Context.openOutputSwitcher` opens the list of the phone, where some can add a second one.
+- `Outputs` (one per process, in `PlayerSettings`) says who plays. The choice is not saved, and is forgotten after half an hour without music.
+- Test devices have one output. `Outputs.pretend(2)` counts it as two, and `SplitTest` makes up outputs with clocks and delays of their own. What a real phone does with a cable, USB and Bluetooth together was never tried.
+
+## Playing together
+- The phone that leads only plays, and tells the next ten songs and its beats: "this place in the song is heard at this time" (`Beat`). The phone that follows does the rest. `Follower` is pure logic: it goes to where the other one will be, waits there paused, starts at the right moment, measures itself and catches up by at most 0.9 % of the speed. More than 50 ms off, it goes there again. `FollowerTest` plays it through with clocks that drift, slow phones and late messages.
+- All times that two phones tell each other are `SystemClock.elapsedRealtimeNanos()`: that clock goes on while a phone sleeps. `PeerClock` finds out how far the other one is ahead, from the quickest of the last answers, because an answer is wrong by at most half of the time it took.
+- `Ensemble` is where this meets the player. While a phone follows, `PlayerEnsemble` puts a `FollowPlayer` with an engine of its own into the media session, and the own player waits, paused and unchanged. Its buttons are wishes that go to the other phone. Other music from the library ends it and plays that.
+- While `PlayerState.follows`, the queue, shuffle and repeat belong to the other phone. New buttons in the player have to ask for it.
+- What mpv says about the time (`audio-pts`) is null until something was written, and goes on for up to 0.3 s after a pause. Opening or jumping while paused does not start the output. So beats of a paused player are not `exact`, and tests wait 0.6 s before they look whether it stands still.
+
+## Phones nearby
+- `Near` (one per process) is everything between two phones: one connection, questions, playing together, sending. It runs on the main thread. Nothing happens on a phone before somebody there said yes. `NearService` keeps the app alive as long as there is a connection; Android 17 also wants it for sound in the background.
+- Classic Bluetooth, because it is the only way to another phone without the permission for networks. The connection is not paired. The app listens only while its page is open, or while it looks for a phone it has just lost.
+- `Link` sends files in small pieces, and only 64 KB of them (24 KB while playing together) may be on the way. The radio takes hundreds of kilobytes at once, and an urgent message would wait behind them: 1 s without this limit, 0.28 s with the large and 0.06 s with the small one (`LinkTest`).
+- What comes in is not trusted. `Wire` has a limit for every text, list and number, `briefName` cuts names of phones, `Shelf.fileName` those of files, and a file counts only when its hash fits. A new message gets a new number, older versions skip it. Raise `Wire.VERSION` only when two phones would misunderstand each other.
+- A song is the same if hash and size are, else by names and length (`Library.findTwins`).
+- Received files go through MediaStore. From Android 11 on, its music folder refuses types that Android does not know, such as APE, with an `IllegalArgumentException`. Those go to the downloads. After NOURMAN was installed anew, Android hides them from it until the user adds the folder.
+- Emulators have no radio. `near/src/shared` has a street with phones that are made up (`Street`, `Handset`) and an air between them that is as slow as the real one (`Air`). The tests of `:near` use it, and `TwoPhonesTest` in `:ui`: the whole app with its real player, beside a phone that is made up.
+- `Orrery` (outputs) and `NearSky` (phones) are pictures that answer a finger. Below them, rows do the same for everybody else, so screen readers do not hear of the pictures. Pages take a state and one function for all actions (`NearPage`, `OutputsPage`), so tests can show every state without a second phone (`NearPagesTest`, `OutputsPageTest`).
 
 ## Library
 - `Scanner` compares a `FileSource` with the database: unchanged size and date means the file is not opened. Lost files stay as rows with `missing`, so a returning or moved file (same size and content hash) gets its old ID back. Never merge when more than one file fits.
@@ -196,6 +223,7 @@ tools/fixtures/generate.py testdata/generated   # Linux only, needs ffmpeg, mpce
 - `Audit.kt` in the tests of `:ui` checks names and real sizes of all controls. Call it for every new screen. It must use `node.size`: `touchBoundsInRoot` is enlarged by Compose, also over neighbors.
 - Scans run on threads of their own with a lower priority, so that they never slow the screen. The first search of a process happens when the panel opens, before anybody types.
 - `EveryPageTest` opens all pages in five forms (`Forms.kt`: usual, small, 200 % text, turned, mirrored), those with a text field also with a keyboard, checks their controls and keeps pictures. The bars and the keyboard are made up in the right size, because those of the small test device would cover half of such a page. Before Android 11 an app takes everything that covers more than the real key bar for a keyboard, and hears of new bars only with the next drawing, so ask `densityOf(form)` first: it waits for that. Add new pages to it, and look at the pictures: a test does not see what is ugly. They lie in `ui/build/outputs/connected_android_test_additional_output`.
+- Tests with the whole app begin from `WholeApp`. `TestApp` is the app of the test process and serves the player as NOURMAN does (`PlaybackHost`).
 
 ## Release
 - See `docs/RELEASE.md`. Signing reads `keystore.properties`, which only the owner has. Never ask for the key or its passwords.

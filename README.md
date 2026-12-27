@@ -4,7 +4,7 @@
 
 A fully offline music player for Android: local files only, no network permission, no tracking, no ads.
 
-**Status: all nine phases are built, version 0.10.1. There is no signed release yet. Version 0.9.0 was tried on one phone with Android 16; 0.10.0 was only installed and started there. What is new since then ran only on emulators so far.**
+**Status: all ten phases are built, version 0.11.0. There is no signed release yet. Version 0.9.0 was tried on one phone with Android 16; 0.10.0 was only installed and started there. What is new since then ran only on emulators so far. [Everything with Bluetooth](#together) was only tried with simulated phones: emulators have no radio.**
 
 <p align="center">
   <img src="docs/media/motion.webp" width="270" alt="Moving picture: the moon is turned, pages pass over each other, an album opens, and the player follows the finger">
@@ -28,6 +28,7 @@ The songs, artists, covers and the listening history in these pictures are inven
 - Fast on low-end phones (target: 2 GB RAM, Android 8)
 - Synced lyrics, on-device vibe sorting and deep theming
 - Mixes, listening statistics and a yearly review without anybody else knowing what you hear
+- Music together with whoever is next to you, without the internet
 - Full right-to-left support
 
 ## Roadmap
@@ -42,6 +43,7 @@ The songs, artists, covers and the listening history in these pictures are inven
 | 7 | Vibe analysis, smart mix by tempo and energy | Built |
 | 8 | Performance, accessibility, edge cases, release build | Built |
 | 9 | New motion and design, home page with mixes, listening statistics, yearly review, widgets | Built |
+| 10 | Several outputs at once, two phones that play in step, songs sent to a phone nearby | Built |
 
 ## Format support
 "Tested" means CI generates a file, decodes it on Android emulators through the app's own playback engine, and checks that the right tone comes out at the right length.
@@ -85,6 +87,38 @@ What you hear adds up to statistics that never leave the phone, except in a back
 ## Home screen widgets
 Player (from a strip to a large card with the next songs), Eclipse (the cover as a moon on your wallpaper; a tap plays or pauses), Tonight's moon, Listening this week, and Jump back in. They use the colors of the app, and you choose how much of your wallpaper shines through. Add them on your home screen, or under More, Home screen widgets.
 
+## Together
+<!-- pictures -->
+### Several outputs at once
+Under More, Outputs, or with the button at the top of the player. What can play now circles the cover as moons: tap one to switch it on. The speaker, headphones with a cable, USB, HDMI and one Bluetooth device can play at the same time.
+
+- The app measures how late each output is and moves them until they play in step. An output joins or leaves without a gap in the music.
+- Each output has its own volume. If you still hear an echo, lead its moon along its orbit, or use the slider: up to half a second earlier or later.
+- After half an hour without music, only the usual output is on again. Nobody should be surprised by a loudspeaker the next day.
+- **Not every combination works on every phone.** Android decides that, and often the speaker and a cable share one path. If a phone sends an output somewhere else, the app notices it, switches it off and says so.
+- **Two pairs of Bluetooth headphones on one phone** are beyond what an app may do: Android plays to one Bluetooth device at a time. Some phones can add a second one themselves (LE Audio sharing from Android 16 on with matching headphones, Dual Audio on Samsung phones). The page opens that list. On all others, two phones can play together, each with its own headphones.
+
+### Two phones, one song
+Two phones that have NOURMAN connect directly over Bluetooth. There is no account, and neither the internet nor your location is needed. Open More, Phones nearby on both, let one of them be found, and search on the other.
+
+- One phone invites, the other one agrees, and from then on both play the same song at the same moment, each from its own file. In between, the clocks of both phones are compared all the time.
+- Whoever invited chooses the music. The buttons of both phones work for both: play, pause, next, another place in the song.
+- The same song is recognized by its content, or by its names and its length if the files differ. When one is missing, the other phone can send it.
+- A call silences only the phone that gets it. When the connection breaks off, both look for each other for a minute and go on by themselves.
+- Bluetooth headphones do not say how late they are. A slider moves the sound of each phone until the echo is gone.
+- Limits: two phones, not more. Shuffle, repeat, speed and pitch are those of the phone that leads, and songs are not faded into each other meanwhile.
+
+### Songs for the phone next to you
+Select songs, an album, a playlist or the whole queue, and send all of it at once.
+
+- The other phone is asked first, and sees what comes, how large it is, and how much room is left. Songs it already has are not sent.
+- Every file is compared with the original after it arrived. It then lies in `Music/NOURMAN`, or in `Download/NOURMAN` if Android does not know its format as music, and is in the library at once.
+- If the connection breaks off, the rest can be sent later.
+- **Bluetooth is slow:** expect 20 to 50 seconds for an MP3. The page says how long it will take before you start. For hundreds of songs, the button "Send with another app" gives the same selection to Quick Share, for example, which uses Wi-Fi. NOURMAN itself cannot, because that needs the permission for networks.
+- An album in one file with a CUE sheet arrives as one long song.
+
+Nothing plays and nothing is sent before somebody agreed on the other phone. The two phones are not paired in the Android settings, so somebody with special equipment nearby could read along: names of songs, and the songs you send.
+
 ## Pass it on
 Under More, Send NOURMAN. The app hands over the very file it was installed from, so every phone that has it can give it to the next one, for example with Quick Share. It needs no internet and no extra permission, and nothing else goes along: no music, no lists, no settings. Bluetooth works only with some phones, because plain Android refuses apps that come that way.
 
@@ -121,6 +155,8 @@ Every gesture follows the finger and can be caught while it moves. Each one can 
 | Drag the handle of a song in a playlist | Move it | Tap the handle for Up, Down and Remove |
 | Hold a playlist or folder | Its options | Open it, then the button beside Shuffle |
 | Drag a band of the equalizer up or down | Change it | Buttons below the graph, screen reader actions |
+| Tap a moon on the page of the outputs, or lead it along its orbit | Switch the output on or off, or change its timing | The list and the sliders below |
+| Tap the moon of a phone nearby | Connect with it | The list below |
 | Pinch the album grid | 2 to 5 covers per row | Buttons under Sort |
 
 What a swipe over a song, a page, the cover or the closed player does, double taps, holding the cover and the pinch can be changed or switched off under Customize. Without a gesture on songs, pages can be swiped there, too.
@@ -201,6 +237,18 @@ One field searches titles, artists, albums and every line of lyrics. A line you 
 You need JDK 17 or newer, the Android SDK, and the native libraries: build them on Linux with `native/build.sh <abi>`, or download the `native-<abi>` artifacts of a CI run into `native/prebuilt/<abi>/`. Then run `./gradlew assembleDebug`. See [native/README.md](native/README.md).
 
 `./gradlew assembleRelease` makes the release app. It is unsigned until you add a key; [docs/RELEASE.md](docs/RELEASE.md) explains that, the reproducible builds, the draft for F-Droid and the benchmarks.
+
+## Permissions
+| Permission | For | When you say no |
+|---|---|---|
+| Music and audio, or storage before Android 13 | Finding and playing your music | Only folders you add and files you open can be played |
+| Notifications | The player in the notification bar, progress while songs are analyzed or sent, questions of a phone nearby | Everything else works |
+| Nearby devices, from Android 12 on | The page "Phones nearby" and nothing else. Asked for only there, and never used to find out where you are | Playing together and sending songs over Bluetooth do not work |
+| Storage, only on Android 8 and 9 | Keeping songs from another phone. Asked for only then | Songs cannot be taken |
+
+Android grants the rest without a question: Bluetooth on Android 11 and older, going on in the background, staying awake while music plays, and looking for new music after a restart.
+
+The app has no permission for the internet, networks, Wi-Fi or the location. The build stops if one of them gets in. On Android 11 and older, looking for phones would need the location, so NOURMAN does not search there: let the phone be found, or pair the two in the settings.
 
 ## Not built
 - **Editing tags and covers inside music files.** The app only reads your files. Own pictures and lyrics stay in the app.
