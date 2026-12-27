@@ -11,7 +11,7 @@ import kotlin.concurrent.withLock
  * A radio connection for tests. Like the real one it takes [buffer] bytes from the app at once, sends them at [bytesPerSecond] and lets
  * each piece arrive [delayMs] later. [broken] is a phone that is out of reach: nothing arrives, but nobody says so.
  */
-internal class Air(private val bytesPerSecond: Int = 10_000_000, private val delayMs: Int = 1, private val buffer: Int = 200_000) {
+internal class Air(@Volatile var bytesPerSecond: Int = 10_000_000, private val delayMs: Int = 1, private val buffer: Int = 200_000) {
     @Volatile var broken = false
     private val there = Way()
     private val back = Way()

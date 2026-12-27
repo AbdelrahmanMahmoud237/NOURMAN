@@ -17,6 +17,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The simulated phones, for the pages about them.
+    sourceSets["androidTest"].kotlin.directories += "../near/src/shared/kotlin"
 }
 
 dependencies {

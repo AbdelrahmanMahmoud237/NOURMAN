@@ -46,8 +46,10 @@ class CustomTest {
 
     @Test fun newThingsAppearBesideTheirNeighbors() {
         // As saved by a version that knew fewer tools.
-        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
-        assertEquals(listOf(Tool.SOUND, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
+        assertEquals(listOf(Tool.QUEUE, Tool.SOUND, Tool.OUTPUTS, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.LYRICS), Custom().tools.decode("QUEUE,SOUND").order)
+        assertEquals(listOf(Tool.SOUND, Tool.OUTPUTS, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.QUEUE, Tool.LYRICS), Custom().tools.decode("QUEUE,-LYRICS").order)
+        // This is what version 0.10 saved when somebody had moved a button.
+        assertEquals(listOf(Tool.LYRICS, Tool.SOUND, Tool.OUTPUTS, Tool.LOOK, Tool.VIBES, Tool.SIMILAR, Tool.QUEUE), Custom().tools.decode("LYRICS,SOUND,LOOK,VIBES,-SIMILAR,QUEUE").order)
         // The home page comes first, also for those who put their lists in order before there was one.
         assertEquals(listOf(Tab.HOME, Tab.FOLDERS), Custom().tabs.decode("FOLDERS,SONGS,-ALBUMS,ARTISTS").order.take(2))
     }
@@ -69,7 +71,7 @@ class CustomTest {
     @Test fun defaultsAreNotSaved() {
         val saved = Custom(widgets = 40, tools = Ordered(Tool.entries, setOf(Tool.VIBES))).encode()
         assertEquals(listOf("", "", "", ""), listOf("tabs", "columns", "modules", "controls").map(saved::get))
-        assertEquals("SOUND,LOOK,-VIBES,SIMILAR,LYRICS,QUEUE", saved["tools"])
+        assertEquals("SOUND,OUTPUTS,LOOK,-VIBES,SIMILAR,LYRICS,QUEUE", saved["tools"])
         val before = "-COVER,-NUMBER,ARTIST,ALBUM,-PLAYS,TIME,FORMAT,-TEMPO,-ENERGY"
         assertEquals(Custom().columns, Custom.decode(mapOf("columns" to before)).columns)
         assertTrue("a choice stays", Column.COVER !in Custom.decode(mapOf("columns" to before.replace("-PLAYS", "PLAYS"))).columns.shown)

@@ -32,7 +32,8 @@ internal class Street {
     val airs = CopyOnWriteArrayList<Air>()
     var bytesPerSecond = 20_000_000
 
-    fun phone(name: String, clockAheadNs: Long = 0, main: CoroutineDispatcher? = null) = Handset(this, name, clockAheadNs, main).also { phones += it }
+    /** With a [haste] of 1 it is as patient as a real one. */
+    fun phone(name: String, clockAheadNs: Long = 0, main: CoroutineDispatcher? = null, haste: Int = 10) = Handset(this, name, clockAheadNs, main, haste).also { phones += it }
     fun waits(phone: Handset) = listening.containsKey(phone.name)
     fun close() = phones.forEach(Handset::close)
 
@@ -43,8 +44,12 @@ internal class Street {
         @Volatile var isFar = false
         override fun open() = Unit
         override fun close() = Unit
-        override fun search() = Unit
-        override fun stopSearching() = Unit
+        /** Everybody whose page is open can be found, and the later ones are further away. */
+        override fun search() {
+            val found = phones.filter { it.name != name && waits(it) && !it.radio.isFar }.mapIndexed { i, phone -> Phone(phone.name, phone.name, signal = -50 - 12 * i) }
+            state.value = state.value.copy(searching = true, phones = found)
+        }
+        override fun stopSearching() { state.value = state.value.copy(searching = false) }
         override fun listen(onCall: (Pipe) -> Unit) { listening[name] = onCall }
         override fun stopListening() { listening -= name }
         override suspend fun call(address: String): Pipe? {
@@ -65,8 +70,32 @@ internal class Tune(val id: Long, val name: String, val bytes: ByteArray, val ti
     val parcel = Parcel(name, bytes.size.toLong(), hash, title, "Artist", "Album")
 }
 
+internal class FakeMemory : Memory {
+    @Volatile var phone: Phone? = null
+    override suspend fun last() = phone
+    override fun remember(phone: Phone) { this.phone = phone }
+}
+
+/** Keeps songs only as long as the test runs. */
+internal class FakeShelf : Shelf {
+    override val permission: String? = null
+    val kept: MutableMap<String, ByteArray> = Collections.synchronizedMap(LinkedHashMap<String, ByteArray>())
+    @Volatile var open = 0
+    override fun room() = 1_000_000_000L
+    override fun place(parcel: Parcel): Shelf.Place? {
+        if (parcel.title == "No place") return null
+        open++
+        val bytes = ByteArrayOutputStream()
+        return object : Shelf.Place {
+            override val output: OutputStream = bytes
+            override fun keep(): Boolean { open--; kept[parcel.name] = bytes.toByteArray(); return true }
+            override fun drop() { open-- }
+        }
+    }
+}
+
 /** One phone with everything that belongs to it, except the parts that need Android. */
-internal class Handset(street: Street, val name: String, private val clockAheadNs: Long, given: CoroutineDispatcher?) {
+internal class Handset(street: Street, val name: String, private val clockAheadNs: Long, given: CoroutineDispatcher?, haste: Int) {
     private val own = if (given != null) null else Executors.newSingleThreadExecutor { Thread(it, "main of $name").apply { isDaemon = true } }.asCoroutineDispatcher()
     private val main = given ?: own!!
     private val scope = CoroutineScope(main + SupervisorJob())
@@ -92,7 +121,7 @@ internal class Handset(street: Street, val name: String, private val clockAheadN
         override val changes = this@Handset.changes
     }
 
-    val near = on { Near(radio, host, shelf, memory, scope, Dispatchers.IO, ::now, { linked++; onLinked() }, haste = 10).also { it.ensemble = player } }
+    val near = on { Near(radio, host, shelf, memory, scope, Dispatchers.IO, ::now, { linked++; onLinked() }, haste).also { it.ensemble = player } }
     val state get() = near.state.value
     private val thread = on { Thread.currentThread() }
 
@@ -102,29 +131,6 @@ internal class Handset(street: Street, val name: String, private val clockAheadN
         val until = System.nanoTime() + ms * 1_000_000
         while (!state.ready()) { check(System.nanoTime() < until) { "$name waits for: $what. $state" }; Thread.sleep(2) }
         on { } // whatever else was about to happen on that thread
-    }
-
-    class FakeMemory : Memory {
-        @Volatile var phone: Phone? = null
-        override suspend fun last() = phone
-        override fun remember(phone: Phone) { this.phone = phone }
-    }
-
-    inner class FakeShelf : Shelf {
-        override val permission: String? = null
-        val kept = Collections.synchronizedMap(LinkedHashMap<String, ByteArray>())
-        @Volatile var open = 0
-        override fun room() = 1_000_000_000L
-        override fun place(parcel: Parcel): Shelf.Place? {
-            if (parcel.title == "No place") return null
-            open++
-            val bytes = ByteArrayOutputStream()
-            return object : Shelf.Place {
-                override val output: OutputStream = bytes
-                override fun keep(): Boolean { open--; kept[parcel.name] = bytes.toByteArray(); return true }
-                override fun drop() { open-- }
-            }
-        }
     }
 
     inner class FakeEnsemble : Ensemble {
