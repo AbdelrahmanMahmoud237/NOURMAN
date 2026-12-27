@@ -807,7 +807,7 @@
 
     <!-- Phones nearby: linking two phones, playing the same music on both, and sending songs. %1$s is the name of the other phone. -->
     <string name="near_none">This phone has no Bluetooth</string>
-    <string name="near_none_help">Phones find each other over Bluetooth here. You can still pass songs on with another app: select them in the library, tap “Add to playlist” and then “Send with another app”.</string>
+    <string name="near_none_help">Phones find each other over Bluetooth here. You can still pass songs on with another app: select them in the library, tap the button with the playlist sign, and then “Send with another app”.</string>
     <string name="near_denied">Allow NOURMAN to find phones nearby</string>
     <string name="near_denied_help">Android asks whether NOURMAN may find devices nearby and connect to them. NOURMAN does not learn where you are.</string>
     <string name="near_off">Bluetooth is off</string>
