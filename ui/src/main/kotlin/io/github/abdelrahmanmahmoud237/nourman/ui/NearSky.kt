@@ -134,6 +134,11 @@ internal class Meeting(size: Size, private val side: Float) {
     fun other(pair: Float, union: Float, slot: Offset?) = lerp(slot ?: (middle + Offset(side * 250 * unit, 0f)), middle + way(union) * (APART * (1 - union) * unit), pair)
     fun otherRadius(pair: Float, union: Float) = lerp(12f, BESIDE + (MOST - BESIDE) * union, pair) * unit
 
+    /** Not where the names of two phones stand while they are beside each other. A star at the end of a name looks like an accent. */
+    fun isFree(star: Offset) = listOf(own(1f, 0f), other(1f, 0f, null)).none {
+        abs(star.x - it.x) < (NAME / 2 + 4) * unit && star.y - it.y in (BESIDE + 4) * unit..(BESIDE + 36) * unit
+    }
+
     /** Where the found phone number [slot] stands. The stronger its signal, the nearer it is. */
     fun slot(slot: Int, near: Float) = middle + SLOTS[slot] * (lerp(1.1f, 0.94f, near) * unit)
 
@@ -142,6 +147,8 @@ internal class Meeting(size: Size, private val side: Float) {
         const val HEIGHT = 300f
         private const val ALONE = 44f
         private const val BESIDE = 46f
+        /** How wide the name below a phone may get. */
+        const val NAME = 156f
         /** The largest radius anything gets. */
         const val MOST = 58f
         private const val APART = 84f
@@ -197,7 +204,7 @@ internal fun NearSky(state: NearState, music: PlayerState, entrance: Entrance, m
     Box(modifier.clearAndSetSemantics { }.taps(state, slots, side, onCall)) {
         Spacer(Modifier.fillMaxSize().drawWithCache {
             val sky = Meeting(size, side)
-            val shine = if (calm) null else Moonshine(Moonshine.stars(64, size.width, size.height) { true }, sky.middle, 44 * sky.unit, stars)
+            val shine = if (calm) null else Moonshine(Moonshine.stars(64, size.width, size.height, sky::isFree), sky.middle, 44 * sky.unit, stars)
             onDrawBehind {
                 val there = entrance.progress(0)
                 if (shine != null) with(shine) { stars(there * (0.35f + 0.65f * total.value)); glow(there * (1 - pair.value)) }
@@ -451,7 +458,7 @@ private fun Names(own: String, other: String?, pair: State<Float>, union: State<
     val name = last
     Spacer(Modifier.fillMaxSize().drawWithCache {
         val sky = Meeting(size, side)
-        fun write(text: String) = measurer.measure(text, style, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = (156 * sky.unit).roundToInt()))
+        fun write(text: String) = measurer.measure(text, style, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = (Meeting.NAME * sky.unit).roundToInt()))
         val texts = listOf(write(own), name?.let(::write))
         onDrawBehind {
             val alpha = pair.value * (1 - 2.6f * union.value).coerceIn(0f, 1f)
