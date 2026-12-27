@@ -35,6 +35,19 @@ data class Phone(
     val signal: Int? = null,
 )
 
+/**
+ * What another phone calls itself, but short enough that there is room for what is said about it. It cannot turn around the text beside it,
+ * and a name in Arabic or Hebrew does not turn around an English sentence.
+ */
+internal fun briefName(name: String): String {
+    val safe = name.replace(Regex("\\s+"), " ").filterNot { it.isISOControl() || it in '\u200E'..'\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }.trim()
+    val short = if (safe.length <= LONGEST_NAME) safe else safe.take(LONGEST_NAME - 1).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }.trimEnd() + "…"
+    val turns = short.any { Character.getDirectionality(it).let { way -> way == Character.DIRECTIONALITY_RIGHT_TO_LEFT || way == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
+    return if (turns) "\u2068$short\u2069" else short
+}
+
+private const val LONGEST_NAME = 28
+
 /** What can be done now. */
 data class RadioState(
     val power: Power = Power.NONE,
@@ -124,7 +137,7 @@ class BluetoothRadio(context: Context) : Radio {
 
     private fun add(phone: Phone) = mutableState.update { state ->
         val old = state.phones.find { it.address == phone.address }
-        val new = phone.copy(name = phone.name ?: old?.name, known = phone.known || old?.known == true, signal = phone.signal ?: old?.signal)
+        val new = phone.copy(name = phone.name?.let(::briefName)?.ifEmpty { null } ?: old?.name, known = phone.known || old?.known == true, signal = phone.signal ?: old?.signal)
         state.copy(phones = if (old == null) state.phones + new else state.phones.map { if (it === old) new else it })
     }
 

@@ -276,7 +276,7 @@ class Near(
     private fun greet(link: Link, hello: Message.Hello, called: Boolean, phone: Phone?) {
         if (link.closed || session?.link === link) return
         if (pending === link) pending = null
-        val name = hello.name.ifBlank { phone?.name ?: "?" }
+        val name = briefName(hello.name).ifEmpty { phone?.name ?: "?" }
         if (hello.version != Wire.VERSION) {
             change { copy(calling = null) }
             tell(Notice.What.OTHER_VERSION, name)
