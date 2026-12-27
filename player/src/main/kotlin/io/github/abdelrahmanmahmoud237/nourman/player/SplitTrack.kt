@@ -43,6 +43,8 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     /** Counts how often everything was thrown away. */
     private var era = 0
     private var writing = false
+    /** Somebody waits for the end of a write. mpv begins the next one sooner than another thread can wake up, so it has to be held up for that. */
+    private var asked = false
     /** Frames that went straight to this track since then. */
     private var passed = 0L
     @Volatile private var split: Split? = null
@@ -70,7 +72,6 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
         val plan = outputs?.plan ?: return
         if (released || over || plan === followed || state != STATE_INITIALIZED) return
         if (plan.size > 1 && canSplit) {
-            // What waits in a paused track can only go on there. Then this is called again when it plays.
             if (!spread(plan)) return
         } else {
             split?.run { keys.drop(1).forEach(::remove) }
@@ -92,19 +93,28 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
         val split = running ?: Split(here, sampleRate, channelCount, bufferSizeInFrames, Learning(), prepare = {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         })
-        if (running == null) lock.withLock {
-            if (passed > 0 && playState != PLAYSTATE_PLAYING) return false
-            while (writing) changed.await()
-            if (passed > 0) split.takeOver(passed)
-            this.split = split
-            changed.signalAll()
-        }
+        if (running == null && !handOver(split)) return false
         split.keys.drop(1).filter { key -> others.none { it.key == key } }.forEach(split::remove)
         // Naming the device interrupts a track that plays, so that is left out where the system chose the same one.
         if (routedDevice?.id != main.device.id) setPreferredDevice(main.device)
         if (here.target?.key != main.key) { here.target = main; if (running != null) split.moved() }
         for (other in others) if (other.key !in split.keys) add(split, other, fast = false)
         split.look()
+        return true
+    }
+
+    /**
+     * From now on everything goes through the [split]. False if something waits in a paused track, because that can only go on there. Then
+     * [follow] is called again when it plays.
+     */
+    private fun handOver(split: Split): Boolean = lock.withLock {
+        asked = true
+        try { while (writing) changed.await() } finally { asked = false; changed.signalAll() }
+        val plays = playState == PLAYSTATE_PLAYING
+        if (passed > 0 && !plays) return false
+        // Nobody starts a track again that plays already, even if nothing was written yet.
+        if (plays) split.takeOver(passed)
+        this.split = split
         return true
     }
 
@@ -151,14 +161,18 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
                 return if (it.broken) ERROR_DEAD_OBJECT else if (went && lock.withLock { era == mine }) sizeInBytes else 0
             }
             lock.withLock {
-                while (era == mine && playState != PLAYSTATE_PLAYING) changed.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                while (era == mine && (asked || playState != PLAYSTATE_PLAYING)) changed.await(WAIT_MS, TimeUnit.MILLISECONDS)
                 if (era != mine) return 0
                 if (split == null) writing = true
             }
             if (!writing) continue
-            val n = try { super.write(audioData, sizeInBytes - done, writeMode) } finally { lock.withLock { writing = false; changed.signalAll() } }
+            var n = 0
+            try { n = super.write(audioData, sizeInBytes - done, writeMode) } finally {
+                // Both at once: whoever takes over counts on from here.
+                lock.withLock { writing = false; if (n > 0 && era == mine) passed += n / frameBytes; changed.signalAll() }
+            }
             if (n < 0) return n
-            lock.withLock { if (era != mine) return 0 else passed += n / frameBytes }
+            if (lock.withLock { era != mine }) return 0
             done += n
             if (n == 0) Thread.sleep(IDLE_MS)
         }
@@ -168,12 +182,12 @@ internal class SplitTrack(private val attributes: AudioAttributes, private val f
     override fun play() {
         // An output that was switched off meanwhile must not be heard for a moment first.
         if (split != null) follow()
-        split?.play() ?: super.play()
-        lock.withLock { changed.signalAll() }
+        // Nobody may hand over while it starts or stops, or the split would think that it plays when it does not.
+        lock.withLock { split?.play() ?: super.play(); changed.signalAll() }
         if (outputs != null && outputs.plan !== followed) outputs.later(::follow)
     }
 
-    override fun pause() { split?.pause() ?: super.pause() }
+    override fun pause() = lock.withLock { split?.pause() ?: super.pause() }
 
     override fun flush() = lock.withLock {
         era++

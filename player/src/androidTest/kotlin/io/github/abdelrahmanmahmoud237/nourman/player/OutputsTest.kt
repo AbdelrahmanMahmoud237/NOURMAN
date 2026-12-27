@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abdelrahmanmahmoud237.nourman.player
 
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -10,9 +14,13 @@ import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -133,6 +141,37 @@ class OutputsTest {
         assertEquals(null, error)
     }
 
+    /**
+     * mpv begins the next write sooner than another thread can wake up. If it does not let that one in between, the second output never
+     * comes. This one writes without any pause at all, and stops and starts while the outputs change.
+     */
+    @Test fun aBusyWriterLetsASecondOutputIn() = repeat(16) { round ->
+        main { outputs.pretend(1) }
+        val format = AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
+        val buffer = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+        val track = SplitTrack(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(), format, buffer, AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE)
+        val goesOn = AtomicBoolean(true)
+        val piece = ByteBuffer.allocateDirect(RATE / 200 * 4)
+        val writer = thread { while (goesOn.get()) { piece.clear(); track.write(piece, piece.capacity(), AudioTrack.WRITE_BLOCKING) } }
+        fun heard(what: String) = track.playbackHeadPosition.let { from -> waitFor("$what, round $round: $track") { track.playbackHeadPosition > from + RATE / 50 } }
+        try {
+            track.play()
+            heard("begins")
+            main { outputs.pretend(2) }
+            if (round % 2 == 0) waitFor("a second output, round $round", seconds = 4) { "test 1" in track.toString() } else Thread.sleep(round / 2L)
+            track.pause()
+            track.play()
+            heard("goes on")
+            waitFor("still two outputs, round $round", seconds = 4) { "test 1" in track.toString() }
+        } finally {
+            goesOn.set(false)
+            track.stop()
+            writer.join(3000)
+            track.release()
+        }
+        assertFalse("the writer ends, round $round", writer.isAlive)
+    }
+
     /** mpv makes a new output for each format. If one of them does not let go of the old one, there is no sound ever again. */
     @Test fun changesTheFormatAtAnyMoment() {
         play("flac.flac", "flac_24.flac", "mp3.mp3", "opus.opus")
@@ -163,5 +202,6 @@ class OutputsTest {
         const val LENGTH = 3000
         /** Of the long one, in seconds: until all is in step on a slow emulator. */
         const val LONG = 40
+        const val RATE = 48_000
     }
 }
